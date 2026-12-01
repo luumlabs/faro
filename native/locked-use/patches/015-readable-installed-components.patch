@@ -1,0 +1,18 @@
+--- a/Sources/FaroLockInstaller/InstallerMain.swift
++++ b/Sources/FaroLockInstaller/InstallerMain.swift
+@@ -244,11 +244,15 @@
+         ])
+         try write(approvals, name: "clients.json")
+         try write(LockedUseBrokerConfiguration(enabled: true), name: "configuration.json")
++        // Copying keeps the modes the app shipped with. Each user's client verifies the broker and runs the
++        // Guardian by reading their files, so they are made readable by everyone (and writable only by root).
+         for name in ["FaroLockService", guardianName, "FaroLockInstaller"] {
+             try FileManager.default.copyItem(at: source.appendingPathComponent(name), to: root.appendingPathComponent(name))
++            try FaroInstalledModes.normalize(root.appendingPathComponent(name), owner: 0)
+         }
+         try makeDirectory(plugin.deletingLastPathComponent())
+         try FileManager.default.copyItem(at: source.appendingPathComponent(pluginName), to: plugin)
++        try FaroInstalledModes.normalize(plugin, owner: 0)
+         // Preserve a recoverable plan before writes; never blindly repair a
+         // concurrently modified authentication policy in a failure handler.
+         do {

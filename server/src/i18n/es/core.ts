@@ -1,0 +1,16 @@
+export default {
+  guardarEnTuMemoriaCliptitle: 'Guardar en tu memoria «{clipTitle}»',
+  fichaDeName: 'Ficha de {name}',
+  olvidarUnRecuerdo: 'Olvidar un recuerdo',
+  anotarEnSuCuadernoCliptitle: 'Anotar en su cuaderno «{clipTitle}»',
+  programarCliptitle: 'Programar «{clipTitle}»',
+  programoTitle: 'Programó "{title}"',
+  verTareasProgramadas: 'Ver tareas programadas',
+  cancelarTasktitle: 'Cancelar {taskTitle}',
+  publicarElResumenDelDia: 'Publicar el resumen del día: {headline}',
+  avisarTitle: 'Avisar: {title}',
+  crearElAgenteTrim: '¿Crear el agente «{trim}»?',
+  memoriaPropia: 'no ve la tuya',
+  memoriaSoloPerfil: 'solo tu perfil',
+  creoAlAgenteName: 'Creó al agente {name}',
+}

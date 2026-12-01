@@ -1,0 +1,94 @@
+node_modules/
+dist/
+.toolchain/
+.build/
+*.log
+.DS_Store
+.faro-dev/
+mobile/ios/App/build/
+
+# Built apps and generated output (rebuilt by the scripts in desktop/, mobile/, native/ and server/)
+desktop/release/
+desktop/publish/
+desktop/vendor/
+mobile/build/
+mobile/ios/App/App/public/
+mobile/ios/App/App.xcodeproj/xcuserdata/
+mobile/ios/App/App.xcodeproj/project.xcworkspace/xcuserdata/
+native/*/bin/
+native/ios/Frameworks/
+**/TailscaleKit.xcframework/
+server/build/
+DerivedData/
+*.pcm
+*.ipa
+*.dSYM/
+
+# Local data and secrets: never in the repository
+.env
+.env.*
+*.pem
+*.p12
+*.mobileprovision
+*.db
+*.db-shm
+*.db-wal
+# …except the throwaway test certificates of the fake Proton Bridge (generated for the tests, used nowhere else)
+!server/test/fixtures/**/*.pem
+
+# Personal signing (team id, bundle id): each Mac keeps its own (see mobile/ios/App/Signing.example.xcconfig)
+*.local.xcconfig
+
+# Your own local notes and reviews: kept out of the repository. Only the guides the READMEs link to are in it, by name.
+docs/*
+!docs/building.md
+!docs/building.es.md
+!docs/mobile-source.md
+!docs/mobile-source.es.md
+!docs/features.md
+!docs/features.es.md
+!docs/how-it-works.md
+!docs/how-it-works.es.md
+!docs/models.md
+!docs/models.es.md
+!docs/privacy.md
+!docs/privacy.es.md
+!docs/security-model.md
+!docs/security-model.es.md
+!docs/plataformas.es.md
+!docs/plataformas.md
+!docs/capturas-mobile/
+docs/capturas-mobile/*
+!docs/capturas-mobile/iphone-base-es.png
+!docs/capturas-mobile/ipad-base-es.png
+!docs/capturas-mobile/iphone-base-en.png
+!docs/capturas-mobile/iphone-mediano-base-es.png
+!docs/capturas-mobile/iphone-mediano-base-en.png
+!docs/capturas-mobile/ipad-base-en.png
+!docs/escritorios-investigacion.es.md
+!docs/escritorios-investigacion.md
+
+# The short film: renders, stills and captured screens (rebuilt by scripts/film/render.ts and scripts/film/shots.ts)
+scripts/film/work/
+
+# Local tools and screenshots
+.claude/
+.faro-capturas/
+
+# Apple signing material, push keys and downloaded extensions: never in the repository
+*.p8
+*.cer
+*.certSigningRequest
+*.provisionprofile
+*.xcarchive
+*.crx
+secrets.dev.json
+
+# Dictation models (Faro downloads them when you ask)
+*.onnx
+
+# Editors
+.vscode/
+.idea/
+xcuserdata/
+*.xcuserstate

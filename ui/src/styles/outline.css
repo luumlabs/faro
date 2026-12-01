@@ -1,0 +1,471 @@
+/*
+ * Plans, lines of time and options (chat/Outline.tsx): what is neither a drawn chart nor a table, but words in order
+ * (the title of a table has their lettering too). Paper and ink, almost no boxes: a thread, a brush stroke or a little
+ * air set things apart, and the marks are drawn by hand (art/outline-art.ts). The lamp's light (--lamp) is only on what
+ * is being done now. Everything is in `em`, so on a slide it grows with the slide. Every colour is a token
+ * (tokens.css), so night comes by itself; what moves does so once, slowly, and only if it has just arrived
+ * (`data-fresh`): with reduced motion and with `?still` it is already drawn.
+ */
+
+/* Each piece measures its own width: options go into columns when they fit, not when the window is large. */
+.vis-laid {
+  container: laid / inline-size;
+}
+.ol-mark {
+  display: block;
+  overflow: visible;
+}
+.ol-mark path {
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+/* The lighthouse's light inside the ring of what is being done: the one thing in the piece that is the lamp's. */
+.ol-mark .ol-lamp {
+  fill: var(--lamp);
+  fill-opacity: 0.95;
+}
+
+/* ── A plan or a line of time: the margin, the thread with its marks, and the words ── */
+
+.track {
+  /* A mark's box, what lies between its edge and the ring drawn in it, and how short of the ring the thread stops. */
+  --m: 1.7em;
+  --pad: calc(var(--m) * 0.19);
+  --air: 0.14em;
+  /* The air between a step and the next. */
+  --gap: 1.05em;
+  display: grid;
+  grid-template-columns: fit-content(4.6em) var(--m) minmax(0, 1fr);
+  column-gap: 0.7em;
+  margin: 0.55em 0 0;
+  padding: 0;
+  list-style: none;
+}
+/* A checklist without dates has no margin: its marks begin where the piece begins. */
+.track[data-side='none'] {
+  grid-template-columns: var(--m) minmax(0, 1fr);
+}
+/*
+ * Dates hang in a margin as fixed as the hours of a day's (--bt-hour), wide enough for the longest of them («29 sept
+ * 2027»): every line of time in a conversation has its thread on the same vertical, and a date is never broken in two.
+ * Only a date that is words, and longer than the margin, wraps.
+ */
+.track[data-side='date'] {
+  grid-template-columns: 5.6em var(--m) minmax(0, 1fr);
+}
+.track-side[data-dated] {
+  white-space: nowrap;
+}
+.track > li {
+  display: grid;
+  /* Each row uses the list's columns, so the margins of all of them line up. */
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+  align-items: baseline;
+  padding-bottom: var(--gap);
+}
+.track > li:last-child {
+  padding-bottom: 0;
+}
+
+/* The margin: a plan's figures in serif, or a line of time's dates like the hours of a day. */
+.track-side {
+  min-width: 0;
+  font: 400 0.8125em/1.45 var(--sans);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-soft);
+  text-align: end;
+  text-wrap: balance;
+}
+.track[data-side='number'] .track-side {
+  font: 400 1.0625em/1.35 var(--serif);
+  font-variant-numeric: lining-nums tabular-nums;
+  color: var(--ink-faint);
+}
+/* What is being done, and what is of today or of this month, has its figure or its date in the colour of what asks for her hand. */
+.track > li[data-state='doing'] .track-side,
+.track > li[data-current] .track-side {
+  color: var(--lamp-ink);
+  font-weight: 500;
+}
+.track > li[data-state='done'][data-current] .track-side {
+  color: var(--ink-soft);
+  font-weight: 400;
+}
+
+/* The thread: it runs down beside the marks and each step hangs from it. What is walked, in ink; what is left, a mere hair. */
+.track-spine {
+  position: relative;
+  align-self: stretch;
+  min-height: var(--m);
+}
+.track-spine .ol-mark {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: var(--m);
+  height: var(--m);
+  translate: -50% 0;
+}
+.track > li:not(:last-child) .track-spine::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  width: 1px;
+  translate: -0.5px 0;
+  top: calc(var(--m) - var(--pad) + var(--air));
+  bottom: calc(-1 * (var(--gap) + var(--pad) - var(--air)));
+  background: var(--line-strong);
+}
+.track > li[data-walked]:not(:last-child) .track-spine::after {
+  background: var(--ink-faint);
+  opacity: 0.85;
+}
+/*
+ * What is walked is also painted: a wash of sea run from one mark to the next, behind them, with its water edge. It
+ * goes as far as what is done: the next mark has to be done, or be the one being done.
+ */
+.track > li[data-walked]:has(+ li[data-walked], + li[data-state='doing']) .track-spine::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  width: 1.15em;
+  translate: -50% 0;
+  top: calc(var(--m) / 2);
+  bottom: calc(-1 * (var(--gap) + var(--m) / 2));
+  background: var(--wash-sea);
+  opacity: 0.62;
+  pointer-events: none;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 100' preserveAspectRatio='none'%3E%3Cpath d='M4 0C5.5 3 2.9 13 3.2 25C3.6 38 2.6 50 3 63C3.4 75 2.5 87 3.8 100L6.3 100C7.5 88 7.2 76 6.9 64C6.5 51 7.6 39 7.1 27C6.7 15 7.4 5 6 0Z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 100' preserveAspectRatio='none'%3E%3Cpath d='M4 0C5.5 3 2.9 13 3.2 25C3.6 38 2.6 50 3 63C3.4 75 2.5 87 3.8 100L6.3 100C7.5 88 7.2 76 6.9 64C6.5 51 7.6 39 7.1 27C6.7 15 7.4 5 6 0Z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat;
+}
+/* What is not done yet, quieter than what is. */
+.track > li[data-state='todo'] .ol-mark {
+  opacity: 0.72;
+}
+
+.track-words {
+  display: grid;
+  gap: 0.14em;
+  min-width: 0;
+}
+/* What each step says is Faro's voice: in serif; the detail, in the letter of data. */
+.track-title {
+  font: 400 1.0625em/1.35 var(--serif);
+  color: var(--ink);
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+.track > li[data-state='done'] .track-title {
+  color: var(--ink-soft);
+}
+.track > li[data-state='doing'] .track-title {
+  font-weight: 500;
+}
+/* «ahora»: a quiet word beside what is being done, never in capitals nor in a pill. */
+.track-now {
+  margin-left: 0.7em;
+  font: 500 0.75em/1 var(--sans);
+  color: var(--lamp-ink);
+  white-space: nowrap;
+}
+.track-sub {
+  font: 400 0.8125em/1.45 var(--sans);
+  color: var(--ink-soft);
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+/* What is stuck says it is, and why: the word in the tone of what does not move on, and the reason beside it. */
+.track-why {
+  font-weight: 500;
+  color: var(--warn);
+}
+
+/* What has just arrived draws itself once, slowly: the thread runs down, the marks appear and the tick writes itself. */
+@keyframes ol-thread {
+  from {
+    transform: scaleY(0);
+  }
+}
+@keyframes ol-appear {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes ol-write {
+  from {
+    stroke-dashoffset: 100;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.track[data-fresh] > li {
+  /* One after another, and never more than half a second to reach the last. */
+  --at: min(calc(var(--i, 0) * 70ms), 490ms);
+}
+.track[data-fresh] .ol-mark {
+  animation: ol-appear var(--calm) var(--ease) var(--at) both;
+}
+.track[data-fresh] .track-spine::after {
+  transform-origin: top;
+  animation: ol-thread var(--slow) var(--ease-out) var(--at) both;
+}
+.track[data-fresh] .ol-write {
+  stroke-dasharray: 100;
+  animation: ol-write var(--calm) var(--ease-out) calc(var(--at) + 160ms) both;
+}
+
+/* ── Options side by side ── */
+
+.compare {
+  display: grid;
+  gap: 1.5em;
+  min-width: 0;
+  margin-top: 0.45em;
+}
+.compare-options {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* In one column (the phone), a hairline sets each option apart from the one before. */
+.compare-options > li {
+  display: grid;
+  align-content: start;
+  gap: 0.2em;
+  min-width: 0;
+  padding: 1.1em 0 1.15em;
+  border-top: 1px solid var(--line);
+}
+.compare-options > li:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+.compare-options > li:last-child {
+  padding-bottom: 0;
+}
+/*
+ * Two or three columns of text on the paper, with no hairlines or boxes: air sets them apart. Each option spreads its
+ * three parts (name, price and reasons) over the rows of the list, so the price and the reasons of all of them start
+ * at the same height even when a long name takes two lines.
+ */
+@container laid (min-width: 34em) {
+  .compare-options {
+    column-gap: 2.4em;
+    margin-bottom: -2em;
+  }
+  .compare-options[data-n='2'],
+  .compare-options[data-n='4'] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .compare-options[data-n='3'] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .compare-options > li,
+  .compare-options > li:first-child,
+  .compare-options > li:last-child {
+    grid-template-rows: subgrid;
+    grid-row: span 3;
+    row-gap: 0;
+    padding: 0 0 2em;
+    border-top: 0;
+  }
+  /* Each part is as tall as its text (the brush stroke goes under the name, not under the row's empty space). */
+  .compare-options > li > * {
+    align-self: start;
+  }
+  .compare-options > li > .compare-name {
+    grid-row: 1;
+  }
+  .compare-options > li > .compare-sub {
+    grid-row: 2;
+  }
+  .compare-options > li > .compare-points {
+    grid-row: 3;
+  }
+}
+.compare-name {
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+  padding-bottom: 0.32em;
+  font: 400 1.1875em/1.25 var(--serif);
+  text-wrap: balance;
+}
+.compare-sub {
+  font: 400 0.8125em/1.45 var(--sans);
+  color: var(--ink-soft);
+}
+/* The one she is advised to take has, under its name, the brush stroke of Faro's titles (the one of .bt-label). */
+.compare-options > li.chosen .compare-name::after {
+  content: '';
+  position: absolute;
+  left: -0.2em;
+  right: -0.65em;
+  bottom: 0;
+  height: 0.5em;
+  background: var(--wash-light);
+  opacity: 0.62;
+  pointer-events: none;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 10' preserveAspectRatio='none'%3E%3Cpath d='M1.5 5.6C14 3.2 38 2.4 62 2.6C78 2.7 92 3.4 98.6 4.6C99.6 5.4 98.8 6.6 97 6.9C84 7.6 70 7.4 56 8C38 8.8 18 9.2 3.4 8.6C0.8 8.2 0.2 6.6 1.5 5.6Z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 10' preserveAspectRatio='none'%3E%3Cpath d='M1.5 5.6C14 3.2 38 2.4 62 2.6C78 2.7 92 3.4 98.6 4.6C99.6 5.4 98.8 6.6 97 6.9C84 7.6 70 7.4 56 8C38 8.8 18 9.2 3.4 8.6C0.8 8.2 0.2 6.6 1.5 5.6Z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat;
+}
+.compare[data-fresh] .chosen .compare-name::after {
+  transform-origin: left center;
+  animation:
+    ol-appear var(--calm) var(--ease) both,
+    ol-paint var(--slow) var(--ease-out) both;
+}
+@keyframes ol-paint {
+  from {
+    transform: scaleX(0.3);
+  }
+}
+/* What speaks for and against: a plus and a minus by pen, over sea and over rose. */
+.compare-points {
+  display: grid;
+  align-content: start;
+  gap: 0.42em;
+  margin: 0.6em 0 0;
+  padding: 0;
+  list-style: none;
+  font: 400 0.9375em/1.4 var(--sans);
+}
+.compare-points > li {
+  display: grid;
+  grid-template-columns: 1.3em minmax(0, 1fr);
+  column-gap: 0.5em;
+  align-items: start;
+  overflow-wrap: anywhere;
+}
+.compare-points .ol-mark {
+  width: 1.3em;
+  height: 1.3em;
+  margin-top: 0.05em;
+}
+
+/*
+ * The criteria: a quiet table of hairlines, the same at every width. Each criterion is a small faint line across the row
+ * and, under it, its values, one beneath each option, in as many equal columns as there are options: there is no column
+ * of labels to squeeze them. No value is set in firmer ink, because the advised option's column would then read as the
+ * winner of every row, and it is not: the brush stroke under its name says which one it is, and in the heading, its name
+ * is in ink. Wide, the columns are the options' own (the same gap), so each value falls under its option and the heading
+ * of names, which would only repeat them, is left to the ear; narrow, the options stand one over another and the names
+ * head the columns. A table is its own element, so it resets what `.vis table` (chat.css) says of every table.
+ */
+.compare .compare-table,
+.compare .compare-table thead,
+.compare .compare-table tbody {
+  display: block;
+}
+.compare .compare-table {
+  min-width: 0;
+  /* Narrow, the options are stacked and the table is another block, not one more option: a little more air than between two of them. */
+  margin-top: 1.1em;
+  font-size: 1em;
+}
+.compare .compare-table tr {
+  display: grid;
+  grid-template-columns: repeat(var(--n, 1), minmax(0, 1fr));
+  column-gap: 1em;
+}
+.compare .compare-table th,
+.compare .compare-table td {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.compare .compare-table thead tr {
+  padding-bottom: 0.5em;
+}
+.compare .compare-table thead th {
+  align-self: end;
+  font: 400 0.8125em/1.3 var(--sans);
+  color: var(--ink-faint);
+}
+.compare .compare-table thead th.chosen {
+  font-weight: 500;
+  color: var(--ink);
+}
+/* On a slide, its names are no smaller than a slide's smallest words (13 px). */
+.slide .compare .compare-table thead th {
+  font-size: max(13px, 0.8125em);
+}
+.compare .compare-table tbody tr {
+  row-gap: 0.15em;
+  padding: 0.6em 0 0.75em;
+  border-top: 1px solid var(--line);
+}
+.compare .compare-table tbody tr:first-child {
+  border-top-color: var(--line-strong);
+}
+.compare .compare-table tbody tr:last-child {
+  padding-bottom: 0;
+}
+.compare .compare-table tbody th {
+  grid-column: 1 / -1;
+  font: 400 0.8125em/1.35 var(--sans);
+  color: var(--ink-faint);
+}
+.compare .compare-table td {
+  font: 400 0.9375em/1.4 var(--sans);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+/* On the narrowest phones (320 pt) a little less letter and gap in the heading keeps each name to its two lines. */
+@container laid (max-width: 20em) {
+  .compare .compare-table tr {
+    column-gap: 0.7em;
+  }
+  .compare .compare-table thead th {
+    font-size: 0.75em;
+  }
+}
+@container laid (min-width: 34em) {
+  .compare .compare-table {
+    margin-top: 0;
+  }
+  .compare .compare-table tr {
+    column-gap: 2.4em;
+  }
+  .compare .compare-table[data-n='4'] tr {
+    column-gap: 1.4em;
+  }
+  /* The names stand right above, in the same columns: the heading stays for the ear alone (4 options are in 2 columns). */
+  .compare .compare-table:is([data-n='1'], [data-n='2'], [data-n='3']) thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+}
+
+/* The verdict: Faro's sentence, in serif, set apart by air and a short stroke, not by a box. */
+.compare-verdict {
+  position: relative;
+  margin: 0.2em 0 0;
+  padding-top: 1.1em;
+  font: 400 1.125em/1.5 var(--serif);
+  text-wrap: pretty;
+}
+.compare-verdict::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 2.4em;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--ink);
+  opacity: 0.45;
+  -webkit-mask-image: var(--brush);
+  mask-image: var(--brush);
+}

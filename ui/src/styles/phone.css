@@ -1,0 +1,106 @@
+/*
+ * El iPhone, más recogido. La misma página que en la Mac, con menos aire: en una pantalla estrecha y alta cada
+ * renglón de más es un gesto de más, y lo que en la Mac respira aquí obliga a deslizar (Finanzas ocupaba 2,6
+ * pantallas). Solo cambia la medida: letra un punto menor, cabeceras y huecos más cortos, renglones de lista de
+ * 42 px. Nada se quita y nada baja de 44 px al tocar (styles/*.css, @media (pointer: coarse)).
+ *
+ * Va la última (main.tsx) y con «:root» delante para ganar a la hoja de cada pantalla sin depender del orden.
+ */
+@media (max-width: 720px) {
+  :root:root {
+    --t-display: 400 1.75rem/1.14 var(--serif);
+    --t-title: 400 1.5rem/1.2 var(--serif);
+    --t-lead: 400 1.0625rem/1.42 var(--serif);
+    --t-body: 400 0.9375rem/1.45 var(--sans);
+  }
+  /* Un campo de menos de 16 px hace que iOS acerque la página sola. */
+  :root input,
+  :root textarea,
+  :root select {
+    font-size: 16px;
+  }
+
+  /* ── Bitácora ── */
+  :root .bt-head {
+    padding-top: calc(var(--top) + 10px);
+    padding-bottom: 16px;
+  }
+  :root .bt-hello {
+    font-size: 1.625rem;
+    line-height: 1.14;
+    margin-top: 8px;
+  }
+  :root .bt-sum {
+    margin-top: 8px;
+  }
+  :root .bt-body {
+    gap: 26px;
+  }
+  :root .bt-label {
+    margin-bottom: 10px;
+  }
+
+  /* ── Finanzas ── */
+  :root .fz-head {
+    padding-top: calc(var(--top) + 12px);
+    padding-bottom: 16px;
+  }
+  :root .fz-figure-num {
+    font-size: 2.125rem;
+  }
+  :root .fz-figure.second .fz-figure-num {
+    font-size: 1.5rem;
+  }
+  :root .fz-month {
+    margin-top: 12px;
+  }
+  :root .fz-body {
+    gap: 26px;
+  }
+  :root .fz-lines {
+    gap: 11px;
+  }
+  :root .fz-lines li,
+  :root .fz-mov-line {
+    font-size: 0.9375rem;
+  }
+  :root .fz-mov-line {
+    padding: 9px 0;
+  }
+  :root .fz-bank-name,
+  :root .fz-bank-open {
+    font-size: 1.0625rem;
+  }
+
+  /* ── Ajustes ── */
+  :root .aj-column {
+    gap: 28px;
+  }
+  :root .aj-line {
+    padding: 8px 0 9px;
+    min-height: 44px;
+  }
+  :root .aj-mode {
+    font-size: 1.0625rem;
+    line-height: 1.38;
+    padding: 5px 0;
+  }
+
+  /* ── La conversación ── */
+  :root .prose {
+    font-size: 1rem;
+    line-height: 1.5;
+  }
+}
+
+/*
+ * El dedo y la letra de un campo: iOS acerca la página sola al tocar un campo de menos de 16 px, y eso pasa en
+ * cualquier pantalla táctil, no solo en la estrecha: el iPad y el iPhone tumbado quedan fuera de la regla de arriba.
+ */
+@media (pointer: coarse) {
+  :root input,
+  :root textarea,
+  :root select {
+    font-size: max(16px, 1em);
+  }
+}

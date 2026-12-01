@@ -1,0 +1,924 @@
+/*
+ * Las piezas nuevas del chat (chat/Facts.tsx, chat/Weather.tsx, chat/Route.tsx): la ficha de algo, el tiempo de unos
+ * días y un trayecto en paradas, en el arte de Faro (docs/visual/arte-de-faro.md). Papel, aguada y tinta: casi sin
+ * cajas (una línea de pelo, una pincelada o aire separan las cosas), la serif para lo que dice Faro y la sans para
+ * los datos, cifras tabulares, y los dibujos pequeños a mano (art/skies.ts, art/ways.ts, art/blot.ts), sin filtros.
+ * Cada pieza mira su propio ancho (`pn`), así que se ve igual de bien en el chat, en media columna de un tablero o
+ * en una lámina. Prefijo `pn-`. Los colores salen de los tokens: de noche cambian solos.
+ */
+
+.pn-wrap {
+  container: pn / inline-size;
+  min-width: 0;
+}
+
+/* Un dibujo pequeño: su tinta pesa lo mismo en pantalla a cualquier tamaño (--pn-ink, px por unidad de trazo). */
+.pn-sk {
+  display: inline-block;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  --pn-ink: 1px;
+}
+.pn-sk svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.pn-sk path {
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ── La ficha: una página de cuaderno de campo ─────────────────────────────────────────────────────────────── */
+
+.pn-facts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: 'print' 'name' 'list' 'note' 'cap';
+  gap: 0;
+  align-items: start;
+}
+.pn-facts > figcaption {
+  grid-area: name;
+  gap: 3px;
+  margin-bottom: 10px;
+}
+/* Su nombre, en la letra de Faro, con la pincelada de la luz debajo (como los títulos de la Bitácora). */
+.pn-facts-title {
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+  padding-bottom: 6px;
+  font: 400 1.5rem/1.2 var(--serif);
+  letter-spacing: -0.006em;
+  color: var(--ink);
+  text-wrap: balance;
+  overflow-wrap: break-word;
+}
+.pn-facts-title::after {
+  content: '';
+  position: absolute;
+  left: -3px;
+  right: -10px;
+  bottom: 0;
+  height: 8px;
+  background: var(--wash-light);
+  opacity: 0.6;
+  pointer-events: none;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 10' preserveAspectRatio='none'%3E%3Cpath d='M1.5 5.6C14 3.2 38 2.4 62 2.6C78 2.7 92 3.4 98.6 4.6C99.6 5.4 98.8 6.6 97 6.9C84 7.6 70 7.4 56 8C38 8.8 18 9.2 3.4 8.6C0.8 8.2 0.2 6.6 1.5 5.6Z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 10' preserveAspectRatio='none'%3E%3Cpath d='M1.5 5.6C14 3.2 38 2.4 62 2.6C78 2.7 92 3.4 98.6 4.6C99.6 5.4 98.8 6.6 97 6.9C84 7.6 70 7.4 56 8C38 8.8 18 9.2 3.4 8.6C0.8 8.2 0.2 6.6 1.5 5.6Z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat;
+}
+.pn-facts-sub {
+  font: var(--t-small);
+  color: var(--ink-soft);
+}
+
+/* La foto, montada como una copia en papel: seis puntos de margen, su filo y una sombra larga, pegada un poco torcida. */
+.pn-print {
+  grid-area: print;
+  /* Su forma (Facts.tsx la lee al cargar), entre la de un retrato y la de un paisaje ancho. */
+  --pn-r: clamp(0.8, var(--pn-ratio, 1.5), 1.9);
+  /* A little narrower than its column, so its turned corners stay inside it (nothing scrolls sideways). */
+  width: calc(100% - 8px);
+  justify-self: center;
+  margin: 2px 0 18px;
+  padding: 6px;
+  background: var(--paper-raised);
+  border-radius: var(--r-m);
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 16px 30px -24px rgb(var(--shade) / 0.6);
+  transform: rotate(-0.9deg);
+}
+.pn-print .pic {
+  display: block;
+  width: 100%;
+  height: auto;
+  min-width: 0;
+  aspect-ratio: var(--pn-r);
+  padding: 0;
+  border: 0;
+  border-radius: calc(var(--r-m) - 6px);
+  overflow: hidden;
+  background: var(--paper-raised);
+  cursor: zoom-in;
+}
+/* Una foto se posa en el papel de su copia; de noche, la luz baja en ella como en las fotos de los artículos. */
+.pn-print .pic img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  mix-blend-mode: multiply;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .pn-print:not([data-cut]) .pic img {
+    mix-blend-mode: normal;
+    filter: brightness(0.94);
+  }
+}
+:root[data-theme='dark'] .pn-print:not([data-cut]) .pic img {
+  mix-blend-mode: normal;
+  filter: brightness(0.94);
+}
+/*
+ * Una cosa de fondo blanco (una foto de producto, como en los artículos: styles/articulos.css) se imprime entera en su
+ * lámina: de día el blanco es el papel de la copia, y de noche un pergamino tibio con la luz baja (--paper-print),
+ * nunca el blanco frío de la foto, que sería lo que más brilla en la habitación.
+ */
+.pn-print[data-cut] .pic {
+  background: var(--paper-print);
+}
+.pn-print[data-cut] .pic img {
+  width: 90%;
+  height: 90%;
+  margin: 5%;
+  object-fit: contain;
+}
+.pn-print .pic-none {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  font: var(--t-small);
+  color: var(--ink-faint);
+}
+
+/*
+ * Sin foto: la aguada de su nombre a su izquierda, donde empieza su pincelada, como la mancha que se probó en el margen de
+ * una página de cuaderno: nunca debajo de una letra del nombre. De noche lleva los pigmentos que alumbran (tokens.css
+ * --glow-*), algo rebajada: una mancha parda junto a «Lucía» sería barro.
+ */
+.pn-facts:not([data-pictured]) {
+  grid-template-columns: 58px minmax(0, 1fr);
+  grid-template-areas: 'print name' 'list list' 'note note' 'cap cap';
+  column-gap: 10px;
+}
+.pn-facts:not([data-pictured]) > figcaption {
+  position: relative;
+  z-index: 1;
+  align-self: center;
+  margin-bottom: 14px;
+}
+.pn-blot {
+  grid-area: print;
+  width: 66px;
+  height: 66px;
+  margin: -8px 0 -2px -8px;
+  align-self: center;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .pn-blot {
+    --wash-sea: var(--glow-sea);
+    --wash-light: var(--glow-light);
+    --wash-sand: var(--glow-sand);
+    --wash-rose: var(--glow-rose);
+    opacity: 0.72;
+  }
+}
+:root[data-theme='dark'] .pn-blot {
+  --wash-sea: var(--glow-sea);
+  --wash-light: var(--glow-light);
+  --wash-sand: var(--glow-sand);
+  --wash-rose: var(--glow-rose);
+  opacity: 0.72;
+}
+
+/* Los datos: dos columnas calladas; la etiqueta pequeña y tenue, el valor en tinta, y una línea de puntos entre uno y otro. */
+.pn-facts-list {
+  grid-area: list;
+  display: grid;
+  margin: 0;
+}
+.pn-fact {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 0.82fr) minmax(0, 1.18fr);
+  column-gap: 16px;
+  align-items: baseline;
+  padding: 8px 0 9px;
+}
+.pn-fact + .pn-fact::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 1px;
+  background-image: radial-gradient(circle at 1px 0.5px, var(--ink-faint) 0.6px, transparent 0.95px);
+  background-size: 6px 1px;
+  opacity: 0.45;
+}
+.pn-fact dt {
+  font: var(--t-small);
+  color: var(--ink-faint);
+  overflow-wrap: break-word;
+}
+.pn-fact dd {
+  margin: 0;
+  font: var(--t-body);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  overflow-wrap: break-word;
+}
+.pn-fact dd small {
+  display: block;
+  margin-top: 1px;
+  font: var(--t-small);
+  color: var(--ink-faint);
+}
+
+/* Lo que dice Faro de ello, en su letra, al pie de la página: en cursiva, como lo que se anota al margen de un cuaderno. */
+.pn-facts-note {
+  grid-area: note;
+  margin: 14px 0 0;
+  font: italic 400 1.0625rem/1.5 var(--serif);
+  color: var(--ink-soft);
+  text-wrap: pretty;
+}
+.pn-facts-caption {
+  grid-area: cap;
+  margin-top: 8px;
+}
+
+/*
+ * En el teléfono, la copia nunca se come la pantalla: como mucho 15rem de alto, con el ancho que le da su forma y su
+ * borde izquierdo en el del nombre. Un retrato o un cuadrado (una maleta, la cubierta de un libro) va al lado del
+ * nombre, como en la Mac, y los datos debajo, a todo lo ancho; solo un paisaje se queda a lo ancho de la página.
+ */
+@container pn (max-width: 519px) {
+  .pn-facts[data-pictured] .pn-print {
+    justify-self: start;
+    width: min(calc(100% - 8px), calc(15rem * var(--pn-r) + 12px));
+    margin-left: 3px;
+  }
+  .pn-facts[data-shape='tall'] {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    grid-template-areas: 'print name' 'list list' 'note note' 'cap cap';
+    column-gap: 18px;
+  }
+  .pn-facts[data-shape='tall'] .pn-print {
+    width: calc(100% - 6px);
+  }
+  .pn-facts[data-shape='tall'] > figcaption {
+    align-self: center;
+    margin-bottom: 18px;
+  }
+}
+
+/* Con sitio: la copia a un lado y la página al otro; sin copia, la página no pasa del ancho de una hoja de cuaderno. */
+@container pn (min-width: 520px) {
+  .pn-facts:not([data-pictured]) {
+    max-width: 34rem;
+  }
+  .pn-fact {
+    grid-template-columns: minmax(0, 0.7fr) minmax(0, 1.3fr);
+  }
+  .pn-facts[data-pictured] {
+    grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+    grid-template-rows: auto auto auto auto 1fr;
+    grid-template-areas: 'print name' 'print list' 'print note' 'print cap' 'print .';
+    column-gap: 28px;
+  }
+  .pn-facts[data-pictured] .pn-print {
+    grid-row: 1 / -1;
+    margin: 4px 0 8px;
+  }
+  .pn-facts[data-pictured] .pn-print {
+    --pn-r: clamp(0.8, var(--pn-ratio, 0.8), 1.25);
+  }
+}
+
+/*
+ * Beside other pieces, under a board's title or on a slide, the ficha's name is not the headline: it is written as the
+ * title of any other piece (--t-piece), with its brush stroke. Alone, the ficha is its own page.
+ */
+:is(.pp-piece:not(:only-child), .pp-board:has(> .vis-board-title), .slide) .pn-facts-title {
+  font: var(--t-piece);
+  letter-spacing: 0;
+}
+/* Y la aguada de una ficha sin foto, a la medida de ese nombre, a su izquierda. */
+:is(.pp-piece:not(:only-child), .pp-board:has(> .vis-board-title), .slide) .pn-facts:not([data-pictured]) {
+  grid-template-columns: 44px minmax(0, 1fr);
+  column-gap: 8px;
+}
+:is(.pp-piece:not(:only-child), .pp-board:has(> .vis-board-title), .slide) .pn-blot {
+  width: 52px;
+  height: 52px;
+  margin: -6px 0 -2px -8px;
+}
+
+/* ── El tiempo: una fila de cielos pequeños; el primero, más grande ────────────────────────────────────────── */
+
+/*
+ * Los días comparten sus líneas (el nombre, el cielo, los grados y la nota): un nombre en dos líneas no baja su cielo,
+ * y los grados de la semana quedan a la misma altura. Los cielos pequeños se posan en la línea del grande.
+ */
+.pn-days {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-columns: minmax(0, 1.4fr);
+  grid-auto-columns: minmax(0, 1fr);
+  grid-template-rows: repeat(4, auto);
+  row-gap: 2px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+/* Pocos días no se desperdigan por una columna ancha: van juntos, cada uno con el sitio que lee bien. */
+.pn-days[data-n='2'] {
+  max-width: 19rem;
+}
+.pn-days[data-n='3'] {
+  max-width: 27rem;
+}
+.pn-days[data-n='4'] {
+  max-width: 35rem;
+}
+.pn-day {
+  display: grid;
+  grid-row: span 4;
+  grid-template-rows: subgrid;
+  justify-items: center;
+  min-width: 0;
+  padding: 2px 3px 4px;
+  text-align: center;
+}
+.pn-day-name {
+  grid-row: 1;
+  align-self: end;
+  display: grid;
+  font: var(--t-small);
+  color: var(--ink-soft);
+  overflow-wrap: break-word;
+  hyphens: none;
+}
+/* El nombre corto de un día de la semana («Mié»), solo donde su columna no tiene sitio para el entero. */
+.pn-day-short {
+  display: none;
+}
+.pn-day-name small {
+  font: 400 0.6875rem/1.3 var(--sans);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-faint);
+}
+.pn-day[data-lead] .pn-day-name {
+  font-weight: 600;
+  color: var(--ink);
+}
+.pn-sky {
+  grid-row: 2;
+  align-self: end;
+  width: 46px;
+  height: 46px;
+  margin: 3px 0 2px;
+  --pn-ink: 1.2px;
+}
+.pn-day[data-lead] .pn-sky {
+  width: 66px;
+  height: 66px;
+  margin: 0;
+  --pn-ink: 1.4px;
+}
+.pn-temps {
+  grid-row: 3;
+  align-self: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: baseline;
+  gap: 0 6px;
+  font-variant-numeric: tabular-nums;
+}
+.pn-high {
+  font: 400 1.3125rem/1.15 var(--serif);
+  color: var(--ink);
+  white-space: nowrap;
+}
+.pn-day[data-lead] .pn-high {
+  font-size: 1.75rem;
+}
+.pn-low {
+  font: var(--t-small);
+  color: var(--ink-faint);
+  white-space: nowrap;
+}
+.pn-day-note {
+  grid-row: 4;
+  align-self: start;
+  margin-top: 2px;
+  font: 400 0.75rem/1.35 var(--sans);
+  color: var(--ink-soft);
+  text-wrap: balance;
+  overflow-wrap: break-word;
+}
+/* El tramo de sus grados solo se dibuja en filas, donde hay largo para él. */
+.pn-band-cell {
+  display: none;
+}
+
+/* Un solo día: su cielo grande a un lado y lo demás al otro. */
+.pn-days[data-n='1'] {
+  grid-template-rows: none;
+}
+.pn-days[data-n='1'] .pn-day {
+  grid-row: auto;
+  grid-template-rows: none;
+  grid-template-columns: auto auto;
+  grid-template-areas: 'sky name' 'sky temps' 'sky note';
+  justify-content: start;
+  justify-items: start;
+  column-gap: 16px;
+  text-align: start;
+}
+.pn-days[data-n='1'] .pn-day-name {
+  grid-area: name;
+}
+.pn-days[data-n='1'] .pn-sky {
+  grid-area: sky;
+  align-self: center;
+}
+.pn-days[data-n='1'] .pn-temps {
+  grid-area: temps;
+}
+.pn-days[data-n='1'] .pn-day-note {
+  grid-area: note;
+}
+
+/*
+ * En la columna más estrecha (la pantalla de 320 pt), las cifras y los nombres de los días pequeños, un punto menos, y
+ * la mínima siempre bajo la máxima: no unas veces al lado y otras debajo, según quepa.
+ */
+@container pn (max-width: 339px) {
+  .pn-day:not([data-lead]) .pn-high {
+    font-size: 1.125rem;
+  }
+  .pn-day:not([data-lead]) .pn-day-name {
+    font-size: 0.75rem;
+  }
+  .pn-temps {
+    flex-direction: column;
+    align-items: center;
+  }
+}
+
+/*
+ * Donde la columna de un día no llega a unos 80 pt, su nombre va corto («Mié»): cuatro días en la pantalla de 320,
+ * tres en media columna estrecha y siete en una columna que apenas pasa de la de un teléfono.
+ */
+@container pn (max-width: 329px) {
+  .pn-days[data-n='4'] .pn-day-name:has(> .pn-day-short) > .pn-day-word {
+    display: none;
+  }
+  .pn-days[data-n='4'] .pn-day-short {
+    display: inline;
+  }
+}
+@container pn (max-width: 259px) {
+  .pn-days[data-n='3'] .pn-day-name:has(> .pn-day-short) > .pn-day-word {
+    display: none;
+  }
+  .pn-days[data-n='3'] .pn-day-short {
+    display: inline;
+  }
+}
+/* (Siete días por debajo de 520 son filas: cada uno tiene su columna para el nombre entero.) */
+@container pn (min-width: 520px) and (max-width: 579px) {
+  .pn-days[data-n='7'] .pn-day-name:has(> .pn-day-short) > .pn-day-word {
+    display: none;
+  }
+  .pn-days[data-n='7'] .pn-day-short {
+    display: inline;
+  }
+}
+
+/* En una columna estrecha, más de cuatro días son filas bajo el primero, cada una con el tramo de sus grados. */
+@container pn (max-width: 519px) {
+  .pn-days:is([data-n='5'], [data-n='6'], [data-n='7']) {
+    grid-auto-flow: row;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    row-gap: 0;
+  }
+  /*
+   * Las columnas de los grados tienen el mismo ancho en todas las filas: así los tramos de la semana se comparan. La
+   * unidad va una sola vez (en la primera cifra), y el tramo se queda con lo que sobra.
+   */
+  .pn-days:is([data-n='5'], [data-n='6'], [data-n='7']) .pn-day {
+    grid-row: auto;
+    grid-template-rows: none;
+    grid-template-columns: 4.75rem 34px 2.5rem minmax(0, 1fr) 2.75rem;
+    grid-template-areas: 'name sky low band high' 'name sky note note note';
+    align-items: center;
+    justify-items: start;
+    column-gap: 7px;
+    padding: 7px 0;
+    text-align: start;
+  }
+  .pn-days:is([data-n='5'], [data-n='6'], [data-n='7']) .pn-day + .pn-day {
+    border-top: 1px solid var(--line);
+  }
+  .pn-days:is([data-n='5'], [data-n='6'], [data-n='7']) .pn-day-name {
+    grid-area: name;
+    align-self: center;
+  }
+  .pn-days:is([data-n='5'], [data-n='6'], [data-n='7']) .pn-sky {
+    grid-area: sky;
+    align-self: center;
+    width: 34px;
+    height: 34px;
+    margin: 0;
+    --pn-ink: 1.1px;
+  }
+  /* Los grados se reparten a los dos lados de su tramo: la mínima a la izquierda y la máxima a la derecha. */
+  .pn-days:is([data-n='5'], [data-n='6'], [data-n='7']) .pn-temps {
+    display: contents;
+  }
+  .pn-days:is([data-n='5'], [data-n='6'], [data-n='7']) .pn-low {
+    grid-area: low;
+    align-self: center;
+    justify-self: end;
+  }
+  .pn-days:is([data-n='5'], [data-n='6'], [data-n='7']) .pn-high {
+    grid-area: high;
+    align-self: center;
+    justify-self: end;
+    font-size: 1.1875rem;
+  }
+  .pn-days:is([data-n='5'], [data-n='6'], [data-n='7']) .pn-band-cell {
+    grid-area: band;
+    display: block;
+    width: 100%;
+    container-type: inline-size;
+  }
+  .pn-days:is([data-n='5'], [data-n='6'], [data-n='7']) .pn-day-note {
+    grid-area: note;
+    align-self: start;
+    margin: 0;
+  }
+  /* El primero, más grande: su cielo a la izquierda, su nombre y su nota en medio y sus grados a la derecha. */
+  .pn-days:is([data-n='5'], [data-n='6'], [data-n='7']) .pn-day[data-lead] {
+    grid-template-columns: 66px minmax(0, 1fr) auto;
+    grid-template-areas: 'sky name temps' 'sky note temps';
+    column-gap: 14px;
+    padding: 4px 0 12px;
+  }
+  .pn-days:is([data-n='5'], [data-n='6'], [data-n='7']) .pn-day[data-lead] .pn-sky {
+    width: 66px;
+    height: 66px;
+    --pn-ink: 1.4px;
+  }
+  .pn-days:is([data-n='5'], [data-n='6'], [data-n='7']) .pn-day[data-lead] .pn-temps {
+    display: flex;
+    grid-area: temps;
+    align-self: center;
+    flex-direction: column;
+    align-items: end;
+  }
+  .pn-days:is([data-n='5'], [data-n='6'], [data-n='7']) .pn-day[data-lead] .pn-high {
+    font-size: 2rem;
+  }
+  .pn-days:is([data-n='5'], [data-n='6'], [data-n='7']) .pn-day[data-lead] .pn-band-cell {
+    display: none;
+  }
+}
+/*
+ * Con la letra muy grande en la columna más estrecha (la medida va en rem: crece con la letra), los días de las filas
+ * van con su nombre corto y sus columnas caben: nada se sale de la página.
+ */
+@container pn (max-width: 16.9rem) {
+  .pn-days:is([data-n='5'], [data-n='6'], [data-n='7']) .pn-day:not([data-lead]) {
+    grid-template-columns: 3.5rem 34px 2.5rem minmax(0, 1fr) 2.75rem;
+  }
+  .pn-days:is([data-n='5'], [data-n='6'], [data-n='7']) .pn-day-name:has(> .pn-day-short) > .pn-day-word {
+    display: none;
+  }
+  .pn-days:is([data-n='5'], [data-n='6'], [data-n='7']) .pn-day-short {
+    display: inline;
+  }
+}
+/* Un tramo más corto que un dedo se leería como una mancha, no como un tramo: entonces no se dibuja. */
+.pn-band {
+  display: block;
+  width: 100%;
+  height: 10px;
+  overflow: visible;
+}
+@container (max-width: 47px) {
+  .pn-band {
+    display: none;
+  }
+}
+/*
+ * El tramo de un día: una aguada de su mínima a su máxima, con su filo de agua y el pigmento posado, sobre una línea de
+ * pelo tan larga como la semana. Un solo degradado la recorre entera, del mar (frío) a la luz (cálido).
+ */
+.pn-band .pn-cold {
+  stop-color: var(--wash-sea);
+}
+.pn-band .pn-warm {
+  stop-color: var(--wash-light);
+}
+.pn-band .pn-cold-rim {
+  stop-color: color-mix(in srgb, var(--wash-sea) 62%, var(--ink));
+}
+.pn-band .pn-warm-rim {
+  stop-color: color-mix(in srgb, var(--wash-light) 62%, var(--ink));
+}
+.pn-band-track {
+  stroke: var(--line-strong);
+  stroke-width: 1px;
+}
+.pn-band-body {
+  fill-opacity: 0.78;
+  stroke-width: 0.9px;
+  stroke-linejoin: round;
+}
+.pn-band-pool {
+  fill-opacity: 0.45;
+}
+
+/* ── El trayecto: una línea de tinta que baja con un punto en cada parada ──────────────────────────────────── */
+
+.pn-stops {
+  --pn-time: 0px;
+  display: grid;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+/* As wide as its widest time (chat/Route.tsx measures it), never under 3.1rem, and never more than a fifth of a phone. */
+.pn-stops[data-timed] {
+  --pn-time: clamp(3.1rem, var(--pn-time-need, 3.1rem), 6.5rem);
+}
+.pn-stop {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--pn-time) 20px minmax(0, 1fr);
+  grid-template-areas: 'time dot words' 'time dot leg';
+  column-gap: 10px;
+  align-items: start;
+}
+.pn-stops:not([data-timed]) .pn-stop {
+  grid-template-columns: 20px minmax(0, 1fr);
+  grid-template-areas: 'dot words' 'dot leg';
+}
+.pn-stop-time {
+  grid-area: time;
+  padding-top: 2px;
+  font: var(--t-small);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-soft);
+  text-align: end;
+  overflow-wrap: break-word;
+}
+.pn-stop[data-end] .pn-stop-time {
+  color: var(--ink);
+  font-weight: 500;
+}
+/*
+ * El punto de cada parada: el papel de donde está (el del chat, o el de la hoja de una lámina) con su aro de tinta, así
+ * el hilo no lo cruza. El de salida y el de llegada: un punto de tinta, no más grande, sobre una aguada pequeña: del
+ * mar donde sale y de la luz donde llega (art/blot.ts).
+ */
+.pn-wrap {
+  --pn-ground: var(--paper);
+}
+.slide .pn-wrap {
+  --pn-ground: var(--paper-raised);
+}
+.pn-stop-dot {
+  grid-area: dot;
+  justify-self: center;
+  position: relative;
+  z-index: 1;
+  width: 9px;
+  height: 9px;
+  margin-top: 7px;
+  border-radius: 50%;
+  background: var(--pn-ground);
+  box-shadow: inset 0 0 0 1.5px var(--ink-soft);
+}
+.pn-stop[data-end] .pn-stop-dot {
+  width: 8px;
+  height: 8px;
+  margin-top: 7.5px;
+  background: color-mix(in srgb, var(--ink) 86%, transparent);
+  box-shadow: none;
+}
+.pn-stop-wash {
+  grid-area: dot;
+  justify-self: center;
+  width: 26px;
+  height: 26px;
+  margin-top: -1.5px;
+}
+/* El hilo: de su punto al de la siguiente parada. Por el aire o por el mar, a trazos; a pie, a puntos. */
+.pn-stop:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  top: 12px;
+  bottom: -12px;
+  left: calc(var(--pn-time) + 10px + 10px - 0.6px);
+  width: 1.25px;
+  background: var(--ink);
+  opacity: 0.6;
+  transform-origin: 50% 0;
+}
+.pn-stops:not([data-timed]) .pn-stop:not(:last-child)::before {
+  left: calc(10px - 0.6px);
+}
+.pn-stop:is([data-by='plane'], [data-by='boat']):not(:last-child)::before {
+  background: repeating-linear-gradient(to bottom, var(--ink) 0 5px, transparent 5px 9px);
+}
+.pn-stop[data-by='walk']:not(:last-child)::before {
+  background: repeating-linear-gradient(to bottom, var(--ink) 0 2px, transparent 2px 5px);
+}
+.pn-stop-words {
+  grid-area: words;
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+  padding-bottom: 14px;
+}
+.pn-stop:has(.pn-leg) .pn-stop-words {
+  padding-bottom: 2px;
+}
+.pn-stop-title {
+  font: var(--t-body);
+  color: var(--ink);
+  overflow-wrap: break-word;
+}
+.pn-stop[data-end] .pn-stop-title {
+  font-weight: 600;
+}
+.pn-stop-place {
+  font: var(--t-small);
+  color: var(--ink-faint);
+}
+.pn-stop-detail {
+  margin-top: 1px;
+  font: var(--t-small);
+  color: var(--ink-soft);
+}
+/* Cómo se va a la siguiente: su dibujo junto al hilo y cuánto se tarda, en pequeño. */
+.pn-leg {
+  grid-area: leg;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 4px 0 16px;
+  font: var(--t-small);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-faint);
+}
+.pn-way {
+  width: 30px;
+  height: 30px;
+  margin: -2px 0;
+  --pn-ink: 1.05px;
+}
+
+/*
+ * Con sitio, un trayecto de pocas paradas que no tienen más que decir que su nombre y su sitio va de izquierda a
+ * derecha (chat/Route.tsx decide cuáles): arriba, sobre cada tramo, el dibujo de cómo se va y cuánto se tarda, juntos;
+ * justo encima de los puntos, solo las horas; luego el hilo con sus puntos, y bajo cada uno su nombre y su sitio, en
+ * dos líneas como mucho. Las filas de arriba solo están si algo las llena.
+ */
+@container pn (min-width: 560px) {
+  .pn-stops[data-across] {
+    --pn-legs: 0px;
+    --pn-times: 0px;
+    --pn-above: calc(var(--pn-legs) + var(--pn-times));
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+  }
+  .pn-stops[data-across]:is([data-ways], [data-takes]) {
+    --pn-legs: 34px;
+  }
+  .pn-stops[data-across][data-timed] {
+    --pn-times: 1.45rem;
+  }
+  .pn-stops[data-across] .pn-stop {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: var(--pn-legs) var(--pn-times) 24px auto;
+    grid-template-areas: '.' 'time' 'dot' 'words';
+    justify-items: center;
+    padding: 0 6px;
+    text-align: center;
+  }
+  .pn-stops[data-across] .pn-stop-time {
+    padding: 0;
+    line-height: var(--pn-times);
+    text-align: center;
+    white-space: nowrap;
+  }
+  .pn-stops[data-across] :is(.pn-stop-dot, .pn-stop-wash) {
+    align-self: center;
+    margin: 0;
+  }
+  .pn-stops[data-across] .pn-stop-words {
+    justify-items: center;
+    padding: 6px 0 0;
+  }
+  .pn-stops[data-across] :is(.pn-stop-title, .pn-stop-place) {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+  }
+  .pn-stops[data-across] .pn-stop:not(:last-child)::before {
+    top: calc(var(--pn-above) + 12px - 0.6px);
+    bottom: auto;
+    left: 50%;
+    right: -50%;
+    width: auto;
+    height: 1.25px;
+    transform-origin: 0 50%;
+  }
+  .pn-stops[data-across] .pn-stop:is([data-by='plane'], [data-by='boat']):not(:last-child)::before {
+    background: repeating-linear-gradient(to right, var(--ink) 0 5px, transparent 5px 9px);
+  }
+  .pn-stops[data-across] .pn-stop[data-by='walk']:not(:last-child)::before {
+    background: repeating-linear-gradient(to right, var(--ink) 0 2px, transparent 2px 5px);
+  }
+  /* Sobre su tramo, centrado entre sus dos paradas: el dibujo y lo que se tarda, como una sola cosa. */
+  .pn-stops[data-across] .pn-leg {
+    position: absolute;
+    z-index: 2;
+    top: 0;
+    left: 100%;
+    height: var(--pn-legs);
+    gap: 5px;
+    padding: 0;
+    translate: -50% 0;
+    white-space: nowrap;
+  }
+  .pn-stops[data-across] .pn-way {
+    margin: 0;
+  }
+  .pn-stops[data-across] .pn-leg-time {
+    font-size: 0.75rem;
+  }
+}
+
+/* ── Lo que acaba de llegar entra una vez; el historial, ya puesto (con ?still y con menos movimiento, quieto) ── */
+
+.pn-facts[data-fresh] .pn-print {
+  animation: pn-print var(--slow) var(--ease-out) both;
+}
+.pn-facts[data-fresh] .pn-fact,
+.pn-weather[data-fresh] .pn-day,
+.pn-route[data-fresh] .pn-stop-words,
+.pn-route[data-fresh] .pn-leg {
+  animation: rise var(--slow) var(--ease-out) both;
+  animation-delay: calc(min(var(--i, 0), 8) * 70ms);
+}
+.pn-route[data-fresh] .pn-stop:not(:last-child)::before {
+  animation: pn-draw var(--slow) var(--ease-out) both;
+  animation-delay: calc(min(var(--i, 0), 8) * 70ms + 120ms);
+}
+.pn-route[data-fresh] .pn-stops[data-across] .pn-stop:not(:last-child)::before {
+  animation-name: pn-draw-across;
+}
+:root[data-still] .pn-wrap [data-fresh] *,
+:root[data-still] .pn-wrap [data-fresh] *::before,
+:root[data-away] .pn-wrap [data-fresh] *,
+:root[data-away] .pn-wrap [data-fresh] *::before {
+  animation: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pn-wrap [data-fresh] *,
+  .pn-wrap [data-fresh] *::before {
+    animation: none !important;
+  }
+}
+@keyframes pn-print {
+  from {
+    opacity: 0;
+    transform: rotate(-3deg) translateY(8px);
+  }
+}
+@keyframes pn-draw {
+  from {
+    transform: scaleY(0);
+  }
+}
+@keyframes pn-draw-across {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+/*
+ * On a slide nothing she reads is smaller than 13 px (a phone's sheet is read as a page, not as a note): the names of
+ * the days and their notes, and the time of each leg of a journey, keep that size where the narrowest column would
+ * take them a point lower.
+ */
+.slide :is(.pn-day, .pn-day:not([data-lead])) :is(.pn-day-name, .pn-day-note),
+.slide .pn-stops .pn-leg-time {
+  font-size: 0.8125rem;
+}

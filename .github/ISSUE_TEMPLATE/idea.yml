@@ -1,0 +1,27 @@
+name: Idea
+description: Suggest something new for Faro, or a better way to do something.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Ideas are welcome. Tell me what you'd like Faro to do for you. Search the [open issues](https://github.com/luumlabs/faro/issues) first in case someone already suggested it. You can write in English or Spanish. Don't include anything personal.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would help you?
+      description: The errand, the problem or the situation behind the idea.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: How you imagine it working in Faro, on the Mac, the iPhone or the iPad.
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Anything else
+      description: Examples, screenshots of other apps, the services you'd use it with…

@@ -1,0 +1,55 @@
+{
+  "identifier": "48AD824D-6164-42BC-8795-C166AC8F36F3",
+  "nonRenewingSubscriptions": [],
+  "products": [
+    {
+      "displayPrice": "0",
+      "familyShareable": false,
+      "internalID": "C86C2689",
+      "localizations": [
+        {
+          "description": "Seven days with your Faro base.",
+          "displayName": "7-day Trial",
+          "locale": "en_US"
+        },
+        {
+          "description": "Siete días de Faro con tu propia base.",
+          "displayName": "Siete días gratis",
+          "locale": "es_ES"
+        }
+      ],
+      "productID": "faro.mobile.trial7",
+      "referenceName": "7-day Trial",
+      "type": "NonConsumable"
+    },
+    {
+      "displayPrice": "4.99",
+      "familyShareable": false,
+      "internalID": "BB419D4C",
+      "localizations": [
+        {
+          "description": "Unlock Faro Mobile for life.",
+          "displayName": "Faro Lifetime",
+          "locale": "en_US"
+        },
+        {
+          "description": "Desbloquea Faro Mobile de por vida.",
+          "displayName": "Faro de por vida",
+          "locale": "es_ES"
+        }
+      ],
+      "productID": "faro.mobile.lifetime",
+      "referenceName": "Faro Lifetime",
+      "type": "NonConsumable"
+    }
+  ],
+  "settings": {
+    "_locale": "en_US",
+    "_storefront": "USA"
+  },
+  "subscriptionGroups": [],
+  "version": {
+    "major": 3,
+    "minor": 0
+  }
+}

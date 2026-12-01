@@ -1,0 +1,42 @@
+--- a/Sources/FaroGuardian/DisplayGuardian.swift
++++ b/Sources/FaroGuardian/DisplayGuardian.swift
+@@ -349,8 +349,13 @@
+                     let failure = shields.coverageFailure() ?? "none"
+                     preparationLogger.notice("preparing elapsedMilliseconds=\(Int((now - self.started) * 1000), privacy: .public) watchdogReady=\(self.watchdogReady, privacy: .public) coverage=\(failure, privacy: .public)")
+                 }
+-                // Initial AppKit drawing and child launch can take a few frames.
+-                if now - started >= 3.5 {
++                // The Broker owns the monotonic startup deadline. A cold
++                // Guardian/watchdog launch can legitimately exceed 3.5 s.
++                // Neither guard can authorize anything until both report live
++                // coverage and input protection within this bounded window.
++                let preparationDeadline = min(started + LockedUseStateMachine.unlockTimeout,
++                    brokerBootstrap?.startupDeadline ?? started + 3.5)
++                if now >= preparationDeadline {
+                     emit("preparationFailed", details: ["coverageFailure": shields.coverageFailure() ?? "",
+                         "watchdogReady": watchdogReady, "watchdogRunning": watchdog?.isRunning == true,
+                         "watchdogPipeFailed": watchdogReader?.failed ?? true])
+--- a/Sources/FaroLockedUseKit/LockedUseShieldStatus.swift
++++ b/Sources/FaroLockedUseKit/LockedUseShieldStatus.swift
+@@ -3,7 +3,9 @@
+ 
+ /// Display-only state shared by both shields; never authorizes GUI actions.
+ public struct LockedUseShieldStatus: Sendable {
+-    public static let message = "Faro is Using Your Mac\nPress any key or click to unlock"
++    public static let message = Locale.preferredLanguages.first?.hasPrefix("es") == true
++        ? "Faro está trabajando en tu Mac\nPulsa una tecla o haz clic para volver al bloqueo"
++        : "Faro is working on your Mac\nPress a key or click to return to the lock screen"
+     private var stopping = false
+     private var lastMessage: String?
+     public init() {}
+--- a/Sources/FaroLockedUseKit/LockedUseDiagnostics.swift
++++ b/Sources/FaroLockedUseKit/LockedUseDiagnostics.swift
+@@ -162,7 +162,7 @@
+ 
+     public static func versionAdvice(installed: String?, bundled: String?) -> String? {
+         guard let installed, let bundled, !installed.isEmpty, !bundled.isEmpty, installed != bundled else { return nil }
+-        return "Installed Locked Use components differ from this Faro app. Updating Faro does not update system components. Run ocu locked-use disable, then ocu locked-use enable to reinstall; incomplete tasks must finish recovery first."
++        return "Installed Locked Use components differ from this Faro app. Updating Faro does not update system components. Remove and set up protected access again in Faro settings after any active task finishes."
+     }
+ 
+     public var summary: String {

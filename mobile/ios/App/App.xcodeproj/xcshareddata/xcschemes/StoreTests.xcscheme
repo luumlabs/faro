@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Scheme LastUpgradeVersion="2700" version="1.7">
+  <BuildAction parallelizeBuildables="YES" buildImplicitDependencies="YES">
+    <BuildActionEntries>
+      <BuildActionEntry buildForTesting="YES" buildForRunning="NO" buildForProfiling="NO" buildForArchiving="NO" buildForAnalyzing="YES">
+        <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="FA5730000000000000000008" BuildableName="StoreTests.xctest" BlueprintName="StoreTests" ReferencedContainer="container:App.xcodeproj" />
+      </BuildActionEntry>
+    </BuildActionEntries>
+  </BuildAction>
+  <TestAction shouldUseLaunchSchemeArgsEnv="NO" buildConfiguration="Debug" selectedDebuggerIdentifier="Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier="Xcode.DebuggerFoundation.Launcher.LLDB">
+    <MacroExpansion><BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="504EC3031FED79650016851F" BuildableName="App.app" BlueprintName="App" ReferencedContainer="container:App.xcodeproj" /></MacroExpansion>
+    <EnvironmentVariables>
+      <EnvironmentVariable key="FARO_STORE_TEST_HOST" value="1" isEnabled="YES" />
+    </EnvironmentVariables>
+    <Testables><TestableReference skipped="NO" parallelizable="NO">
+      <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="FA5730000000000000000008" BuildableName="StoreTests.xctest" BlueprintName="StoreTests" ReferencedContainer="container:App.xcodeproj" />
+    </TestableReference></Testables>
+  </TestAction>
+  <LaunchAction buildConfiguration="Debug" selectedDebuggerIdentifier="Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier="Xcode.DebuggerFoundation.Launcher.LLDB" launchStyle="0" useCustomWorkingDirectory="NO" ignoresPersistentStateOnLaunch="NO" debugDocumentVersioning="YES" enableGPUValidationMode="1" allowLocationSimulation="YES">
+    <BuildableProductRunnable runnableDebuggingMode="0"><BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="504EC3031FED79650016851F" BuildableName="App.app" BlueprintName="App" ReferencedContainer="container:App.xcodeproj" /></BuildableProductRunnable>
+    <StoreKitConfigurationFileReference identifier="../../StoreTests/Faro.storekit" />
+  </LaunchAction>
+</Scheme>

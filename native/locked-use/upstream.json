@@ -1,0 +1,542 @@
+{
+  "repository": "https://github.com/iFurySt/open-computer-use",
+  "commit": "1263960a888e77297e551b560206bd44fd1b53e5",
+  "license": "MIT",
+  "files": [
+    {
+      "path": "LICENSE",
+      "sha256": "0fdb775e00e6fdde23984b4f1184cd13c34135caac1e714ad489141c239704bc",
+      "bytes": 1060
+    },
+    {
+      "path": "apps/OpenComputerUse/Sources/OpenComputerUse/LockedUseConnection.swift",
+      "sha256": "0d8d947a28b458210e10b9f4b02b2fd074a6bf28fe470ae183fa679a80c98ef3",
+      "bytes": 15155
+    },
+    {
+      "path": "apps/OpenComputerUse/Sources/OpenComputerUse/LockedUseDeferredCleanup.swift",
+      "sha256": "30a998dcf3d02b660b281b53e0d4ec4cc29ecb45a6c02ebd931a97ba08e0b05b",
+      "bytes": 1473
+    },
+    {
+      "path": "apps/OpenComputerUse/Sources/OpenComputerUse/LockedUseNativeValidation.swift",
+      "sha256": "ce1b81f0e3dd01bb52416878733d6a28de08ab92d41e87b1117138031fe4c978",
+      "bytes": 4041
+    },
+    {
+      "path": "apps/OpenComputerUse/Sources/OpenComputerUse/LockedUseSettings.swift",
+      "sha256": "22c2e6f29cbccdbb661c6543fbc523c72236755843a5ec5193c898b48efeb4e1",
+      "bytes": 10794
+    },
+    {
+      "path": "experiments/LockedUse/AuthorizationPlugin/Plugin.c",
+      "sha256": "4f52dbfd2d7281c8f2246f0f6bfa8d386beeb4d99980d3a30fd0d74f2ff44aae",
+      "bytes": 3282
+    },
+    {
+      "path": "experiments/LockedUse/AuthorizationPlugin/PluginTests.c",
+      "sha256": "6f688540ba2f9ffc609232442f392d5491a19a77908219ce277d9808ef5f657a",
+      "bytes": 2372
+    },
+    {
+      "path": "experiments/LockedUse/AuthorizationPlugin/RemotePlugin.m",
+      "sha256": "b95e826bf5a428892bb15194568a5e2d0fdbd3e7f8e55ca672ef55415f5d266f",
+      "bytes": 15620
+    },
+    {
+      "path": "experiments/LockedUse/AuthorizationPlugin/RemotePluginTests.c",
+      "sha256": "52dc05d42d9ade2532297e52da169bd67818eea0940380a98b95399ba26f3965",
+      "bytes": 4898
+    },
+    {
+      "path": "experiments/LockedUse/AuthorizationPlugin/TaskVerifier.swift",
+      "sha256": "eb07273f0535ddcdb8a82febf7f58cb66afdda6e9cd5a3ea7aaeb4b7350b18dd",
+      "bytes": 2082
+    },
+    {
+      "path": "experiments/LockedUse/AuthorizationPlugin/TaskVerifierDiagnostics.swift",
+      "sha256": "0521a582cd8b8dd7769298bb2a92db96a88b7ef2de6a456a3cc3b8aebd2133ad",
+      "bytes": 1598
+    },
+    {
+      "path": "experiments/LockedUse/AuthorizationPlugin/TaskVerifierTests.c",
+      "sha256": "85de189c44ccd5a037cb1ae0a3cb02721ddf6ae732bdd521cb2a8d642d0db578",
+      "bytes": 1412
+    },
+    {
+      "path": "experiments/LockedUse/Sources/AuthorizationProbe.swift",
+      "sha256": "d7ae02a75539aa8a0b40b069b48f1e473d0ad14490f56cd93cf279b06f8d6783",
+      "bytes": 1556
+    },
+    {
+      "path": "experiments/LockedUse/Sources/Broker/BrokerMain.swift",
+      "sha256": "e041a4ba93571f8da1bb1d5ddc5588610dfd4a740fb8bcab93f90a3354a87d92",
+      "bytes": 33507
+    },
+    {
+      "path": "experiments/LockedUse/Sources/Guardian/DisplayGuardian.swift",
+      "sha256": "b1d22124542691e6369f88086f932af67535f99a76007480b1b100f484a31464",
+      "bytes": 32432
+    },
+    {
+      "path": "experiments/LockedUse/Sources/Guardian/DisplayPowerAssertion.swift",
+      "sha256": "cad6240dc3b50fc8731197ded3d2d81964ef98f8995fd8f2a1af663bd89abd19",
+      "bytes": 1098
+    },
+    {
+      "path": "experiments/LockedUse/Sources/Guardian/DisplayShieldSurface.swift",
+      "sha256": "b0303654a96c5c7b731fb952ee040f05917940f3f2658a2437a6e7d2f592c032",
+      "bytes": 6400
+    },
+    {
+      "path": "experiments/LockedUse/Sources/Guardian/ExternalFixture.swift",
+      "sha256": "f4036215c37fe03f21b70ffc5efb4c2504888c2cb65672fe7a5212d1dc34defe",
+      "bytes": 1383
+    },
+    {
+      "path": "experiments/LockedUse/Sources/Guardian/GuardReleaseAcknowledgement.swift",
+      "sha256": "1c0a45ba38bce2fbf58b6dddfb28a90bb2746a8ff7966aa8917dac58a0cdbbd7",
+      "bytes": 1761
+    },
+    {
+      "path": "experiments/LockedUse/Sources/Guardian/GuardianMain.swift",
+      "sha256": "eb88e603fc4208359cd74f5cdea7f993ac5eb4a96735a7dc58514102f29f2ed6",
+      "bytes": 19209
+    },
+    {
+      "path": "experiments/LockedUse/Sources/Guardian/LockScreenInteractor.swift",
+      "sha256": "5d14ba2dfa207b84ed61cc8fcaee257178c1a2a3bf2b197e97fd0bfd997857a4",
+      "bytes": 22593
+    },
+    {
+      "path": "experiments/LockedUse/Sources/Guardian/LockScreenPresentation.swift",
+      "sha256": "d140d2bb3c90ed589c69085e317642c9b89f697144cc91631f17d8cb29d117d7",
+      "bytes": 3851
+    },
+    {
+      "path": "experiments/LockedUse/Sources/Guardian/LockScreenPublicLabels.swift",
+      "sha256": "336419657971601d7ef0e33dec658bcf81c09d7ae95d6fc39869ca3bee2b1427",
+      "bytes": 1653
+    },
+    {
+      "path": "experiments/LockedUse/Sources/Guardian/LockUIClickFilter.swift",
+      "sha256": "75936e28c11eb722f102cbef7bcd547f8ef36ab93ad98ace09030cd19a4493da",
+      "bytes": 3807
+    },
+    {
+      "path": "experiments/LockedUse/Sources/Guardian/NativePhysicalInputBackend.swift",
+      "sha256": "505a668d722eb6f40ef4061f8d64851a325ba21c3018d3d52588c8a7f1f96da7",
+      "bytes": 5913
+    },
+    {
+      "path": "experiments/LockedUse/Sources/Guardian/PhysicalInputMonitor.swift",
+      "sha256": "18fe71b8187d6993a15ca1beb3f6124bcf268b7b20f0a6c41e335a2eb083f2f0",
+      "bytes": 4427
+    },
+    {
+      "path": "experiments/LockedUse/Sources/Guardian/ScreenLock.swift",
+      "sha256": "85d56a5c989cfbda54944c07d454a9e12da1c0af9bff996e770e6587888e18f3",
+      "bytes": 1990
+    },
+    {
+      "path": "experiments/LockedUse/Sources/Guardian/ShieldAppearance.swift",
+      "sha256": "cb59b4d3f793272e854a6949cb3ab796ba81ac2535ae1253e60a15b87b8570f0",
+      "bytes": 6718
+    },
+    {
+      "path": "experiments/LockedUse/Sources/Guardian/ShieldPreview.swift",
+      "sha256": "ea985234b97eda5829e394af4139d7ab8231ecee7b6fcf5cfe48732b2f783460",
+      "bytes": 6219
+    },
+    {
+      "path": "experiments/LockedUse/Sources/Guardian/UnshieldedUnlockDiagnostic.swift",
+      "sha256": "8ab38b5f966088f7ca47921ef18eacfa32fc3a034f3865203fe574bae14d2f14",
+      "bytes": 3956
+    },
+    {
+      "path": "experiments/LockedUse/Sources/Guardian/WatchdogBrokerLink.swift",
+      "sha256": "ab140f20cdd580856975a7caa9b65b3e0a2fa6286fb46dbdeb32cd4b1ed96437",
+      "bytes": 5036
+    },
+    {
+      "path": "experiments/LockedUse/Sources/Guardian/WatchdogShield.swift",
+      "sha256": "85b13db80bd2f89386dc63ccc9ed03c2e2fc1914cc43f636667b9d0a11957901",
+      "bytes": 5491
+    },
+    {
+      "path": "experiments/LockedUse/Sources/Installer/InstallerMain.swift",
+      "sha256": "7902fe01d6581bc036d519408afb63706460b844783e8c8d9394d57b35260499",
+      "bytes": 29541
+    },
+    {
+      "path": "experiments/LockedUse/Sources/RemoteVerificationProbe.swift",
+      "sha256": "633e9d4ca6b68b93d49a801aa3dc0b0ed6b8325a2f9dd1049ebf57f3376105e2",
+      "bytes": 2133
+    },
+    {
+      "path": "experiments/LockedUse/Tests/GuardianInputTests/PhysicalInputMonitorTests.swift",
+      "sha256": "d0b679aaee4a02749b05b73c902431d3e5cb7a1e465f054fadd62d1b6f07981f",
+      "bytes": 7886
+    },
+    {
+      "path": "packages/LockedUseNative/PeerIdentity.c",
+      "sha256": "a346192cb63af5179869fcf9797bf4ee6046a442370a1b4bc2c5491d9215ce22",
+      "bytes": 5288
+    },
+    {
+      "path": "packages/LockedUseNative/include/LockedUseNative.h",
+      "sha256": "342ca19cb559915187e2337bf498ce21da361a64bc293265b4761ded41d7a0ac",
+      "bytes": 876
+    },
+    {
+      "path": "packages/OpenComputerUseKit/Sources/OpenComputerUseKit/LockedUseActionScope.swift",
+      "sha256": "2b859e5b6a931ee34d9ff62669c2ab3ec759e3f8b378daabfd3ceb3b622de3d5",
+      "bytes": 2215
+    },
+    {
+      "path": "packages/OpenComputerUseKit/Sources/OpenComputerUseKit/LockedUseAuthorizationRules.swift",
+      "sha256": "1ff93a9ac395a635d661b683132e704cc92f1bdd342904925e151d67b34c801c",
+      "bytes": 6052
+    },
+    {
+      "path": "packages/OpenComputerUseKit/Sources/OpenComputerUseKit/LockedUseBorrowedSocket.swift",
+      "sha256": "daa5d9e5c023bfb6717435ca212cdbc173767b4482ab9eea9de7e69bc9deafdc",
+      "bytes": 1403
+    },
+    {
+      "path": "packages/OpenComputerUseKit/Sources/OpenComputerUseKit/LockedUseBrokerConfiguration.swift",
+      "sha256": "1eb473d70b0f97dcf25e9af372666e931021906a7a6607902aa9c0062e2b95de",
+      "bytes": 1757
+    },
+    {
+      "path": "packages/OpenComputerUseKit/Sources/OpenComputerUseKit/LockedUseBrokerCoordinator.swift",
+      "sha256": "9d2a2fa6fc2fb850e4e838ebcad70ca2a2437ec2da4f27d12861dd1a8f80f697",
+      "bytes": 25367
+    },
+    {
+      "path": "packages/OpenComputerUseKit/Sources/OpenComputerUseKit/LockedUseBrokerPolling.swift",
+      "sha256": "20841448a457b52dd0f55a7603a51a59fac737965a7d58bcb837008bdd588244",
+      "bytes": 396
+    },
+    {
+      "path": "packages/OpenComputerUseKit/Sources/OpenComputerUseKit/LockedUseClickAllowance.swift",
+      "sha256": "bcfda1542a97fc0db4a7d4849647031827e5a3e8eac674b5057e3e2b860e9027",
+      "bytes": 2138
+    },
+    {
+      "path": "packages/OpenComputerUseKit/Sources/OpenComputerUseKit/LockedUseClientApprovals.swift",
+      "sha256": "043ccc762dec8fd66a350eca2fca58a18430b0c75df0a86f5dcc4049c125420b",
+      "bytes": 4731
+    },
+    {
+      "path": "packages/OpenComputerUseKit/Sources/OpenComputerUseKit/LockedUseComponentValidation.swift",
+      "sha256": "300536f5d28a40169bced9c9516b19df74530ba5da326f39ba1630a552d84f9e",
+      "bytes": 3220
+    },
+    {
+      "path": "packages/OpenComputerUseKit/Sources/OpenComputerUseKit/LockedUseDiagnostics.swift",
+      "sha256": "50c62709a321f4886058a09582983ae7f1ac66716e2e72c4712168ffe74071af",
+      "bytes": 11419
+    },
+    {
+      "path": "packages/OpenComputerUseKit/Sources/OpenComputerUseKit/LockedUseEventEncoding.swift",
+      "sha256": "15ab12ca1ce38b6fa64763f22a8ae49f8840fac15e7c9aabf6c5afc7ae1f453b",
+      "bytes": 464
+    },
+    {
+      "path": "packages/OpenComputerUseKit/Sources/OpenComputerUseKit/LockedUseGuardianBootstrap.swift",
+      "sha256": "fe93189a2cbbf0e4fb40f299ab72aff3e3805952dad7be205c01e34f17f851fc",
+      "bytes": 787
+    },
+    {
+      "path": "packages/OpenComputerUseKit/Sources/OpenComputerUseKit/LockedUseGuardianBrokerExchange.swift",
+      "sha256": "f6378f52d2e7bce91a57bdb3520524fc5e01445a94fdf7d52dcd52757923f8ef",
+      "bytes": 916
+    },
+    {
+      "path": "packages/OpenComputerUseKit/Sources/OpenComputerUseKit/LockedUseGuardianPolicy.swift",
+      "sha256": "d024da4a9a545f26dc8591ace2961eb0b0021756043dee0e21490ace6e545f7e",
+      "bytes": 5262
+    },
+    {
+      "path": "packages/OpenComputerUseKit/Sources/OpenComputerUseKit/LockedUseIPC.swift",
+      "sha256": "0859e8323c0e501352f8c3991cded03526f1192990ab4488cd0f9be520a68c0c",
+      "bytes": 5615
+    },
+    {
+      "path": "packages/OpenComputerUseKit/Sources/OpenComputerUseKit/LockedUseIPCSocket.swift",
+      "sha256": "ba88c7cff2381e4eb17b9face3cec879ed1153b935436116840b0f1964257986",
+      "bytes": 9238
+    },
+    {
+      "path": "packages/OpenComputerUseKit/Sources/OpenComputerUseKit/LockedUseKeychainProbe.swift",
+      "sha256": "17671b8ee7083d73299166df7a2b40dbde9f010db21009dd45f0a6368171152b",
+      "bytes": 3248
+    },
+    {
+      "path": "packages/OpenComputerUseKit/Sources/OpenComputerUseKit/LockedUsePeerAuthenticator.swift",
+      "sha256": "0240935e17efa128f4673d1da735214dc57b7268d21e2831aecae0e8481adc46",
+      "bytes": 823
+    },
+    {
+      "path": "packages/OpenComputerUseKit/Sources/OpenComputerUseKit/LockedUsePeerIdentity.swift",
+      "sha256": "8d91b22e37364a767e65f11ca7c9a92450b4af0a211fe07dbaab7c4db357a3c9",
+      "bytes": 6480
+    },
+    {
+      "path": "packages/OpenComputerUseKit/Sources/OpenComputerUseKit/LockedUsePermitRegistry.swift",
+      "sha256": "671f3e09fb2739e2c5d5df0e73ec04dec04d451ca14833dd3dda3cfa5eb8e1fc",
+      "bytes": 4231
+    },
+    {
+      "path": "packages/OpenComputerUseKit/Sources/OpenComputerUseKit/LockedUsePolicyMonitor.swift",
+      "sha256": "ef6551700d3291958e6ce845da8109d8d282d4734a3572815933fc5606c89e23",
+      "bytes": 2017
+    },
+    {
+      "path": "packages/OpenComputerUseKit/Sources/OpenComputerUseKit/LockedUsePrivateRecord.swift",
+      "sha256": "2a4e3a580a9dacfdf615090a7d6778fea8193e723a5e78dcddbf461c0341582d",
+      "bytes": 2447
+    },
+    {
+      "path": "packages/OpenComputerUseKit/Sources/OpenComputerUseKit/LockedUseRecoveryDeadline.swift",
+      "sha256": "3ea60be6e8d9836b81de92c94bb414286dfdb1497d3c990ab1248336ed16cff7",
+      "bytes": 1829
+    },
+    {
+      "path": "packages/OpenComputerUseKit/Sources/OpenComputerUseKit/LockedUseRecoveryRecord.swift",
+      "sha256": "e8ba0b125bfe923454be447f0107af9e40d93afef963d45cc95319f44d4bb60b",
+      "bytes": 3772
+    },
+    {
+      "path": "packages/OpenComputerUseKit/Sources/OpenComputerUseKit/LockedUseReleaseBarrier.swift",
+      "sha256": "1fe7e603144660914593a9273510cf12d1615c8ace04550abf0b6ca43ff73897",
+      "bytes": 884
+    },
+    {
+      "path": "packages/OpenComputerUseKit/Sources/OpenComputerUseKit/LockedUseReturnAllowance.swift",
+      "sha256": "1394e75943d3eb3381402ec80245fd3840a90bed8765f52d0b94912cccaa9123",
+      "bytes": 2093
+    },
+    {
+      "path": "packages/OpenComputerUseKit/Sources/OpenComputerUseKit/LockedUseSecureStore.swift",
+      "sha256": "f91075b17bec71021e83269ed3d8b6bc54fab0aa9a7d81307750361b8e239d5c",
+      "bytes": 2542
+    },
+    {
+      "path": "packages/OpenComputerUseKit/Sources/OpenComputerUseKit/LockedUseShieldCoverage.swift",
+      "sha256": "d9a48947d4ca224f1c1d9241ec5cea96a2a4552dbfc3cfee734f06da558753ed",
+      "bytes": 1504
+    },
+    {
+      "path": "packages/OpenComputerUseKit/Sources/OpenComputerUseKit/LockedUseShieldStatus.swift",
+      "sha256": "7a1abc281d5c2461d1b2c968e1aa25d600bf678cc8df7aa59db12fd2cd5ea2f0",
+      "bytes": 845
+    },
+    {
+      "path": "packages/OpenComputerUseKit/Sources/OpenComputerUseKit/LockedUseSigningIdentity.swift",
+      "sha256": "b5af5012ed78fa76c6c6e2bda10b275e69282085af85e2c8042d9e6b3f9b9f5f",
+      "bytes": 1369
+    },
+    {
+      "path": "packages/OpenComputerUseKit/Sources/OpenComputerUseKit/LockedUseStateMachine.swift",
+      "sha256": "f58a2f14a658477b63a8afde98ceb74c7840759fefcab074618b2dd269c94486",
+      "bytes": 13666
+    },
+    {
+      "path": "packages/OpenComputerUseKit/Sources/OpenComputerUseKit/LockedUseUnlockCancellation.swift",
+      "sha256": "d68ef83d8841e1f2c6ac047d5a6d938fc9aacc19131c5c3ac9cd0c79c00f1f69",
+      "bytes": 960
+    },
+    {
+      "path": "packages/OpenComputerUseKit/Sources/OpenComputerUseKit/LockedUseUnshieldedDiagnostic.swift",
+      "sha256": "8c6c2e99593bf48d369580b1883964d3203f56a761d9b8912f3f5af5ab744a22",
+      "bytes": 4436
+    },
+    {
+      "path": "packages/OpenComputerUseKit/Sources/OpenComputerUseKit/LockedUseValidationReport.swift",
+      "sha256": "144f455aefee2b725be63c4d76c6459478ac1d2ca589f2a38151c0bf73db0d1c",
+      "bytes": 1459
+    },
+    {
+      "path": "packages/OpenComputerUseKit/Sources/OpenComputerUseKit/OpenComputerUseVersion.swift",
+      "sha256": "57d7a9047cec3b3c452b8d2b457a843876e6cfd78736374dfd28277f243f0419",
+      "bytes": 382
+    },
+    {
+      "path": "packages/OpenComputerUseKit/Tests/OpenComputerUseKitTests/LockedUseApprovalTests.swift",
+      "sha256": "5a846b21f2f3f54e006b553f446eddac3f8aa19380cf99c644962d4a862fd393",
+      "bytes": 3415
+    },
+    {
+      "path": "packages/OpenComputerUseKit/Tests/OpenComputerUseKitTests/LockedUseAuthorizationRulesTests.swift",
+      "sha256": "df4a72f6f16614dae01c7e6befe11d95f54ee8087b36d9f506177f6c913c8ba2",
+      "bytes": 6137
+    },
+    {
+      "path": "packages/OpenComputerUseKit/Tests/OpenComputerUseKitTests/LockedUseBrokerCoordinatorTests.swift",
+      "sha256": "2ec84781e4ea48a21f9cb7b57d44dc303c482dc039b7d39428521515c749082b",
+      "bytes": 13807
+    },
+    {
+      "path": "packages/OpenComputerUseKit/Tests/OpenComputerUseKitTests/LockedUseBrokerPollingTests.swift",
+      "sha256": "6811e1101ec50e17301b6aa205828707467526b85f429c6e0857890c0b2e198c",
+      "bytes": 850
+    },
+    {
+      "path": "packages/OpenComputerUseKit/Tests/OpenComputerUseKitTests/LockedUseClickAllowanceTests.swift",
+      "sha256": "753d2e9502a12dab7467cb9e73d6e47af184b3d0c6219d0daa7728f5905cdf49",
+      "bytes": 2475
+    },
+    {
+      "path": "packages/OpenComputerUseKit/Tests/OpenComputerUseKitTests/LockedUseComponentVersionTests.swift",
+      "sha256": "d9b1e1ab139b15633025162fa82aa72f77f7dbac41b3c1845bed70dba2353d40",
+      "bytes": 783
+    },
+    {
+      "path": "packages/OpenComputerUseKit/Tests/OpenComputerUseKitTests/LockedUseDispatchTests.swift",
+      "sha256": "f165623abb4b05e41ba208309d5ed36285f9ad8d2611501a350013f32acb3567",
+      "bytes": 2771
+    },
+    {
+      "path": "packages/OpenComputerUseKit/Tests/OpenComputerUseKitTests/LockedUseGuardianBrokerExchangeTests.swift",
+      "sha256": "b9677db19db3f2682fda25a89019a92c76dad1e21243fa975565ecd5ad09e214",
+      "bytes": 3150
+    },
+    {
+      "path": "packages/OpenComputerUseKit/Tests/OpenComputerUseKitTests/LockedUseGuardianTests.swift",
+      "sha256": "811fe488f96c41638b2f06a36f2d40a85dec2b5a6a9f85c1ede85db0027ba32f",
+      "bytes": 7878
+    },
+    {
+      "path": "packages/OpenComputerUseKit/Tests/OpenComputerUseKitTests/LockedUseIPCTests.swift",
+      "sha256": "ec624bee17725ee5da6085d46bed83cbc73721a1a18e5ef96ff898b8d79cb272",
+      "bytes": 5274
+    },
+    {
+      "path": "packages/OpenComputerUseKit/Tests/OpenComputerUseKitTests/LockedUseIncidentReplayTests.swift",
+      "sha256": "f327853718ef00ae4064cf04c875f89c4c4545484c76fab034507c00024c84dd",
+      "bytes": 8858
+    },
+    {
+      "path": "packages/OpenComputerUseKit/Tests/OpenComputerUseKitTests/LockedUsePeerAuthenticatorTests.swift",
+      "sha256": "6f52547ac6438dadc88d7e519e56b688a8db73101e4445f0cec6bbc336c6cfb1",
+      "bytes": 1026
+    },
+    {
+      "path": "packages/OpenComputerUseKit/Tests/OpenComputerUseKitTests/LockedUsePeerRevalidationTests.swift",
+      "sha256": "981d3badf6322c1c5f0264791199302597d846fd057082e7a1bdb99143df8dfd",
+      "bytes": 1851
+    },
+    {
+      "path": "packages/OpenComputerUseKit/Tests/OpenComputerUseKitTests/LockedUsePeerTests.swift",
+      "sha256": "ee679831e115946d04c4a6a2771e8c6837d627b91b4441e8b03107082757d0ee",
+      "bytes": 1554
+    },
+    {
+      "path": "packages/OpenComputerUseKit/Tests/OpenComputerUseKitTests/LockedUsePermitTests.swift",
+      "sha256": "c940236db34df7a6652e19d7883ed681b0068b037ad388bf78796bfd9f98f77d",
+      "bytes": 3305
+    },
+    {
+      "path": "packages/OpenComputerUseKit/Tests/OpenComputerUseKitTests/LockedUsePolicyMonitorTests.swift",
+      "sha256": "9cabd23c64f486a80cb45b92f825d751c7072c718d8727e8addb07cec1d7a6a3",
+      "bytes": 1370
+    },
+    {
+      "path": "packages/OpenComputerUseKit/Tests/OpenComputerUseKitTests/LockedUsePrivateRecordTests.swift",
+      "sha256": "774dc729e315875d4afbc62de9face4fe14091fa4042b69f4183a850f1c81ba0",
+      "bytes": 2417
+    },
+    {
+      "path": "packages/OpenComputerUseKit/Tests/OpenComputerUseKitTests/LockedUseRecoveryDeadlineTests.swift",
+      "sha256": "b653f4dffafbe605e63f54f563ab70115df30c9a194a68f56bff743a82086606",
+      "bytes": 1354
+    },
+    {
+      "path": "packages/OpenComputerUseKit/Tests/OpenComputerUseKitTests/LockedUseRecoveryTests.swift",
+      "sha256": "181d7a1e80f08cce327293c8bbda763e57e80a00447884b5c3368ea0437e8c3f",
+      "bytes": 15133
+    },
+    {
+      "path": "packages/OpenComputerUseKit/Tests/OpenComputerUseKitTests/LockedUseReleaseBarrierTests.swift",
+      "sha256": "8a622d1be1a62035db6478b0331a31eaaf8d09b2f253c2cda7833cd25fe78ff2",
+      "bytes": 1405
+    },
+    {
+      "path": "packages/OpenComputerUseKit/Tests/OpenComputerUseKitTests/LockedUseReturnAllowanceTests.swift",
+      "sha256": "55a4aa0e5f3c1bb751e0b38a0acdf3606b3d7657a117c1dc842cfee8d62da7c8",
+      "bytes": 3019
+    },
+    {
+      "path": "packages/OpenComputerUseKit/Tests/OpenComputerUseKitTests/LockedUseShieldCoverageTests.swift",
+      "sha256": "9a642f88523a0206a28d2651df3a836cdf863cab64798e5d291c9164e96d65bc",
+      "bytes": 3998
+    },
+    {
+      "path": "packages/OpenComputerUseKit/Tests/OpenComputerUseKitTests/LockedUseShieldStatusTests.swift",
+      "sha256": "3a49a47ab0c813d1f755b6fa42b4bcc734f5fe568ed67baaaac84c316856f631",
+      "bytes": 1222
+    },
+    {
+      "path": "packages/OpenComputerUseKit/Tests/OpenComputerUseKitTests/LockedUseTests.swift",
+      "sha256": "656d7ba5d5431f9b05212b5023928d1f0ecd900498f9edd096580ce0152f1322",
+      "bytes": 17858
+    },
+    {
+      "path": "packages/OpenComputerUseKit/Tests/OpenComputerUseKitTests/LockedUseUnlockCancellationTests.swift",
+      "sha256": "7d601edc760403963f55684b242f1ae64388f4aef7c4a3273e4673f537645876",
+      "bytes": 1280
+    },
+    {
+      "path": "packages/OpenComputerUseKit/Tests/OpenComputerUseKitTests/LockedUseUnshieldedDiagnosticTests.swift",
+      "sha256": "7f0123ba3b86df724b12c59fb6cca06eb1e3c8ad16f006e8d4ba2be1faeff8a1",
+      "bytes": 4894
+    },
+    {
+      "path": "packages/OpenComputerUseKit/Tests/OpenComputerUseKitTests/LockedUseValidationTests.swift",
+      "sha256": "1cb051c8198d45f20da511e23333f66805ba4a630f4be8f63a877703ac1b80a2",
+      "bytes": 1457
+    },
+    {
+      "path": "packages/OpenComputerUseKit/Tests/OpenComputerUseKitTests/LockedUseValidationWaitingTests.swift",
+      "sha256": "68ef4bacdcc48f1b5b8a73d5cd7c0dd285a356ef8ca8c65cb0556809015db332",
+      "bytes": 2617
+    },
+    {
+      "path": "scripts/build-locked-use-components.sh",
+      "sha256": "252440c4a8b25950311da1b82d2ab0118a56c10d96c5ef3f4030f2eeae19a6af",
+      "bytes": 8527
+    },
+    {
+      "path": "scripts/build-locked-use-guardian.sh",
+      "sha256": "7d64e2965a6ebee512562751637a06fff5b82c7da7de0229b0d4087d747aa778",
+      "bytes": 2256
+    },
+    {
+      "path": "scripts/build-locked-use-plugin.sh",
+      "sha256": "0ce4560aa17787c1537eaa2256915b1ab03b29d44aa1e58802646b6a311921bf",
+      "bytes": 2328
+    },
+    {
+      "path": "scripts/locked-use-build-common.sh",
+      "sha256": "879e204dc8baed5dfe8035131f23bed330fe5fc2763f0957fae7aa6a92655d8d",
+      "bytes": 2400
+    },
+    {
+      "path": "scripts/manage-locked-use-probe.sh",
+      "sha256": "be7b3a71ad490ab50967f391bda9f9276ce386c1460f47c2ef8c4637a41fb9f3",
+      "bytes": 5090
+    },
+    {
+      "path": "scripts/tests/locked-use-signing.test.sh",
+      "sha256": "b45207b1caae3f1e207cd232276e8e0ca0220f29895c27968617b18f50a19cdc",
+      "bytes": 1155
+    },
+    {
+      "path": "scripts/verify-locked-use-bundle.sh",
+      "sha256": "ce4dc3a2321293231294c6305442398d8cd737512d8b50b80ee01d47ec91c9bb",
+      "bytes": 1572
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+export default {
+  agenteNoEncontrado: 'Agent not found',
+  elAgentePrincipalNoSePuede: 'The main agent can’t be deleted; make another one the main agent first.',
+  tpl_main_name: 'Faro',
+  tpl_main_tagline: 'Your main assistant',
+  tpl_finance_name: 'Finance',
+  tpl_finance_tagline: 'Balances, spending and alerts',
+  tpl_shopping_name: 'Shopping',
+  tpl_shopping_tagline: 'Searches, compares and buys',
+  tpl_research_name: 'Research',
+  tpl_research_tagline: 'Researches and summarizes',
+  tpl_mac_name: 'Hands',
+  tpl_mac_tagline: 'Uses your Mac for you',
+  tpl_agenda_name: 'Agenda',
+  tpl_agenda_tagline: 'Your day, your appointments, your reminders',
+  topeIlegible: 'I didn’t understand that cap: write an amount (for example 2.50) or leave it empty to remove it.',
+}

@@ -1,0 +1,18 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Tienda de prueba · Pagar</title></head>
+<body style="font-family: system-ui; max-width: 420px; margin: 60px auto">
+<h1>Tu carrito</h1>
+<p>Taza de cerámica artesanal × 1 — <b>Total: 18.50 USD</b> (envío incluido)</p>
+<form id="pay">
+  <label>Número de tarjeta <input id="cc" name="cardnumber" autocomplete="cc-number" inputmode="numeric"></label><br><br>
+  <label>Vencimiento <input id="exp" name="exp-date" autocomplete="cc-exp" placeholder="MM/AA"></label><br><br>
+  <label>CVC <input id="cvc" name="cvc" autocomplete="cc-csc"></label><br><br>
+  <label>Titular <input id="name" name="ccname" autocomplete="cc-name"></label><br><br>
+  <button type="submit">Pagar 18.50 USD</button>
+</form>
+<script>
+  document.getElementById('pay').addEventListener('submit', (e) => {
+    e.preventDefault()
+    const cc = document.getElementById('cc').value.replace(/\D/g, '')
+    document.body.innerHTML = '<h1>Pago recibido</h1><p>Tarjeta terminada en ' + cc.slice(-4) + ', vence ' + document.getElementById('exp').value + '. ¡Gracias!</p>'
+  })
+</script></body></html>

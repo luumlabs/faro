@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="faro_paper">#faf9f6</color>
+    <color name="faro_ink">#111110</color>
+    <color name="faro_beam">#b8502d</color>
+</resources>

@@ -1,0 +1,18 @@
+export default {
+  proveedorDesconocidoId: 'Unknown provider: {id}',
+  modeloLocal: 'Local model',
+  labelSeConectaIniciando: '{label} connects by signing in, not with a key.',
+  laUrlDelServidorNoEsValida: 'The server URL isn’t valid',
+  laUrlDelServidorDebeEmpezar: 'The server URL must start with http:// or https://',
+  cambiasteElServidorDeLabel: 'You changed {label}’s server: type the API key again to use it with {host}.',
+  labelNoTieneApiKey: '{label} has no API key set. Add it in Settings → Models.',
+  esteProveedorSeConecta: 'This provider connects by signing in.',
+  direccionDeProveedorNoValida: 'Invalid provider address.',
+  usaUnaDireccionHttpsSin: 'Use an HTTPS address without credentials or parameters for a remote provider.',
+  introduceUnaClaveNuevaPara: 'Enter a new key to change the server.',
+  introduceLaClaveDelProveedor: 'Enter the provider key.',
+  noSePudoComprobarLaConexion: 'Could not verify the connection. Check the address and try again.',
+  elProveedorNoDevolvioModelos: 'The provider returned no available models. Check your account access.',
+  elProveedorRechazoLaClave: 'The provider rejected the key. Check the key and its permissions.',
+  elProveedorNoRespondio: 'The provider didn’t answer properly. The previous connection is kept.',
+}

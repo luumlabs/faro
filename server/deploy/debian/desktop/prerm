@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+[ "$1" = remove ] || exit 0
+profile=/etc/apparmor.d/faro-base
+[ "$(readlink "$profile" || true)" = /usr/share/faro-base/faro-base.apparmor ] || exit 0
+if command -v apparmor_parser >/dev/null && [ -r /sys/kernel/security/apparmor/profiles ] && grep -q '^faro-base (' /sys/kernel/security/apparmor/profiles; then
+    apparmor_parser -R "$profile"
+fi
+rm "$profile"

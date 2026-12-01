@@ -1,0 +1,17 @@
+export default {
+  agenteNoEncontrado: 'Agente no encontrado',
+  elAgentePrincipalNoSePuede: 'El agente principal no se puede borrar; elige otro como principal primero.',
+  tpl_main_name: 'Faro',
+  tpl_main_tagline: 'Tu asistente principal',
+  tpl_finance_name: 'Finanzas',
+  tpl_finance_tagline: 'Saldos, gastos y alertas',
+  tpl_shopping_name: 'Compras',
+  tpl_shopping_tagline: 'Busca, compara y compra',
+  tpl_research_name: 'Investigador',
+  tpl_research_tagline: 'Investiga y resume',
+  tpl_mac_name: 'Manos',
+  tpl_mac_tagline: 'Usa tu Mac por ti',
+  tpl_agenda_name: 'Agenda',
+  tpl_agenda_tagline: 'Tu día, tus citas, tus recordatorios',
+  topeIlegible: 'No entendí ese tope: escribe una cantidad (por ejemplo 2,50) o déjalo vacío para quitarlo.',
+}

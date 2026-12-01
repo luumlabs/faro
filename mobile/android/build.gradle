@@ -1,0 +1,51 @@
+// Top-level build file where you can add configuration options common to all sub-projects/modules.
+
+buildscript {
+
+    repositories {
+        google()
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'com.android.tools.build:gradle:8.13.0'
+
+        // NOTE: Do not place your application dependencies here; they belong
+        // in the individual module build.gradle files
+    }
+}
+
+apply from: "variables.gradle"
+
+allprojects {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+task clean(type: Delete) {
+    delete rootProject.buildDir
+}
+
+// The plugin uses notificationId + actionId.hashCode() as its PendingIntent request code.
+// Android ignores intent extras when comparing intents. Distinct questions must keep distinct actions.
+project(':capacitor-local-notifications') { pluginProject ->
+    def sources = pluginProject.file('src/main/kotlin')
+    plugins.withId('kotlin-android') {
+        def manager = 'com/capacitorjs/plugins/localnotifications/LocalNotificationManager.kt'
+        def launcher = '        intent.addCategory(Intent.CATEGORY_LAUNCHER)'
+        def prepared = tasks.register('prepareFaroNotificationIntents', Sync) {
+            from(sources)
+            into(pluginProject.layout.buildDirectory.dir('generated/faroNotificationIntents'))
+            doFirst {
+                if (new File(sources, manager).readLines().count { it == launcher } != 1) {
+                    throw new GradleException('Review Faro notification intent identities against the installed Capacitor plugin.')
+                }
+            }
+            filesMatching(manager) {
+                filter { line -> line == launcher ? line + '\n        intent.addCategory("com.faro.notice.${localNotification.id}.$action")' : line }
+            }
+        }
+        kotlin.sourceSets.named('main') { kotlin.setSrcDirs([prepared]) }
+    }
+}

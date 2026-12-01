@@ -1,0 +1,2381 @@
+/*
+ * Faro: una conversación. Lo que dice ella va a la derecha, en papel hundido; lo que dice Faro es texto sobre el
+ * papel, sin burbuja. Lo que Faro hace mientras tanto es una sola línea tranquila que se puede abrir.
+ *
+ * Nada de aquí mueve lo que ya está escrito: lo nuevo aparece (sube unos píxeles y entra), las cajas de las
+ * imágenes tienen su alto desde el principio y, mientras Faro escribe, la página solo crece por abajo.
+ */
+/* Una sola columna, del ancho de la ventana: una línea que no cabe (la cita de la bandeja, chat/Tray.tsx) se corta en
+   «…» y no ensancha el chat. Sin ella, al seleccionar unas líneas de Faro el hilo y el campo se iban a la derecha. */
+.chat {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+  padding-top: var(--top);
+  overflow: clip;
+}
+
+/* Bajo la franja de arriba, solo cuando ella retiene un control: una franja discreta (chat/Handoff.tsx). */
+.chat-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+/*
+ * De qué conversación se trata: en la franja de arriba, a la izquierda (ui/TopSlots.tsx). Un título que se pulsa:
+ * detrás están el tronco, sus ramas y las sesiones.
+ */
+.who {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 34px;
+  padding: 5px 10px 6px 12px;
+  font: var(--t-small);
+  color: var(--ink-soft);
+  border-radius: 999px;
+  transition:
+    background var(--quick) var(--spring),
+    color var(--quick) var(--spring),
+    transform var(--tap) var(--spring);
+}
+.who:hover,
+.who[aria-expanded='true'] {
+  background: var(--line);
+  color: var(--ink);
+}
+.who:active {
+  transform: scale(0.97);
+}
+/* The agent's name is the person's to choose, and as long as they like: when there is no room it is cut with «…» too,
+   but only once the session's title has been cut down to nothing (the title's shrink weight is what makes it go first:
+   a short name must not lose even a fraction of a pixel, or it would show «…» for it). */
+.who b {
+  min-width: 0;
+  overflow: hidden;
+  font: 500 0.9375rem/1.2 var(--serif);
+  color: var(--ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.who-title {
+  flex-shrink: 100000;
+  min-width: 0;
+  max-width: 18rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.who svg {
+  flex: none;
+  opacity: 0.6;
+  transition: transform var(--calm) var(--ease);
+}
+.who[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+
+/* El hilo. */
+.thread-wrap {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: clip;
+}
+.thread {
+  position: absolute;
+  inset: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+}
+.thread::-webkit-scrollbar {
+  display: none;
+}
+.thread:focus-visible {
+  outline-offset: -4px;
+  border-radius: var(--r-m);
+}
+.thread-in {
+  width: min(100%, var(--measure));
+  min-width: 0;
+  margin: 0 auto;
+  padding: 22px var(--gutter) 30px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+}
+/* Lo que se pliega mientras Faro trabaja no acorta la página bajo sus ojos: esta cola guarda el sitio y, cuando
+   termina, se cierra despacio (chat/follow.ts). */
+.thread-tail {
+  transition: height var(--calm) var(--ease);
+}
+.row {
+  min-width: 0;
+  animation: rise var(--calm) var(--ease-out) both;
+}
+
+/* Lo suyo. */
+.row.hers {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: end;
+  gap: 5px;
+}
+.said.hers {
+  max-width: 82%;
+  padding: 10px 16px 11px;
+  line-height: 1.45;
+  background: var(--paper-sunk);
+  border-radius: 22px 22px 7px 22px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  transition: opacity var(--calm) var(--ease);
+}
+.said.hers .pics + .selectable,
+.said.hers .docs + .selectable {
+  display: block;
+  margin-top: 8px;
+}
+/* No se envió: lo suyo, apagado. */
+.row.hers.failed .said {
+  opacity: 0.6;
+}
+/* En espera (Faro está con otra cosa): la burbuja queda en línea, sin relleno, con su letra entera: se lee bien y se
+   ve que aún no ha llegado. «En espera» se dice una vez, sobre la primera; cada una lleva su «Quitar». */
+.row.hers.held .said {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  color: var(--ink-soft);
+}
+.hers-wait {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: var(--t-label);
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  margin-bottom: 2px;
+}
+.hers-wait-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--lamp);
+  animation: breathe 2.6s steps(8, end) infinite;
+}
+:root[data-away] .hers-wait-dot {
+  animation-play-state: paused;
+}
+.row.hers.held + .row.hers.held .hers-wait {
+  display: none;
+}
+.row.hers.held + .row.hers.held {
+  margin-top: -10px;
+}
+.hers-note {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  font: var(--t-small);
+  color: var(--ink-faint);
+}
+.row.hers.failed .hers-note {
+  color: var(--warn);
+}
+.hers-note .link,
+.listen .link,
+.oops .link,
+.sheet .link {
+  margin-top: 0;
+}
+
+/* Lo de Faro: texto sobre el papel. */
+.row.his {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  gap: 12px;
+}
+.row.his:empty {
+  display: none;
+}
+/* Faro habla en la misma letra que en la Bitácora y en Finanzas: sus frases, en serif; lo de ella, en sans. */
+.prose {
+  min-width: 0;
+  max-width: 100%;
+  font: var(--t-voice);
+  overflow-wrap: anywhere;
+  animation: appear var(--calm) var(--ease) both;
+}
+/* A row whose drawing broke (chat/Thread.tsx `Plain`): its words as they are, line breaks kept. */
+.prose.plain {
+  white-space: pre-wrap;
+}
+.prose-part {
+  min-width: 0;
+  max-width: 100%;
+}
+.prose-part > :first-child {
+  margin-top: 0;
+}
+.prose > .prose-part:last-child > :last-child {
+  margin-bottom: 0;
+}
+.prose-part:has(> table) {
+  overflow-x: auto;
+}
+.prose p,
+.prose ul,
+.prose ol,
+.prose pre,
+.prose blockquote,
+.prose table {
+  margin: 0 0 0.75em;
+}
+.prose ul,
+.prose ol {
+  padding-left: 1.3em;
+}
+.prose li + li {
+  margin-top: 0.3em;
+}
+.prose li > p {
+  margin-bottom: 0.3em;
+}
+.prose h1,
+.prose h2,
+.prose h3 {
+  font: 400 1.25rem/1.3 var(--serif);
+  margin: 1.1em 0 0.4em;
+}
+.prose h4,
+.prose h5,
+.prose h6 {
+  font: 500 1rem/1.4 var(--sans);
+  margin: 1em 0 0.3em;
+}
+.prose strong,
+.prose b {
+  font-weight: 600;
+}
+.prose a {
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  cursor: pointer;
+}
+.prose a:hover {
+  text-decoration-color: currentColor;
+}
+.prose hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 1.2em 0;
+}
+.prose code {
+  font: 0.86em var(--mono);
+  padding: 1px 5px 2px;
+  background: var(--paper-sunk);
+  border-radius: 5px;
+}
+.prose pre {
+  max-width: 100%;
+  padding: 12px 14px;
+  background: var(--paper-sunk);
+  border-radius: var(--r-s);
+  overflow-x: auto;
+}
+.prose pre code {
+  padding: 0;
+  background: none;
+}
+.prose blockquote {
+  padding-left: 14px;
+  border-left: 2px solid var(--line-strong);
+  color: var(--ink-soft);
+}
+.prose table {
+  border-collapse: collapse;
+  font: 400 0.9rem/1.5 var(--sans);
+  overflow-wrap: break-word;
+}
+.prose th,
+.prose td {
+  padding: 6px 12px 6px 0;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+}
+.prose th {
+  font-weight: 500;
+  color: var(--ink-soft);
+}
+
+/* Where an answer came from: the sites it read, quiet under its words. */
+.sources {
+  margin: 2px 0 0;
+  font: var(--t-small);
+  color: var(--ink-faint);
+  overflow-wrap: anywhere;
+}
+.sources a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+  text-underline-offset: 2px;
+}
+.sources a:hover {
+  color: var(--ink);
+}
+/*
+ * Copiar, Compartir, Escuchar: tres dibujos pequeños bajo la respuesta (art/AnswerArt.tsx), con la mano de la barra
+ * del iPhone. En la Mac aparecen al acercarse; en el iPhone están, tenues, y cada uno se toca con holgura.
+ */
+.listen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 4px;
+  margin: -6px 0 0 -6px;
+  font: var(--t-small);
+  color: var(--ink-faint);
+  opacity: 0;
+  transition: opacity var(--quick) var(--ease);
+}
+.answer-act {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  cursor: pointer;
+  opacity: 0.78;
+  transition:
+    opacity var(--quick) var(--ease),
+    background-color var(--quick) var(--ease);
+}
+.answer-act:hover,
+.answer-act[aria-pressed='true'] {
+  opacity: 1;
+  background: var(--paper-sunk);
+}
+.answer-act.confirmed {
+  opacity: 1;
+  background: var(--lamp-soft);
+}
+.answer-confirmed {
+  margin-left: 4px;
+  font: var(--t-small);
+  color: var(--lamp-ink);
+  animation: appear var(--quick) var(--ease) both;
+}
+.answer-act:focus-visible {
+  opacity: 1;
+}
+.answer-art {
+  display: block;
+  overflow: visible;
+}
+.row.his:hover .listen,
+.row.his:focus-within .listen,
+.listen.on {
+  opacity: 1;
+}
+@media (hover: none) {
+  .listen {
+    opacity: 1;
+  }
+  .answer-act {
+    width: 40px;
+    height: 36px;
+  }
+}
+
+/* Donde un turno siguió después de una decisión suya, o una línea que no es de nadie: una nota tenue y un hilo. */
+.mark {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font: var(--t-small);
+  color: var(--ink-faint);
+}
+.mark::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+
+/* Algo salió mal: una frase, sin alarma, y cómo seguir. */
+.oops {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+  color: var(--warn);
+}
+.oops p {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/*
+ * Lo que Faro hace en un turno, para entenderlo de un vistazo (chat/WorkLine.tsx). Tres cosas que nunca se dibujan
+ * igual:
+ *   progreso  — mientras trabaja: su pintura pequeña y el paso en curso, en tinta; debajo, lo último que terminó;
+ *   resultado — al acabar: lo que hizo en dibujos pequeños y una frase suya; lo que no salió, aparte y en carmín;
+ *   su sí     — lo que espera a ella, en el oro de la lámpara (la tarjeta con botones va debajo: cards.css).
+ * El detalle de cada paso está detrás de la línea, nunca delante de la conversación.
+ */
+.work {
+  display: grid;
+  /* Una columna del ancho del hilo y no más: lo que va dentro se corta o se parte, nunca la ensancha. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  justify-items: start;
+  min-width: 0;
+}
+.work-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 100%;
+  min-height: 34px;
+  margin-left: -6px;
+  padding: 4px 12px 4px 6px;
+  font: var(--t-small);
+  color: var(--ink-soft);
+  text-align: left;
+  border-radius: 999px;
+  transition:
+    color var(--quick) var(--spring),
+    background var(--quick) var(--spring),
+    box-shadow var(--quick) var(--spring),
+    transform var(--tap) var(--spring);
+}
+.work-line:not(:disabled):hover {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+}
+.work-line:not(:disabled):active {
+  transform: scale(0.985);
+}
+/* Mientras trabaja, la línea va bajo sus renglones y dice lo que hace con la cabeza entre paso y paso: el faro pequeño
+   en la misma columna que sus dibujos, y la luz pasando por las palabras. Sin hoja alrededor: es su voz, no un botón. */
+.work.live .work-line {
+  margin-left: 0;
+  padding: 2px 12px 2px 0;
+  color: var(--ink);
+}
+.work.live .work-mark {
+  justify-content: center;
+  width: 30px;
+}
+/* Hecho, la línea ocupa el ancho del hilo: su flecha queda siempre al final, se parta o no el resumen. */
+.work:not(.live):not(.held) .work-line {
+  display: flex;
+  width: calc(100% + 6px);
+}
+.work:not(.live):not(.held) .work-text {
+  flex: 1 1 auto;
+}
+/* Espera su sí: el mismo borde, en el oro de la lámpara. */
+.work.held .work-line {
+  color: var(--lamp-ink);
+  background: var(--lamp-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lamp) 42%, transparent);
+}
+
+/* La marca a la izquierda de la línea: qué clase de cosa es esta línea. */
+.work-mark {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+.work-art-wrap {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+/* Hecho: lo que hizo, en dibujos pequeños que se pisan un poco, cada uno en su disco de papel. */
+.work-kinds {
+  display: inline-flex;
+  align-items: center;
+}
+.work-kinds .step-art {
+  width: 24px;
+  height: 24px;
+  padding: 3px;
+  border-radius: 50%;
+  background: var(--paper-raised);
+  box-shadow: var(--edge);
+}
+.work-kinds .step-art + .step-art {
+  margin-left: -7px;
+}
+.step-art {
+  display: inline-block;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  line-height: 0;
+}
+.step-art svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.work-dot {
+  width: 7px;
+  height: 7px;
+  margin: 0 6px;
+  border-radius: 50%;
+  background: none;
+  box-shadow: inset 0 0 0 1.4px var(--ink-faint);
+  flex: none;
+}
+/* El aro de la lámpara: algo espera su mano. */
+.work-ring {
+  width: 10px;
+  height: 10px;
+  margin: 0 5px 0 6px;
+  border-radius: 50%;
+  box-shadow:
+    inset 0 0 0 2px var(--lamp),
+    0 0 0 4px var(--lamp-soft);
+  animation: breathe 2.6s ease-in-out infinite;
+}
+.work.retrying .work-art-wrap {
+  opacity: 0.7;
+}
+:root[data-away] .work-ring {
+  animation-play-state: paused;
+}
+.work-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  animation: appear var(--calm) var(--ease) both;
+}
+/* Entre paso y paso, la luz del faro pasa por sus palabras letra a letra (solo brillo y un leve gesto). */
+.wave > span {
+  display: inline-block;
+  white-space: pre;
+  animation: wave 2.2s ease-in-out infinite;
+  animation-delay: calc(var(--i) * 45ms);
+}
+@keyframes wave {
+  0%,
+  100% {
+    opacity: 0.5;
+    transform: translateY(0);
+  }
+  18% {
+    opacity: 1;
+    transform: translateY(-1px);
+  }
+  42% {
+    opacity: 0.5;
+    transform: translateY(0);
+  }
+}
+:root[data-away] .wave > span {
+  animation-play-state: paused;
+}
+.work.live .work-text {
+  font-weight: 500;
+}
+.work-note {
+  font-weight: 400;
+  color: var(--ink-faint);
+}
+.work.held .work-note {
+  color: inherit;
+  opacity: 0.8;
+}
+/* Mientras trabaja, la línea es de verdad una sola: lo que no cabe se corta con puntos suspensivos. Si un paso largo
+   la partía en dos renglones y el siguiente volvía a uno, todo el hilo subía y bajaba con cada paso, y mareaba. Las
+   palabras enteras de cada paso están al abrir la línea; cuando termina, el resumen sí puede ocupar lo que necesite. */
+.work.live .work-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.work-trail {
+  flex: none;
+  padding-left: 2px;
+  font-size: 0.75rem;
+  color: var(--ink-faint);
+  font-variant-numeric: tabular-nums;
+}
+.work-text .work-trail {
+  padding: 0;
+  font-weight: 400;
+  white-space: nowrap;
+}
+.work-line .chev {
+  flex: none;
+  opacity: 0.45;
+  transition:
+    transform var(--fluid) var(--spring),
+    opacity var(--quick) var(--ease);
+}
+.work-line:not(:disabled):hover .chev {
+  opacity: 0.8;
+}
+.work.open .work-line .chev {
+  transform: rotate(90deg);
+}
+
+/*
+ * Los renglones: cada paso en el suyo, con su dibujo en una baldosa pequeña. El que está en curso se pinta allí,
+ * moviéndose, con un hilo de luz que corre bajo sus palabras; los hechos guardan su dibujo y un visto verde que aparece
+ * al acabar; lo que espera su sí va en el oro de la lámpara y lo que no salió en carmín, con su porqué debajo.
+ */
+.work-rows,
+.work-peek,
+.work-steps {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  justify-self: stretch;
+  min-width: 0;
+  margin: 0;
+  padding: 0 0 2px;
+  list-style: none;
+  font: 400 0.8125rem/1.45 var(--sans);
+  color: var(--ink-soft);
+}
+.work-peek {
+  animation: appear var(--calm) var(--ease) both;
+}
+.ws {
+  position: relative;
+  display: grid;
+  /* Su marca, siempre en la misma columna a la derecha: un renglón partido en dos no la cambia de sitio. */
+  grid-template-columns: 30px minmax(0, 1fr) 16px;
+  justify-content: stretch;
+  align-items: start;
+  gap: 10px;
+  min-width: 0;
+  min-height: 30px;
+  padding: 2px 4px 2px 0;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+.work-rows .ws,
+.work-peek .ws {
+  animation: rise var(--fluid) var(--spring) both;
+}
+/* La baldosa del paso: su dibujo, o, mientras lo hace, su pintura que se mueve (art/ActionArt.tsx). */
+.ws-art {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 26px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+  transition:
+    background var(--calm) var(--ease),
+    box-shadow var(--calm) var(--ease);
+}
+.ws-art .step-art {
+  width: 18px;
+  height: 18px;
+  opacity: 0.86;
+}
+.ws-art .action-art {
+  width: 30px;
+  height: 22px;
+}
+.ws-art .action-art-faro {
+  width: 20px;
+  height: 20px;
+}
+/* En la baldosa, lo que se escribe solo (una espiral, unos renglones) empieza ya a medio escribir: un paso corto no deja
+   la baldosa en blanco mientras dura. */
+.ws-art .aa-w {
+  animation-delay: -3.5s;
+}
+.ws-art .aa-w2 {
+  animation-delay: -2s;
+}
+.ws-art .aa-w3 {
+  animation-delay: -0.5s;
+}
+.ws.now .ws-art {
+  background: color-mix(in srgb, var(--beam) 14%, var(--paper-raised));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--beam) 42%, transparent);
+}
+.ws.owed .ws-art {
+  background: var(--lamp-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lamp) 50%, transparent);
+}
+.ws.off .ws-art {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 40%, transparent);
+}
+.ws.dropped .ws-art .step-art {
+  opacity: 0.4;
+}
+.ws-body {
+  position: relative;
+  min-width: 0;
+  padding-top: 4px;
+}
+/* El hilo de luz bajo las palabras del paso en curso: un tramo de luz que va y viene, sin cambiar la altura del renglón. */
+.ws-bar {
+  position: absolute;
+  left: 0;
+  bottom: -1px;
+  width: min(160px, 50%);
+  height: 2px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+}
+.ws-bar::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: 38%;
+  border-radius: 999px;
+  background: var(--beam);
+  animation: ws-bar 1.5s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+@keyframes ws-bar {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(265%);
+  }
+}
+.ws-body a {
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.ws-body a:hover {
+  color: var(--ink);
+  text-decoration-color: var(--beam);
+}
+.ws-body .mono {
+  font: 0.78rem/1.5 var(--mono);
+}
+.ws-note,
+.ws-took {
+  color: var(--ink-faint);
+}
+.ws-took {
+  font-variant-numeric: tabular-nums;
+}
+.ws-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 5px;
+}
+/* Hecho: un visto verde que aparece con un pequeño salto al acabar. */
+.ws-mark.ok {
+  color: color-mix(in srgb, var(--ok) 85%, var(--ink-faint));
+  animation: ws-done var(--fluid) var(--spring) both;
+}
+@keyframes ws-done {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+.ws-mark.owed::before,
+.ws-mark.unsure::before,
+.ws-mark.dropped::before {
+  content: '';
+  border-radius: 50%;
+}
+/* Sin confirmar: un aro callado en tinta suave; ni el visto de lo hecho ni el carmín de lo que no salió. */
+.ws-mark.unsure::before {
+  width: 8px;
+  height: 8px;
+  box-shadow: inset 0 0 0 1.5px var(--ink-faint);
+}
+.ws-mark.owed::before {
+  width: 8px;
+  height: 8px;
+  box-shadow: inset 0 0 0 2px var(--lamp);
+}
+.ws-mark.dropped::before {
+  width: 8px;
+  height: 1.5px;
+  border-radius: 1px;
+  background: var(--ink-faint);
+  opacity: 0.6;
+}
+.ws-mark.off {
+  width: 16px;
+  height: 16px;
+  font: 700 0.6875rem/1 var(--sans);
+  color: var(--paper);
+  background: var(--warn);
+  border-radius: 50%;
+}
+:root[data-away] .ws-bar::before {
+  animation-play-state: paused;
+}
+.ws.now {
+  color: var(--ink);
+}
+.ws.now .ws-body {
+  font-weight: 500;
+}
+.ws.owed {
+  color: var(--lamp-ink);
+}
+.ws.owed .ws-note {
+  color: inherit;
+  opacity: 0.85;
+}
+/* Lo que no salió: lo que intentó en tinta, su marca en carmín y el porqué en su propia línea, en letra redonda y en un
+   carmín callado (se lee, no se adivina; el renglón entero en rojo cansaba). */
+.ws.off {
+  color: var(--ink);
+}
+.ws-why {
+  display: block;
+  margin-top: 1px;
+  font-size: 0.78rem;
+  color: color-mix(in srgb, var(--warn) 78%, var(--ink-soft));
+}
+.ws.off .ws-art .step-art {
+  opacity: 1;
+}
+.ws.dropped {
+  color: var(--ink-faint);
+}
+/* Lo que dijo por el camino, entre paso y paso: su voz, en cursiva, sin dibujo. */
+.ws.aside {
+  display: block;
+  min-height: 0;
+  padding: 2px 0 2px 40px;
+  font: italic 400 0.875rem/1.45 var(--serif);
+  color: var(--ink);
+}
+/* «3 pasos antes»: una palabra callada, sin dibujo, en la columna de las palabras; un toque los enseña todos. */
+.ws.earlier {
+  display: block;
+  min-height: 0;
+  padding: 0 0 2px 40px;
+  font-size: 0.75rem;
+  color: var(--ink-faint);
+}
+.ws-earlier {
+  font: inherit;
+  color: inherit;
+  border-radius: 6px;
+  transition: color var(--quick) var(--ease);
+}
+.ws-earlier:hover {
+  color: var(--ink-soft);
+}
+/* Plegado y con algo que no salió: una hoja pequeña en carmín muy rebajado, para que no se pase por alto. */
+/* Lo que no salió, bajo la línea: cada paso con su marca de carmín y su porqué, sin franja de alarma alrededor. */
+.work-failed {
+  justify-self: stretch;
+  max-width: 100%;
+  margin-top: 0;
+  padding: 2px 0 0;
+}
+.work > .work-open {
+  display: grid;
+  gap: 8px;
+  justify-self: stretch;
+  min-width: 0;
+  margin: 0 0 6px;
+  animation: rise var(--fluid) var(--spring) both;
+}
+/* Progreso estructurado (C3 TaskProgress): el objetivo y lo que queda, en la misma letra que los pasos. */
+.work-progress {
+  display: grid;
+  gap: 6px;
+  justify-self: stretch;
+  width: auto;
+  min-width: 0;
+  margin: 0;
+  padding: 2px 0 2px 18px;
+  font: var(--t-small);
+  color: var(--ink-soft);
+}
+.work-progress.has-steps {
+  padding-bottom: 8px;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 68%, transparent);
+}
+.work-progress-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.work-progress-goal {
+  font: italic 400 0.89rem/1.45 var(--serif);
+  color: var(--ink);
+  text-wrap: pretty;
+}
+.work-progress-round {
+  font: 500 0.72rem/1.2 var(--sans);
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--lamp-ink);
+}
+.work-progress-verified,
+.work-progress-now {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+.work-progress-icon {
+  flex: none;
+  align-self: center;
+  color: var(--ok);
+}
+.work-progress-now .work-dot {
+  align-self: center;
+  margin: 0 1px;
+  background: var(--beam);
+  box-shadow: 0 0 0 2.5px var(--beam-soft);
+  animation: breathe 2.4s ease-in-out infinite;
+}
+:root[data-away] .work-progress-now .work-dot {
+  animation-play-state: paused;
+}
+.work-progress-label {
+  flex: none;
+  font: italic 400 0.82rem/1.2 var(--serif);
+  color: var(--ink-faint);
+}
+.work-progress-lists {
+  display: grid;
+  gap: 8px;
+  padding-top: 2px;
+}
+.work-progress-group {
+  display: grid;
+  gap: 4px;
+}
+.work-progress-kicker {
+  font: italic 400 0.82rem/1.2 var(--serif);
+  color: var(--ink-faint);
+}
+.work-progress-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 5px;
+}
+.work-progress-items li {
+  position: relative;
+  padding-left: 13px;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+.work-progress-items.done-items li {
+  color: var(--ink-soft);
+}
+.work-progress-items.done-items li::before {
+  content: '';
+  position: absolute;
+  left: 1px;
+  top: 0.58em;
+  width: 4.5px;
+  height: 4.5px;
+  border-radius: 50%;
+  background: var(--paper);
+  box-shadow: 0 0 0 1.2px color-mix(in srgb, var(--ink-faint) 75%, transparent);
+}
+.work-progress-items.pending-items li {
+  color: var(--ink);
+}
+.work-progress-items.pending-items li::before {
+  content: '';
+  position: absolute;
+  left: 1px;
+  top: 0.58em;
+  width: 4.5px;
+  height: 4.5px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.25px var(--beam);
+}
+
+/* Imágenes: su caja tiene el alto desde el principio; la que llega tarde no mueve nada. */
+.pics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pic {
+  display: block;
+  height: 220px;
+  min-width: 120px;
+  max-width: 100%;
+  overflow: hidden;
+  background: var(--paper-sunk);
+  border-radius: var(--r-s);
+}
+.pic img {
+  display: block;
+  height: 100%;
+  width: auto;
+  max-width: 100%;
+  object-fit: contain;
+  animation: appear var(--calm) var(--ease) both;
+}
+.pic.hers {
+  width: 96px;
+  height: 96px;
+  min-width: 0;
+  background: var(--line);
+}
+.pic.hers img {
+  width: 100%;
+  object-fit: cover;
+}
+.pic.ready {
+  cursor: zoom-in;
+}
+.pic-none {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  padding: 0 14px;
+  font: var(--t-small);
+  color: var(--ink-faint);
+}
+/* Las imágenes, en grande, sobre la conversación: una cada vez, y el dedo (o las flechas) pasa a la siguiente. */
+.pic-viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: color-mix(in srgb, var(--paper-sunk) 90%, transparent);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  animation: appear var(--calm) var(--ease) both;
+}
+.pv-strip {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior: contain;
+  scroll-snap-type: x mandatory;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.pv-strip::-webkit-scrollbar {
+  display: none;
+}
+/* Ampliada, la imagen es lo que se mueve: la tira se queda quieta. */
+.pv-strip.locked {
+  overflow-x: hidden;
+}
+.pv-page {
+  flex: 0 0 100%;
+  display: grid;
+  min-width: 0;
+  padding: calc(62px + var(--safe-top)) 20px calc(62px + var(--safe-bottom));
+  scroll-snap-align: center;
+  scroll-snap-stop: always;
+  cursor: zoom-out;
+}
+.pv-box {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+  touch-action: pan-x;
+}
+.pv-strip.locked .pv-box {
+  touch-action: none;
+}
+.pv-box img {
+  max-width: 100%;
+  max-height: 100%;
+  min-height: 0;
+  object-fit: contain;
+  border-radius: var(--r-s);
+  box-shadow: 0 30px 80px -40px rgb(var(--shade) / 0.6);
+  cursor: zoom-in;
+}
+.pv-strip.locked img {
+  cursor: grab;
+}
+/* Acercarla o devolverla a su sitio va despacio; bajo los dedos, sigue a los dedos. */
+.pv-box img.gently {
+  transition: transform var(--calm) var(--ease);
+}
+.pv-top {
+  position: absolute;
+  top: calc(12px + var(--safe-top));
+  left: 14px;
+  right: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  pointer-events: none;
+}
+.pv-top > * {
+  pointer-events: auto;
+}
+.pv-count {
+  margin-right: auto;
+  padding-left: 6px;
+  font: var(--t-small);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-soft);
+}
+.pv-send,
+.pv-close,
+.pv-turn {
+  background: var(--paper-raised);
+  box-shadow: 0 0 0 1px var(--line);
+}
+/* Lo que lleva guardar un video grande lo dice el botón mismo: cifras que no bailan, y la tinta más suave mientras trae. */
+.pv-send {
+  max-width: calc(100vw - 96px);
+  font-variant-numeric: tabular-nums;
+}
+.pv-send.busy {
+  color: var(--ink-soft);
+  cursor: progress;
+}
+.pv-turn {
+  position: absolute;
+  top: 50%;
+  margin-top: -19px;
+}
+.pv-prev {
+  left: 14px;
+}
+.pv-next {
+  right: 14px;
+}
+/* Con el dedo se desliza: las flechas son para el puntero. */
+@media (pointer: coarse) {
+  .pv-turn {
+    display: none;
+  }
+}
+.pv-words {
+  position: absolute;
+  left: 20px;
+  right: 20px;
+  bottom: calc(18px + var(--safe-bottom));
+  margin: 0 auto;
+  max-width: 40rem;
+  text-align: center;
+  text-wrap: balance;
+  font: var(--t-small);
+  color: var(--ink-soft);
+}
+
+/* Lo que te muestra: gráficas y tablas (chat/Visual.tsx). Las tarjetas, la galería y las láminas, en visual.css. */
+.vis {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  animation: appear var(--calm) var(--ease) both;
+}
+.vis-title {
+  font: var(--t-lead);
+  text-wrap: balance;
+}
+.vis-sub {
+  font: var(--t-small);
+  color: var(--ink-soft);
+}
+.vis-chart {
+  margin: 0;
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+/* Su título y su subtítulo: el pie de una foto o de un video que lleva dentro es suyo. */
+.vis-chart > figcaption {
+  display: grid;
+  gap: 1px;
+}
+/*
+ * The title of every piece, whatever it draws (a chart, a calendar, a plan, a table, the weather, a gallery): words
+ * Faro wrote, so in its serif (arte-de-faro.md §4), one size and weight for all of them, under the board's own title.
+ */
+.vis-chart-title {
+  font: var(--t-piece);
+  color: var(--ink);
+  text-wrap: balance;
+}
+.vis-scroll {
+  overflow-x: auto;
+  border-radius: 6px;
+  /* If the table does not fit it slides; its bar is a hair of ink, not a grey piece of interface. */
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+/*
+ * A table, like a ledger in ink: no boxes, only a hairline between one row and the next; figures on the right and
+ * tabular; the heading small and faint with a firmer hairline under it; the total firm over another firm hairline.
+ * It is in `em`: inside a slide it grows with it.
+ */
+.vis table {
+  min-width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875em;
+  line-height: 1.4;
+}
+.vis th,
+.vis td {
+  padding: 0.5em 1.15em 0.55em 0;
+  text-align: left;
+  font-weight: 400;
+  vertical-align: top;
+  border: 0 solid var(--line);
+  border-top-width: 1px;
+}
+.vis th:last-child,
+.vis td:last-child {
+  padding-right: 0.15em;
+}
+.vis thead th {
+  padding-top: 0.15em;
+  padding-bottom: 0.5em;
+  border-top-width: 0;
+  font: 400 0.9286em/1.35 var(--sans);
+  color: var(--ink-faint);
+  white-space: nowrap;
+}
+.vis thead + tbody tr:first-child > * {
+  border-top-color: var(--line-strong);
+}
+.vis tbody:first-child tr:first-child > * {
+  border-top-width: 0;
+}
+.vis .num {
+  text-align: right;
+  font-variant-numeric: lining-nums tabular-nums;
+  white-space: nowrap;
+}
+.vis tr.total > * {
+  font-weight: 500;
+  border-top-color: var(--line-strong);
+}
+/*
+ * The column it is sorted by: its name in ink, with the brush stroke of what is chosen under it and the drawn wedge
+ * (art/controls.ts) hung on the outer side, so the name stays right where it was over its figures.
+ */
+.vis th[aria-sort] .pl-sort > span:not(.ex-glyph) {
+  position: relative;
+  font-weight: 500;
+}
+.vis th[aria-sort] .pl-sort > span:not(.ex-glyph)::after {
+  content: '';
+  position: absolute;
+  left: -2px;
+  right: -2px;
+  bottom: -3px;
+  height: 2.5px;
+  border-radius: 2px;
+  background: var(--ink);
+  opacity: 0.55;
+  transform-origin: left center;
+  -webkit-mask-image: var(--brush);
+  mask-image: var(--brush);
+}
+.vis th .pl-sort {
+  position: relative;
+}
+.vis th .pl-sort .ex-glyph {
+  position: absolute;
+  top: 50%;
+  translate: 0 -50%;
+  /* The wedge is drawn small inside its box: at 12 px it was a speck on a screen that is not a Retina one. */
+  width: 16px;
+  height: 16px;
+}
+.vis th:not(.num) .pl-sort .ex-glyph {
+  left: 100%;
+  margin-left: 1px;
+}
+.vis th.num .pl-sort .ex-glyph {
+  right: 100%;
+  margin-right: 1px;
+}
+/*
+ * With a finger, a heading that orders is 44 pt to touch, not only as big as its word. What reaches above it would be
+ * clipped by the scroller, so the room above is the heading's own padding.
+ */
+@media (hover: none), (pointer: coarse) {
+  .vis thead th {
+    padding-top: 13px;
+  }
+  /* Centred on its word and never narrower than 44: a heading of three letters («Qué») is as easy to reach as a long one. */
+  .vis th .pl-sort::before {
+    top: -12px;
+    bottom: -12px;
+    left: 50%;
+    right: auto;
+    width: max(44px, calc(100% + 28px));
+    translate: -50% 0;
+  }
+  /* At the edges of the table it reaches inwards: what reaches past them is clipped by the scroller. */
+  .vis th:first-child .pl-sort::before {
+    left: -2px;
+    translate: none;
+  }
+  .vis th:last-child:not(:first-child) .pl-sort::before {
+    left: auto;
+    right: -2px;
+    translate: none;
+  }
+}
+.vis-bullets {
+  margin: 2px 0 0;
+  padding-left: 1.2em;
+  display: grid;
+  gap: 4px;
+}
+.vis-bullets .sub {
+  margin-left: 1.2em;
+  color: var(--ink-soft);
+}
+.vis-columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 28px;
+}
+.vis-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 34px;
+  margin: 4px 0 0;
+}
+.vis-metrics dd {
+  margin: 0;
+  font: var(--t-title);
+  font-size: 1.5rem;
+  font-variant-numeric: tabular-nums;
+}
+.vis-metrics dd small {
+  font: var(--t-small);
+  color: var(--ink-soft);
+}
+.vis-metrics dd small.good {
+  color: var(--ok);
+}
+.vis-metrics dd small.bad {
+  color: var(--warn);
+}
+.vis-metrics dt {
+  font: var(--t-small);
+  color: var(--ink-soft);
+}
+.vis-take {
+  font: var(--t-lead);
+}
+.vis-choice {
+  display: grid;
+  gap: 4px;
+  transition: opacity var(--calm) var(--ease);
+}
+.vis-choice.busy {
+  opacity: 0.6;
+  pointer-events: none;
+}
+.vis-choice .ask-answers {
+  margin-top: 10px;
+}
+.vis-closed {
+  margin-top: 4px;
+  font: var(--t-small);
+  color: var(--ink-soft);
+}
+
+/* Una tarjeta dentro de la conversación (un permiso, una pregunta, «te toca»). */
+.thread-in > .ask {
+  animation: rise var(--slow) var(--ease-out) both;
+}
+.thread-in > .ask + .ask {
+  margin-top: 0;
+}
+/* La página que Faro está mirando, en pequeño y quieta. */
+.still {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  font: var(--t-small);
+  color: var(--ink-soft);
+  animation: appear var(--calm) var(--ease) both;
+}
+.still img {
+  flex: none;
+  width: 132px;
+  height: 84px;
+  object-fit: cover;
+  object-position: top;
+  border-radius: 8px;
+  box-shadow: 0 0 0 1px var(--line);
+}
+
+/* Volver al final. */
+/* «Mensajes anteriores», over the first row of a long conversation: quiet, and as wide as a thumb needs. */
+.thread-earlier {
+  display: block;
+  margin: 0 auto 6px;
+  padding: 10px 16px;
+  border: 0;
+  background: none;
+  font: var(--t-small);
+  color: var(--ink-faint);
+  cursor: pointer;
+}
+.thread-earlier:hover {
+  color: var(--ink);
+}
+.thread-earlier:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.to-end {
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  margin-left: -19px;
+  z-index: 2;
+  background: var(--paper-raised);
+  box-shadow: 0 0 0 1px var(--line-strong);
+  animation: appear var(--calm) var(--ease) both;
+}
+.to-end:hover {
+  background: var(--paper-raised);
+}
+
+/* Escribirle: un campo que flota sobre el papel. */
+.composer-wrap {
+  min-width: 0;
+  max-width: 100%;
+  padding: 4px var(--gutter) calc(14px + var(--safe-bottom));
+}
+.composer-in {
+  width: min(100%, var(--measure));
+  min-width: 0;
+  max-width: 100%;
+  margin: 0 auto;
+}
+.composer-note {
+  padding: 0 14px 8px;
+  font: var(--t-small);
+  color: var(--ink-soft);
+  text-wrap: pretty;
+  animation: appear var(--calm) var(--ease) both;
+}
+/*
+ * «Te toca» (chat/Needs.tsx): lo que espera su mano, dicho sobre el campo cuando su tarjeta no está a la vista. En el
+ * oro de la lámpara, como todo lo que es suyo decidir; una sola línea, y un toque lleva a la tarjeta.
+ */
+.needs {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 36px;
+  margin: 0 auto 8px;
+  padding: 6px 12px 7px 12px;
+  font: var(--t-small);
+  color: var(--lamp-ink);
+  text-align: start;
+  background: linear-gradient(color-mix(in srgb, var(--lamp) 9%, transparent), color-mix(in srgb, var(--lamp) 9%, transparent)), var(--glass);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border-radius: 999px;
+  box-shadow: var(--glass-edge), inset 0 0 0 1px color-mix(in srgb, var(--lamp) 32%, transparent), var(--lift-1);
+  animation: rise var(--fluid) var(--spring) both;
+  transition: transform var(--tap) var(--spring);
+}
+.needs:active {
+  transform: scale(0.98);
+}
+/* La tarjeta a la que lleva «Te toca» recibe el foco ella misma: con el teclado se ve su borde de lámpara; con el dedo, nada. */
+.needs-card:focus,
+.slide-choice:focus {
+  outline: none;
+}
+.needs-card:focus-visible,
+.slide-choice:focus-visible {
+  outline: 2px solid var(--lamp);
+  outline-offset: 4px;
+  border-radius: var(--r-l);
+}
+.needs-ring {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  box-shadow:
+    inset 0 0 0 2px var(--lamp),
+    0 0 0 4px var(--lamp-soft);
+  animation: breathe 2.6s ease-in-out infinite;
+}
+:root[data-away] .needs-ring {
+  animation-play-state: paused;
+}
+.needs-words {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
+}
+.needs-words b {
+  flex: none;
+  font-weight: 600;
+}
+.needs-what {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.needs-more {
+  flex: none;
+  color: var(--ink-faint);
+}
+.needs .chev {
+  flex: none;
+  opacity: 0.6;
+}
+@media (pointer: coarse) {
+  .needs {
+    min-height: 44px;
+  }
+}
+/* Ráfaga en cola mientras Faro trabaja: una línea cálida y quieta justo encima de la pluma. */
+.composer-queue {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 14px 7px;
+  font: var(--t-small);
+  color: var(--lamp-ink);
+  animation: appear var(--quick) var(--ease) both;
+}
+.composer-queue-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--lamp);
+  animation: breathe 2.6s steps(8, end) infinite;
+}
+:root[data-away] .composer-queue-dot {
+  animation-play-state: paused;
+}
+/* Tras «no pude escribir lo que dijiste»: volver a intentarlo con lo grabado, o dejarlo. */
+.composer-retry {
+  display: inline-flex;
+  vertical-align: middle;
+  gap: 2px;
+  margin-left: 6px;
+}
+@media (pointer: fine) {
+  .composer-note .round.small {
+    width: 28px;
+    height: 28px;
+  }
+}
+.composer {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 4px;
+  padding: 7px;
+  background: var(--paper-raised);
+  border-radius: 28px;
+  /* Una hoja apoyada sobre la página: su filo, y la sombra corta del papel. Al enfocar, el filo coge tinta. */
+  box-shadow: var(--edge), var(--edge-top), var(--lift-2);
+  transition:
+    box-shadow var(--quick) var(--spring),
+    background var(--quick) var(--spring);
+}
+.composer:hover {
+  box-shadow: inset 0 0 0 1px var(--line-strong), var(--edge-top), var(--lift-2);
+}
+.composer:focus-within {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 32%, transparent), var(--edge-top), var(--lift-2);
+}
+/* Al enviar, el filo se tiñe un momento del sol del faro y vuelve. */
+.composer.sent {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--beam) 60%, transparent), var(--edge-top), var(--lift-2);
+}
+.composer textarea {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  resize: none;
+  border: 0;
+  outline: 0;
+  background: none;
+  padding: 9px 6px 10px;
+  font-size: 1rem;
+  line-height: 1.4;
+  max-height: 12rem;
+  overflow-y: auto;
+  scrollbar-width: none;
+  cursor: text;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.composer textarea::placeholder {
+  color: var(--ink-faint);
+  /* One line always: a long hint is cut with «…», never wrapped under the field's edge (narrow phones). */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.composer textarea:disabled {
+  cursor: default;
+}
+.composer-go {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+}
+.round {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  color: var(--ink-soft);
+  transition:
+    background var(--quick) var(--ease),
+    color var(--quick) var(--ease),
+    opacity var(--quick) var(--ease),
+    transform var(--quick) var(--ease);
+}
+.round:hover {
+  background: var(--line);
+  color: var(--ink);
+}
+.round:active {
+  transform: scale(0.94);
+}
+.round:disabled {
+  opacity: 0.4;
+  background: none;
+  transform: none;
+}
+/* Enviar es ir hacia Faro: su sol. */
+.round.send {
+  color: var(--on-beam);
+  background: var(--beam);
+}
+.round.send:hover {
+  color: var(--on-beam);
+  background: color-mix(in srgb, var(--beam) 90%, var(--ink));
+}
+.round.send:disabled {
+  opacity: 1;
+  background: var(--line-strong);
+  color: var(--paper-raised);
+}
+/* Parar es un botón de tinta, como enviar: el único color de la pantalla es el de lo que pide su mano. */
+.round.halt {
+  color: var(--paper);
+  background: var(--ink);
+}
+.round-gap {
+  width: 38px;
+}
+/* Las imágenes que van a salir con el mensaje. */
+.attached {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 6px 6px 4px;
+}
+.attached li {
+  position: relative;
+  width: 58px;
+  height: 58px;
+  animation: appear var(--calm) var(--ease) both;
+}
+.attached img,
+.attached-none {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  color: var(--ink-faint);
+  background: var(--paper-sunk);
+  border-radius: 12px;
+}
+.attached button {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  color: var(--paper);
+  background: var(--ink);
+  border-radius: 50%;
+}
+/* Un documento adjunto: una etiqueta tranquila, no un archivo que abrir. Más baja que una miniatura, a su altura. */
+.attached li.attached-doc {
+  align-self: center;
+  width: auto;
+  max-width: 100%;
+  height: 36px;
+}
+.attached-doc .doc {
+  height: 100%;
+  padding: 0 13px 0 10px;
+  background: var(--paper-sunk);
+  border-radius: 11px;
+}
+.doc {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  font: var(--t-small);
+  white-space: nowrap;
+}
+.doc svg {
+  flex: none;
+  color: var(--ink-faint);
+}
+.doc-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--ink);
+}
+.doc-size {
+  flex: none;
+  color: var(--ink-faint);
+  font-variant-numeric: tabular-nums;
+}
+/* En su burbuja: uno por línea, sobre el papel de la burbuja. */
+.docs {
+  display: grid;
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.docs li {
+  min-width: 0;
+}
+.pics + .docs {
+  margin-top: 8px;
+}
+/* Mientras habla: el campo es la voz. */
+.voice {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-height: 2.6rem;
+  padding: 9px 6px 10px;
+  font-size: 1rem;
+  line-height: 1.4;
+  color: var(--ink-soft);
+}
+.voice-meter {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--lamp);
+  transform: scale(calc(0.8 + var(--level, 0) * 1.1));
+  transition: transform var(--quick) var(--ease);
+}
+@media (max-width: 720px) {
+  /* La cápsula de los tres lugares vive abajo (54 de alto, a 14 del borde): el campo queda 20 por encima. */
+  .composer-wrap {
+    padding-bottom: calc(88px + var(--safe-bottom));
+  }
+  .who {
+    min-height: 44px;
+  }
+  .said.hers {
+    max-width: 88%;
+  }
+  .vis-columns {
+    grid-template-columns: 1fr;
+  }
+  .pic {
+    height: 180px;
+  }
+}
+/* El iPhone: la vista no se encoge con el teclado (api/keyboard.ts dice cuánto tapa). Mientras el teclado se mueve,
+   lo que hay en el hilo y el campo se deslizan con él (`translate`: no se recoloca nada, va fluido); cuando ha
+   llegado, el sitio se le da de una vez (`--kb-pad`, `kb-landed`) y el deslizamiento vuelve a cero en el mismo
+   cuadro. La cápsula de lugares queda detrás del teclado. */
+:root[data-phone] .chat {
+  padding-bottom: var(--kb-pad, 0px);
+}
+:root[data-phone] .chat .thread-in,
+:root[data-phone] .chat .chat-empty,
+:root[data-phone] .chat .composer-wrap {
+  translate: 0 calc(-1 * var(--kb-shift, 0px));
+  transition: translate var(--kb-shift-dur, 0ms) var(--kb-ease, ease);
+}
+html.kb-landed .composer-wrap {
+  padding-bottom: 8px;
+}
+
+/* Antes de la primera palabra. */
+.chat-empty {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 8px;
+  min-height: 100%;
+  padding: 0 var(--gutter) 40px;
+  text-align: center;
+}
+/* Cielo suave de nubes arriba del chat: lleno en los márgenes y claro sobre la columna de la conversación, que se lee
+   limpia sobre el papel. */
+.chat > .wash.chat-sky {
+  inset: 0 0 auto 0;
+  height: 310px;
+  z-index: 0;
+  opacity: 0.72;
+  -webkit-mask-image: linear-gradient(to bottom, #000 38%, transparent), linear-gradient(to right, #000, rgb(0 0 0 / 0.42) 30%, rgb(0 0 0 / 0.42) 70%, #000);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(to bottom, #000 38%, transparent), linear-gradient(to right, #000, rgb(0 0 0 / 0.42) 30%, rgb(0 0 0 / 0.42) 70%, #000);
+  mask-composite: intersect;
+}
+.chat-top,
+.thread-wrap,
+.composer-wrap {
+  position: relative;
+  z-index: 1;
+}
+.chat-empty > .wash {
+  inset: 0 0 auto 0;
+  height: 320px;
+  opacity: 0.78;
+}
+.chat-empty h1 {
+  position: relative;
+  font: var(--t-title);
+  text-wrap: balance;
+}
+.chat-problem {
+  max-width: 28rem;
+  font: var(--t-lead);
+  color: var(--ink-soft);
+}
+.chat-problem + .btn {
+  margin-top: 10px;
+}
+.chat-why {
+  max-width: 28rem;
+  margin-bottom: 10px;
+  font: var(--t-small);
+  color: var(--ink-faint);
+  overflow-wrap: anywhere;
+}
+.chat-ideas {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  margin-top: 14px;
+}
+.idea {
+  padding: 9px 16px 10px;
+  font: var(--t-lead);
+  color: var(--ink-soft);
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px transparent;
+  transition:
+    color var(--quick) var(--spring),
+    background var(--quick) var(--spring),
+    box-shadow var(--quick) var(--spring),
+    transform var(--tap) var(--spring);
+}
+.idea:hover {
+  color: var(--ink);
+  background: var(--paper-raised);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  transform: translateY(-1px);
+}
+.idea:active {
+  transform: scale(0.985);
+}
+
+/* La hoja: con quién y en qué sesión. En la Mac cae desde el nombre; en el iPhone sube desde abajo. */
+.sheet-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+}
+.sheet-veil {
+  position: absolute;
+  inset: 0;
+}
+.sheet {
+  position: absolute;
+  top: calc(var(--safe-top) + 54px);
+  left: 14px;
+  width: min(24rem, calc(100% - 2rem));
+  max-height: min(70vh, 34rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  padding: 14px 10px 12px;
+  background: color-mix(in srgb, var(--paper-raised) 76%, transparent);
+  -webkit-backdrop-filter: blur(36px) saturate(1.6);
+  backdrop-filter: blur(36px) saturate(1.6);
+  border-radius: var(--r-l);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.65),
+    0 0 0 1px var(--line-strong),
+    0 24px 60px -24px rgb(var(--shade) / 0.45);
+  outline: none;
+  animation: rise var(--fluid) var(--spring) both;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .sheet {
+    background: color-mix(in srgb, var(--paper-raised) 74%, transparent);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.12),
+      inset 0 -1px 0 rgba(0, 0, 0, 0.3),
+      0 0 0 1px rgba(242, 240, 235, 0.14),
+      0 28px 66px -22px rgba(0, 0, 0, 0.72);
+  }
+}
+:root[data-theme='dark'] .sheet {
+  background: color-mix(in srgb, var(--paper-raised) 74%, transparent);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.3),
+    0 0 0 1px rgba(242, 240, 235, 0.14),
+    0 28px 66px -22px rgba(0, 0, 0, 0.72);
+}
+.in-mac ~ .sheet-layer .sheet,
+:root:has(.in-mac) .sheet {
+  left: 82px;
+}
+.sheet section + section {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.sheet-label {
+  margin: 4px 12px 6px;
+  font: var(--t-label);
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+.sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-right: 6px;
+}
+.sheet-close {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-left: 4px;
+  color: var(--ink-faint);
+  border-radius: 50%;
+  transition: color var(--quick) var(--ease), background var(--quick) var(--ease);
+}
+.sheet-close:hover {
+  color: var(--ink);
+  background: var(--line);
+}
+.sheet-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.sheet-item {
+  display: grid;
+  gap: 1px;
+  width: 100%;
+  min-width: 0;
+  padding: 8px 12px 9px;
+  text-align: left;
+  border-radius: var(--r-s);
+  transition:
+    background var(--quick) var(--spring),
+    transform var(--tap) var(--spring);
+}
+.sheet-item:hover {
+  background: var(--line);
+}
+.sheet-item:active {
+  transform: scale(0.985);
+}
+/* La elegida no es una caja: es la misma pincelada que marca un lugar, bajo su nombre. */
+.sheet-item[aria-current='true'] .sheet-name::after {
+  opacity: 0.55;
+  transform: none;
+}
+.sheet-item:focus-visible {
+  outline-offset: -2px;
+}
+.sheet-name {
+  position: relative;
+  justify-self: start;
+  max-width: 100%;
+  padding-bottom: 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sheet-name::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--ink);
+  opacity: 0;
+  transform: scaleX(0.3);
+  transform-origin: left center;
+  transition:
+    opacity var(--calm) var(--ease),
+    transform var(--slow) var(--ease-out);
+  -webkit-mask-image: var(--brush);
+  mask-image: var(--brush);
+}
+.sheet section:first-child .sheet-name {
+  font: var(--t-lead);
+  line-height: 1.3;
+}
+.sheet-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: var(--t-small);
+  color: var(--ink-faint);
+}
+/* Sesiones activas o esperando turno: un punto de luz sutil, sin cajas ni insignias duras. */
+.sheet-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 500;
+  color: var(--lamp-ink);
+}
+.sheet-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+.sheet-state.running .sheet-dot {
+  background: var(--lamp);
+  animation: breathe 2.6s steps(8, end) infinite;
+}
+.sheet-state.turn .sheet-dot {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--lamp);
+}
+.sheet-row.is-turn .sheet-item {
+  background: color-mix(in srgb, var(--lamp-soft) 45%, transparent);
+}
+.sheet-row.is-turn .sheet-sub,
+.sheet-row.is-live .sheet-item:hover .sheet-sub,
+.sheet-row.is-turn .sheet-item:hover .sheet-sub {
+  color: var(--ink-soft);
+}
+.sheet-row.is-live .sheet-item:hover,
+.sheet-row.is-turn .sheet-item:hover {
+  background: var(--lamp-soft);
+}
+:root[data-away] .sheet-state.running .sheet-dot {
+  animation-play-state: paused;
+}
+/* Cambiarle el nombre y borrarla viven dentro de su línea, a la derecha: todas las líneas miden lo mismo. */
+.sheet-row {
+  position: relative;
+}
+.sheet-row .sheet-item {
+  padding-right: 74px;
+}
+.sheet-del,
+.sheet-ren {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  margin-top: -14px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  color: var(--ink-faint);
+  border-radius: 50%;
+  opacity: 0;
+  transition:
+    opacity var(--quick) var(--ease),
+    background var(--quick) var(--ease),
+    color var(--quick) var(--ease);
+}
+.sheet-ren {
+  right: 38px;
+}
+.sheet-row:hover .sheet-del,
+.sheet-del:focus-visible,
+.sheet-row:hover .sheet-ren,
+.sheet-ren:focus-visible {
+  opacity: 1;
+}
+.sheet-del:hover,
+.sheet-ren:hover {
+  color: var(--ink);
+  background: var(--line);
+}
+@media (hover: none) {
+  .sheet-del,
+  .sheet-ren {
+    opacity: 1;
+  }
+}
+/* Con el dedo, dos blancos que no se pisan: el lápiz se aparta un poco de la cruz. */
+@media (pointer: coarse) {
+  .sheet-row .sheet-item {
+    padding-right: 80px;
+  }
+  .sheet-ren {
+    right: 44px;
+  }
+}
+/* Su nombre, escrito en la misma línea: la caja de buscar, y las dos palabras de borrar. */
+.sheet-rename form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px 5px 12px;
+  animation: appear var(--calm) var(--ease) both;
+}
+.sheet-rename-box {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  font: var(--t-small);
+}
+.sheet-rename-box:focus {
+  outline: none;
+  border-color: var(--line-strong);
+}
+/* En el iPhone el nombre tiene la línea entera, y sus dos palabras van debajo, a la derecha. */
+@media (max-width: 720px) {
+  .sheet-rename form {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .sheet-rename-box {
+    flex-basis: 100%;
+  }
+}
+.sheet-confirm {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px 5px 12px;
+  font: var(--t-small);
+  animation: appear var(--calm) var(--ease) both;
+}
+.sheet-confirm span {
+  flex: 1;
+  min-width: 0;
+}
+/* Buscar en las sesiones: una línea, solo cuando hay bastantes para buscar. */
+.sheet-search {
+  display: block;
+  width: calc(100% - 24px);
+  margin: 2px 12px 8px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  font: var(--t-small);
+}
+.sheet-search:focus {
+  outline: none;
+  border-color: var(--line-strong);
+}
+.sheet-quiet {
+  padding: 2px 12px 8px;
+  font: var(--t-small);
+  color: var(--ink-faint);
+}
+@media (max-width: 720px) {
+  /* El mismo velo y la misma llegada que la hoja de Ajustes. */
+  .sheet-veil {
+    background: var(--veil);
+    -webkit-backdrop-filter: blur(3px);
+    backdrop-filter: blur(3px);
+    animation: appear var(--calm) var(--ease) both;
+  }
+  /* Over the keyboard while it is up (its search box): opaque surface so composer and dock never bleed through, in
+     both themes (the night's translucent rule above is more specific, so it is named here too). Edge to edge. */
+  :root .sheet,
+  :root:not([data-theme='light']) .sheet,
+  :root[data-theme='dark'] .sheet {
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: var(--kb, 0px);
+    width: auto;
+    max-height: calc(78vh - var(--kb, 0px));
+    padding: 16px max(10px, var(--safe-right)) calc(18px + var(--safe-bottom)) max(10px, var(--safe-left));
+    background: var(--paper-raised);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    border-radius: var(--r-l) var(--r-l) 0 0;
+    animation: sheet-up var(--slow) var(--ease-out) both;
+  }
+}
+@media (pointer: coarse) {
+  .to-end {
+    margin-left: -22px;
+  }
+}
+
+/* «De incógnito» y «Nueva», dos palabras al final de la cabecera de sesiones. */
+.sheet-new {
+  display: inline-flex;
+  gap: 14px;
+}
+
+.thread-segment { display: contents; }
+.tree-home {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 12px 8px;
+  text-align: left;
+  border-block-end: 1px solid var(--line);
+}
+.tree-home strong { display: block; font: var(--t-lead); }
+.tree-home small { display: block; color: var(--ink-soft); font: var(--t-small); }
+.tree-home[aria-current='page'] strong { text-decoration: underline; text-decoration-color: var(--lamp-ink); text-underline-offset: 4px; }
+.tree-heading { margin: 18px 8px 5px; font: var(--t-label); color: var(--ink-soft); }
+.tree-branches { margin-inline-start: 16px; padding-inline-start: 12px; border-inline-start: 1px solid var(--line-strong); }
+.tree-branches .sheet-row { position: relative; }
+.tree-branches .sheet-row::before { content: ''; position: absolute; top: 23px; left: -12px; width: 8px; border-top: 1px solid var(--line-strong); }
+
+/* Donde el tronco cambia de tema: el nombre de la rama, entre dos hilos de tinta. Se pulsa para abrir esa rama sola. */
+.thread-topic {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  min-height: 32px;
+  margin-block: 10px 2px;
+  font: var(--t-label);
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  text-align: center;
+  transition: color var(--quick) var(--ease);
+}
+.thread-topic::before,
+.thread-topic::after {
+  content: '';
+  flex: 1 1 24px;
+  height: 1px;
+  background: linear-gradient(to right, transparent, var(--line-strong));
+}
+.thread-topic::after {
+  background: linear-gradient(to left, transparent, var(--line-strong));
+}
+.thread-topic:hover {
+  color: var(--ink);
+}
+/* Volver al tronco: delante del nombre de la rama, en la misma línea; en el teléfono solo la flecha, con su sitio de dedo. */
+.trunk-return {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 34px;
+  padding: 0 10px 0 6px;
+  font: var(--t-small);
+  color: var(--ink-soft);
+  border-radius: 999px;
+  transition:
+    background var(--quick) var(--spring),
+    color var(--quick) var(--spring);
+}
+.trunk-return:hover {
+  color: var(--ink);
+  background: var(--line);
+}
+.trunk-return:focus-visible {
+  outline: 2px solid var(--lamp);
+  outline-offset: -2px;
+}
+@media (max-width: 720px) {
+  .trunk-return {
+    justify-content: center;
+    width: 40px;
+    min-height: 40px;
+    padding: 0;
+  }
+  .trunk-return-words {
+    display: none;
+  }
+}

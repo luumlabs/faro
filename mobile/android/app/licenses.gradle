@@ -1,0 +1,54 @@
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import groovy.json.JsonOutput
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.tasks.OutputDirectory
+
+abstract class FaroNativeNotices extends DefaultTask {
+    @OutputDirectory abstract DirectoryProperty getOutputDirectory()
+}
+
+// Use the variant's resolved libraries. Test and build-tool dependencies do not ship.
+androidComponents.onVariants(androidComponents.selector().all()) { variant ->
+    def kind = variant.name
+    def repo = rootProject.projectDir.parentFile.parentFile
+    def libraries = providers.provider {
+        configurations.getByName("${kind}RuntimeClasspath").incoming.artifactView {
+            componentFilter { it instanceof ModuleComponentIdentifier }
+        }.artifacts
+    }
+    def notices = tasks.register("faro${kind.capitalize()}Notices", FaroNativeNotices) {
+        def tunnel = tasks.named('buildFaroTunnel')
+        dependsOn tunnel
+        inputs.files(libraries.map { it.artifactFiles })
+        inputs.files(tunnel.map { it.outputs.files })
+        inputs.files(new File(repo, 'package-lock.json'), new File(repo, 'scripts/licenses.mjs'),
+                     new File(repo, 'mobile/scripts/android-licenses.py'),
+                     new File(repo, 'mobile/licenses/cordova/LICENSE'), new File(repo, 'mobile/licenses/cordova-android/NOTICE'))
+        doLast {
+            def libs = libraries.get().artifacts
+            def coordinates = libs.collect { it.id.componentIdentifier.displayName }.toSet()
+            // Guava's standalone ListenableFuture declares its license through this parent POM.
+            if (coordinates.contains('com.google.guava:listenablefuture:1.0')) {
+                coordinates.add('com.google.guava:guava-parent:26.0-android')
+            }
+            def requested = coordinates.collect { dependencies.create(it + '@pom') }
+            def metadata = configurations.detachedConfiguration(*requested)
+            metadata.transitive = false
+            def poms = metadata.incoming.artifacts.artifacts.collectEntries {
+                [(it.id.componentIdentifier.displayName): it.file.absolutePath]
+            }
+            def artifacts = libs.collect {
+                [id: it.id.componentIdentifier.displayName, file: it.file.absolutePath]
+            }.unique().sort { a, b -> a.id <=> b.id ?: a.file <=> b.file }
+            def manifest = new File(temporaryDir, 'dependencies.json')
+            manifest.text = JsonOutput.toJson([libraries: artifacts, poms: poms])
+            project.exec {
+                workingDir repo
+                commandLine(['python3', 'mobile/scripts/android-licenses.py', manifest.absolutePath,
+                             new File(outputDirectory.get().asFile, 'public/THIRD_PARTY_LICENSES-android.md').absolutePath] +
+                            tunnel.get().outputs.files.files.collect { it.absolutePath }.sort())
+            }
+        }
+    }
+    variant.sources.assets.addGeneratedSourceDirectory(notices, { it.outputDirectory })
+}

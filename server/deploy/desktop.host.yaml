@@ -1,0 +1,21 @@
+services:
+  desktop:
+    extends:
+      file: compose.desktop.yaml
+      service: desktop
+    build:
+      context: ./desktop
+      args:
+        FARO_DESKTOP_UID: ${FARO_DESKTOP_UID:?Set to the numeric UID of the Faro Server user}
+        FARO_DESKTOP_GID: ${FARO_DESKTOP_GID:?Set to the numeric GID of the Faro Server user}
+    volumes:
+      - type: bind
+        source: ${FARO_DESKTOP_DIR:?Set to the private guest directory}/home
+        target: /home/desktop
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${FARO_DESKTOP_DIR:?Set to the private guest directory}/control
+        target: /run/faro-desktop
+        bind:
+          create_host_path: false

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Faro Helper, Faro Helper (Renderer) and Faro Helper (GPU): Chromium's child processes. allow-jit only: V8 in the
+  renderers and in utility processes, and the GPU process's shader compiler. Faro Helper (Plugin) gets nothing.
+-->
+<plist version="1.0">
+<dict>
+  <key>com.apple.security.cs.allow-jit</key><true/>
+</dict>
+</plist>

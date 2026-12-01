@@ -1,0 +1,17 @@
+export default {
+  guestObserve: 'View this conversation’s workspace desktop',
+  guestAct: 'Use this conversation’s workspace desktop',
+  guestPrivate: 'Take control of the desktop to enter that private information.',
+  guestDispatched: 'The input reached the desktop. Observe the window again to check the result.',
+  appCambiada: 'I didn’t start that program: Faro.app’s folder is no longer the one Faro was opened from (another copy took its place). Faro is checking it.',
+  verAppsAbiertas: 'See open apps',
+  mirarV: 'Look at {v}',
+  capturaDeV: 'Screenshot of {v}',
+  desplazarEnV: 'Scroll in {v}',
+  pasarteElControlDeLaMac: 'Hand you control of the Mac: {reason}',
+  nameTePasaElControlDeLaMac: '{name} is paused: your turn on the Mac',
+  escribirLaContrasenaDelCofre: 'Type the password for “{label}” (from the Vault) in {app}',
+  seBloqueoLaPantalla: 'The screen locked: I stopped using the Mac',
+  parasteElControl: 'You stopped my control of the Mac (Esc)',
+  ponerElCodigoEn: 'Put the verification code you get into {place}',
+}

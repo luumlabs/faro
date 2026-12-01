@@ -1,0 +1,324 @@
+# Texts the scanner finds that are not words for her: SVG paths, selectors, ids, keys, brand and model names,
+# placeholders that read the same in every language.
+# One per line: namespace<TAB>text (\n for a line break). Keep it short: anything she reads goes through t() or say().
+actualView	center
+actualView	es-ES,es;q=0.9
+actualView	importar
+agentBrowser	+ texto: «{l}»
+agentBrowser	- {removed} línea(s) de texto ya no están
+agentBrowser	Ahí no hay un campo de archivo, y al pulsarlo no se abrió ningún selector: usa el botón de subir de la página.
+agentBrowser	Di qué texto buscar.
+agentBrowser	El campo de archivo desapareció; vuelve a leer la página
+agentBrowser	El marco de {r} ya no existe; vuelve a leer la página
+agentBrowser	El navegador de los agentes no pudo protegerse; no abro páginas así
+agentBrowser	El sitio cambió; no relleno secretos aquí
+agentBrowser	Entre 1 y 10 archivos
+agentBrowser	Ese campo acepta un solo archivo
+agentBrowser	Ese campo de archivo está dentro de un marco: pide a tu persona que tome el control para subirlo
+agentBrowser	Ese campo es secreto: usa el cofre, o pide a tu persona que tome el control con browser_handoff
+agentBrowser	Ese campo no usa https; no relleno secretos ahí
+agentBrowser	Ese campo pertenece a otro sitio; no relleno secretos ahí
+agentBrowser	Ese código no cabe en las casillas que quedan: escríbelo entero en la primera
+agentBrowser	Ese punto queda fuera de la captura ({w} × {h} píxeles).
+agentBrowser	Este Mac no tiene conexión a internet ahora mismo.
+agentBrowser	La página no usa https; no relleno secretos aquí
+agentBrowser	No abro {host}: es una dirección de este Mac o de la red local, y tu navegador solo sale a internet.
+agentBrowser	No abro {host}: su conexión segura no es válida ({code}).
+agentBrowser	No encuentro el archivo {f}
+agentBrowser	No encuentro {ref}: la página cambió (ahora en {slice}) desde tu última lectura. Léela otra vez con browser_snapshot y usa las referencias nuevas.
+agentBrowser	No encuentro {ref}: ya no está en la página (cambió desde tu última lectura). Léela otra vez con browser_snapshot y usa las referencias nuevas.
+agentBrowser	No encuentro {ref}; vuelve a leer la página
+agentBrowser	No es una lista desplegable nativa: ábrela con un clic y elige la opción con otro clic
+agentBrowser	No existe el sitio {host} (su nombre no se encuentra). Revisa que la dirección esté bien escrita, o búscalo con web_search.
+agentBrowser	No hago capturas de una página con datos del cofre; usa browser_snapshot
+agentBrowser	No hay esa opción. Opciones: {join}
+agentBrowser	No hay nada en ese punto de la página; vuelve a mirarla con browser_screenshot.
+agentBrowser	No hay una página abierta (o Faro se reinició y la ventana se cerró). Usa browser_open primero.
+agentBrowser	No hay una página abierta. Usa browser_open primero.
+agentBrowser	No hay una página abierta: tu ventana del navegador se cerró tras un rato sin usarla. Estabas en {slice} — ábrela otra vez con browser_open y vuelve a leerla.
+agentBrowser	No pude abrir {slice} ({code}).
+agentBrowser	No pude conectar con {host} ({code}): el sitio no responde. Prueba otra vez en un momento o busca otra página.
+agentBrowser	No pude hacer la captura de esta página ahora; usa browser_snapshot para leerla.
+agentBrowser	Operación desconocida: {op}
+agentBrowser	Referencia inválida; usa una [eN] de la última lectura
+agentBrowser	Sitio inválido
+agentBrowser	Solo para el banco de pruebas, antes de abrir ningún perfil
+agentBrowser	Solo puedo pasar el ratón por elementos de la página principal
+agentBrowser	Solo páginas http(s)
+agentBrowser	Toma el control para copiar de la página.
+agentBrowser	Tu persona tiene el control de este navegador. Espera a que te lo devuelva (browser_handoff espera por ti) y vuelve a leer la página.
+agentBrowser	better
+agentBrowser	x e y son píxeles de una captura: primero mira la página con browser_screenshot.
+agentBrowser	{f} pesa más de {UPLOAD_MAX_WORDS}
+agentBrowser	{host} redirige en bucle y no termina de cargar.
+agentBrowser	{ref} está desactivado: la página aún no deja pulsarlo (quizá falta rellenar o elegir algo antes). Léela otra vez con browser_snapshot.
+agentPage	 (lo escribió tu persona)
+agentPage	 (rellenado por el cofre)
+agentPage	 (sensible: código de un solo uso)
+agentPage	 (sensible: código de un solo uso, casilla {box} de {of})
+agentPage	 (sensible: solo tu persona o el cofre)
+agentPage	 (sin nombre)
+agentPage	 (sin nombre; pista: 
+agentPage	Modificador desconocido: {p}. Usa Shift, Control, Alt o Meta.
+agentPage	Plus
+agentPage	Tecla inválida: «{slice}». Usa una tecla (Enter, Tab, Escape, ArrowDown, PageDown, una letra, un número o un signo como /) o una combinación como Control+A.
+agentPage	a[href],button,input:not([type=hidden]),select,textarea,summary,[role=button],[role=link],[role=checkbox],[role=radio],[role=tab],[role=menuitem],[role=menuitemcheckbox],[role=menuitemradio],[role=option],[role=switch],[role=combobox],[role=textbox],[role=searchbox],[role=slider],[role=spinbutton],[role=treeitem],[role=gridcell],[role=row][aria-selected],[data-date],[contenteditable=""],[contenteditable=true],[onclick],[tabindex]:not([tabindex="-1"])
+agentPage	banner
+agentPage	center
+agentPage	cerrado
+agentPage	con error
+agentPage	con foco
+agentPage	desactivado
+agentPage	p,div,li,td,th,tr,h1,h2,h3,h4,h5,h6,section,article,header,footer,nav,main,aside,form,ul,ol,table,blockquote,pre,dd,dt,figcaption,label,button,a
+agentPage	slider
+agentPage	texto: «
+agentProfile	Agente inválido
+agentProxy	Faro: ese nombre no existe.
+agentProxy	Faro: esta dirección está en este Mac o en la red local.
+agentProxy	no port
+approvalModel	Tope por compra
+approvalWords	Método guardado en el sitio
+browserControl	browser
+chatSteps	browser
+chatSteps	calendar
+chatSteps	handover
+chatSteps	remember
+chatSteps	reminder
+chatSteps	showcalendar
+chatSteps	weather
+codes	browser
+integrity	other
+integrity	server
+macAccessCore	Accessibility
+main	archivos de la app distintos de los que se construyeron ({n}): {join}{v}
+main	cookies de {dir}: {message}
+main	cookies de {dir}: {rewritten} cifradas, {skipped} sin tocar, {failed} no se pudieron reescribir
+main	la app ya no está donde se abrió ({v}) y hace falta cargar de ahí otra vez: Faro lo dice y se cierra
+main	la app ya no está donde se abrió ({v}): se movió o se borró; Faro sigue con lo que ya tiene en marcha
+main	popover
+modelo	faro-server claude login
+notices	avisos: no pude cargar faro_notices ({message})
+noticesCore	later
+permissionCard	Tarjeta
+remoteInput	(() => { {ACTIVE} if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') && el.type !== 'password' && typeof el.selectionStart === 'number') return String(el.value).slice(el.selectionStart, el.selectionEnd); return String(getSelection() || '') })()
+remoteInput	Down
+remoteInput	End
+remoteInput	Home
+remoteInput	Left
+remoteInput	Right
+remoteInput	Up
+remoteInput	let el = document.activeElement; while (el && el.shadowRoot && el.shadowRoot.activeElement) el = el.shadowRoot.activeElement;
+secretVault	; los del llavero antiguo se borran en {v} h
+secretVault	El almacén de secretos no se pudo comprobar después de escribirlo
+secretVault	No pude abrir los secretos de Faro: el llavero de la Mac no está disponible
+secretVault	descifrar
+secretVault	secretos: el almacén no se pudo {v}; apartado en {aside}
+secretVault	secretos: el traslado desde el llavero quedó a medias ({message}); se reintentará
+secretVault	secretos: recuperé los secretos de {n} almacén(es) apartado(s) antes
+secretVault	secretos: no pude recuperar el almacén apartado ({message})
+secretVault	secretos: no pude listar los secretos antiguos del llavero; se moverán cuando se pidan
+secretVault	secretos: {n} movidos al almacén cifrado{v}
+secretVault	secretos: el registro de borrados no se pudo leer; apartado en {aside} y rehecho desde el almacén
+secretVault	secretos: no pude rehacer el registro de borrados ({message})
+secretVault	secretos: {v} secretos antiguos borrados del llavero{v2}{v3}
+server	Nombre de secreto inválido
+server	Operación inválida
+server	Secreto inválido
+serverProof	El servidor de Faro no respondió a tiempo
+serverProof	El servidor en {host}:{port} no demostró ser el de Faro ({why})
+serverProof	cabecera inválida
+serverProof	cerró la conexión
+serverProof	codificación inesperada
+serverProof	fin de trozos inválido
+serverProof	respondió de más
+serverProof	respuesta no HTTP/1.1
+serverProof	sin longitud
+serverProof	trozo inválido
+updateCore	El manifiesto es demasiado grande
+updateCore	El manifiesto no es JSON
+updateCore	El zip debe traer solo Faro.app (trae: {v})
+updateCore	Enlace de descarga no seguro
+updateCore	Esta copia de Faro está firmada ad hoc: no hay firma con la que comparar la nueva
+updateCore	Este Faro no lleva la clave pública de las actualizaciones
+updateCore	Firma de la app en uso ilegible
+updateCore	GitHub devolvió algo que no es JSON
+updateCore	GitHub pide esperar antes de volver a preguntar
+updateCore	GitHub respondió {status}
+updateCore	GitHub respondió {status} al descargar
+updateCore	GitHub respondió {status} al descargar {basename}
+updateCore	Identifier
+updateCore	La app descargada es la {String} ({String2}), no la {version} ({build}) firmada
+updateCore	La app descargada es {String}, no {bundleId}
+updateCore	La app descargada no tiene un Info.plist legible
+updateCore	La clave de las actualizaciones no es Ed25519
+updateCore	La descarga es más grande de lo anunciado
+updateCore	La descarga no coincide con la versión firmada (SHA-256 distinto)
+updateCore	La descarga quedó incompleta ({received} de {size} bytes)
+updateCore	La descarga se cortó: {v}
+updateCore	La firma de la app descargada no es válida: {message}
+updateCore	La firma del manifiesto no es de Faro
+updateCore	La firma del manifiesto no tiene el formato esperado
+updateCore	La versión nueva no cumple el requisito de firma de esta: {message}
+updateCore	La versión nueva no está firmada con el runtime reforzado
+updateCore	La versión nueva no la firmó el mismo desarrollador ({v} ≠ {team})
+updateCore	La versión publicada es de otra app ({bundleId})
+updateCore	La {version} ({build}) no es más nueva que la {version2} ({build2})
+updateCore	La {version} necesita macOS {minimumSystemVersion} o posterior
+updateCore	La {version} necesita macOS {minimum} o posterior
+updateCore	La {version} no es más nueva que la {version2}
+updateCore	La {version} no es para este procesador ({join})
+updateCore	Las actualizaciones automáticas aún no están activadas en esta copia (no hay versiones publicadas que pueda leer)
+updateCore	Lo que trae el zip no es una app
+updateCore	Manifiesto no válido: {what}
+updateCore	No queda espacio en el disco para descomprimir la versión nueva
+updateCore	No queda espacio en el disco para la descarga
+updateCore	No se pudo descargar: el repositorio de versiones es privado
+updateCore	No se pudo descargar: {v}
+updateCore	No se pudo descomprimir: {message}
+updateCore	Respuesta demasiado grande
+updateCore	Sin conexión con GitHub: {v}
+updateCore	nada
+updateCore	no es de Faro para Mac
+updateCore	no es un objeto
+updateCore	signer
+updateCore	sin equipo
+updateCore	versión de formato desconocida
+updater	Faro/{getVersion} (macOS {systemVersion}; {arch})
+updater	signer
+words	Bitácora
+words	Cofre
+words	Complementos
+words	Cuánto piensa
+words	Equipo
+words	Lo que aprendió de cómo trabajas
+words	Modelo
+words	Modelos
+words	Para curiosos
+words	Perfil
+words	Puede pedirle cosas a…
+words	answer
+words	reminder
+agentProxy	HTTP/1.1 {status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n
+serverProof	GET /api/health?challenge={nonce} HTTP/1.1\r\nHost: {host}:{port}\r\nAccept: application/json\r\nConnection: keep-alive\r\n\r\n
+words	quiere:quieres desea:deseas decide:decides prefiere:prefieres necesita:necesitas tiene:tienes puede:puedes vive:vives trabaja:trabajas usa:usas pide:pides busca:buscas piensa:piensas sabe:sabes debe:debes suele:sueles está:estás es:eres va:vas hace:haces
+finance	[Tu persona pulsó «Listo» en Actual. Mira con actual_status cómo quedó y sigue.]
+# KeyboardEvent.key, not visible text.
+# Browser bridge operation name, never displayed.
+agentBrowser	hover
+# Pass API operation name; its visible label comes from the catalog.
+# Calendar route/form/motion identifiers, ISO input template, and exact SVG brush paths (not visible prose).
+# Internal live-preview surface identifiers; never displayed as labels.
+live	browser
+live	computer
+livePreview	browser
+livePreview	computer
+# Bank identity catalogue: proper names and exact provider aliases; never translated.
+# Fixed administrator staging commands and installer protocol verb.
+protectedSetup	/usr/bin/find {quote} \( -type d -o -type f \) -exec /bin/chmod -N {} +
+protectedSetup	/usr/bin/find {quote} \( -type d -o -type f \) -exec /bin/chmod go-w {} +
+protectedSetup	recover
+# Icon identifiers in the new frame (not words she reads).
+conexiones	Falta iniciar sesión
+conexiones	https://
+faro	End
+faro	Home
+format	number
+logic	enter
+logic	openrouter
+mac	repair
+pair	faro://pair?d=…
+qr	M{start} {row}h{v}v1h{v2}z
+quick	End
+quick	Home
+shell	dragover
+platform	popover
+# Codes and messages for the logs or the release scripts, and the iPad's Safari presentation style (not words she reads).
+device	popover
+safeWrite	{file} is a folder
+updateCore	No se pudo guardar la descarga: {v}
+updateCore	las copias instaladas leen {repo} (entre {v}), no {repo2}: no ven lo publicado en {repo3}
+updateCore	ninguno
+updateCore	las copias instaladas ven la {version} en {repo}, no la {version2} recién publicada
+updateCore	La {version} la firma otro desarrollador ({team} ≠ {team2}): esta copia no puede instalarla
+updateCore	Sin respuesta de GitHub: la petición tardó demasiado
+updateCore	Sin respuesta de GitHub: la respuesta tardó demasiado
+updateCore	Se cortó la respuesta de GitHub: {v}
+updateCore	La descarga se paró: no llegó nada durante un buen rato
+updateCore	No se pudo guardar la descarga
+# C016: recovery verification diagnostics are caught and written only to updates.log.
+# startupFailed shows main.datosDeVersionPosterior / main.noPudeRecuperarVersion in the selected language.
+updateCore	The running app has no valid signing identity for recovery
+updateCore	The preserved app is not a newer version of this Faro
+updateCore	The preserved app signature is invalid
+updateCore	The preserved app does not match the running identity and signing requirements
+updateCore	The preserved app does not satisfy the Faro signing requirement
+# The kit «la luz» (explore/*): the name of one of its events and a path of the light, not words she reads.
+explore	clear
+state	clear
+light	M{r1} {r12}L{slice}Z
+# The chat's light (chat/Chart.tsx, chat/plot/Numbers.tsx, components/chat/visual/sort.ts): where the ficha stands and
+# what a column holds, not words she reads.
+chart	center
+numbers	number
+sort	number
+# The chat's paint (chat/plot/Paint.tsx, chat/plot/Parts.tsx): the strokes of the sand's hatch and a part of the split bar,
+# paths, not words.
+paint	M-3 3L3 -3M-3 15L15 -3M9 15L15 9
+drop	M5 17L13 8M8.5 20L18.5 8.5M13 20L19 13
+parts	M{r1} 0H{r12}V{bar}H{r13}Z
+# The schemes' hand (components/chat/visual/scheme.ts, chat/plot/Quadrant.tsx): the outline of an oval, of a corner, a
+# head, a line, as paths, not words.
+scheme	M{p}C{p2} {p3} {p4}C{p5} {p6} {p7}C{p8} {p9} {p10}C{p11} {p12} {p13}Z
+scheme	M{r1} {r12}L{r13} {r14}L{r15} {r16}
+scheme	M{r1} {r12}Q{r13} {r14} {r15} {r16}
+scheme	M{r1} {r12}L{r13} {r14}{v}L{r15} {r16}{v2}L{r17} {r18}{v3}L{r19} {r110}{v4}Z
+quadrant	M{r1} {r12}L{r13} {r14}
+# The chat's flows (components/chat/visual/flow.ts, chat/plot/Flow.tsx): the band of a flow and its middle line, paths,
+# not words.
+flow	M{a} {s}C{xm} {s2} {xm2} {t} {b} {t2}L{b2} {t22}C{xm3} {t23} {xm4} {s22} {a2} {s23}Z
+flow	M{r1} {a}C{xm} {a2} {xm2} {b} {r12} {b2}
+# The marks of a plan and a comparison (ui/src/art/outline-art.ts): paths, not words.
+outlineArt	M{r} {r2}Q{r3} {r4} {r5} {r6}Q{r7} {r8} {r9} {r10}Z
+outlineArt	M8 8Q12 11.8 16 16
+outlineArt	M6.6 12.3Q12 11.6 17.4 12
+outlineArt	M12.1 6.6Q11.5 12 12 17.4
+
+# Platform names and X11 arrow-key symbols used by the mobile desktop controller.
+device	Android
+code	Android
+guestDesktop	Up
+guestDesktop	Down
+guestDesktop	Left
+guestDesktop	Right
+# The small drawing beside each step of a turn (ui/src/art/step-art.ts): paths, not words.
+stepArt	M12 5.2L12 3.4M18.6 12.4L20.4 12.4M12 19.6L12 21.2M5.4 12.4L3.6 12.4
+stepArt	M5.2 12L18.8 12
+stepArt	M14.7 14.8L19.6 19.8
+stepArt	M3.6 7L12 8.4L20.4 7L20.4 17.6L12 19L3.6 17.6Z
+stepArt	M12 8.6Q8.4 6.2 3.8 7L3.8 17.4Q8.4 16.6 12 18.8
+stepArt	M12 8.6Q15.6 6.2 20.2 7L20.2 17.4Q15.6 16.6 12 18.8
+stepArt	M12 8.8L12 18.6
+stepArt	M9.4 8.8L9.4 19.2L12 16.6L14.2 20.8L16.2 19.8L14 15.8L17.8 15.6Z
+stepArt	M6.4 6.4L5 5M9.6 4.8L9.6 3M12.8 6.4L14.2 5M4.8 9.6L3 9.6
+stepArt	M4 16.4L15.4 4.6L19.4 8.6L8 20Z
+stepArt	M15.6 4.8L19.2 8.4L8.4 19.2L4.4 19.8L5 15.6Z
+stepArt	M13.6 6.8L17.2 10.4
+stepArt	M4.2 7.6L12 13.2L19.8 7.6
+stepArt	M3.6 8.6L20.4 8.6
+stepArt	M8.6 19.6L15.4 19.6
+stepArt	M12 16.8L12 19.4
+stepArt	M12 8L12 12.4L15 14.2
+stepArt	M12 9.2L12 14.8
+stepArt	M7 3.8L17 3.8L17 20.2L12 16.6L7 20.2Z
+stepArt	M7.2 4L16.8 4L16.8 20L12 16.6L7.2 20Z
+stepArt	M9.6 8L14.4 8M9.6 11L14.4 11
+stepArt	M6.4 14.4L9.8 10.4L12.6 13L15 10.8L17.6 14.4
+stepArt	M9.4 20.4L12 17.2L14.6 20.4
+stepArt	M4 6L20 6L20 16L11 16L7 19.6L7 16L4 16Z
+stepArt	M5.4 5.8L18.6 5.8Q20 5.8 20 7.2L20 14.6Q20 16 18.6 16L11.2 16L7.2 19.6L7.2 16L5.4 16Q4 16 4 14.6L4 7.2Q4 5.8 5.4 5.8Z
+stepArt	M8.2 11L8.4 11M12 11L12.2 11M15.8 11L16 11
+stepArt	M9 4L9 9M15 4L15 9
+stepArt	M6.6 9L17.4 9L17.4 12Q17.4 16 12 16Q6.6 16 6.6 12Z
+stepArt	M12 16L12 20.4
+# Where the page scrolls a card to (ui/src/chat/Needs.tsx): a value of scrollIntoView, not a word.
+needs	center

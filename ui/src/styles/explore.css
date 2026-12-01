@@ -1,0 +1,359 @@
+/*
+ * La luz: lo común a todas las gráficas que se exploran (explore/*, art/ControlArt.tsx). Todo con el prefijo `ex-`:
+ * un nombre de clase suelto ya vació la app una vez (ui/test/estilos-armazon.test.ts).
+ *
+ * Tres capas sobre la gráfica, que nunca se vuelve a pintar: el velo de papel (lo que no se mira se retira a
+ * --retire), la luz del faro (en su propio <svg>, con --light-blend: de día tiñe y de noche alumbra) y la tinta de
+ * encima (el pelo, el punto, la pincelada de lo elegido y el aro de --lamp del teclado). Encima, la ficha de papel.
+ * Con «reducir movimiento» y con ?still, base.css deja cada transición en 1 ms: la luz salta, nada se desliza.
+ */
+
+.ex {
+  position: relative;
+  max-width: 100%;
+}
+.ex-surface {
+  position: relative;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+/* Con el dato rodeado por el aro de la lámpara, la gráfica entera no lleva otro. */
+.ex-surface[data-ring]:focus-visible {
+  outline: none;
+}
+.ex-surface > svg:first-child {
+  display: block;
+}
+.ex-veil,
+.ex-light,
+.ex-ink {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+/* El velo: papel sobre lo que no se mira, solo en el área de los datos. */
+.ex-veil {
+  animation: appear var(--quick) var(--ease) both;
+}
+.ex-veil-paper {
+  fill: var(--paper);
+  opacity: calc(1 - var(--retire));
+}
+
+/* La luz: la mezcla va en esta capa y en ninguna otra (multiply de día, screen de noche: tokens.css). */
+.ex-light {
+  mix-blend-mode: var(--light-blend);
+  opacity: 0;
+  transition: opacity var(--calm) var(--ease);
+}
+.ex-light[data-on] {
+  opacity: 1;
+  transition-duration: var(--quick);
+}
+.ex-beam {
+  transition: transform var(--quick) var(--ease);
+}
+/* El dedo va 1:1: nada se desliza detrás de él. */
+.ex-light[data-by='touch'] .ex-beam,
+.ex-surface[data-dragging] .ex-beam {
+  transition: none;
+}
+/* Fijo (algo elegido y nada alumbrado): la luz se queda a media fuerza. */
+.ex-light[data-held] .ex-beam {
+  opacity: 0.55;
+}
+.ex-band[data-settled] {
+  transition: transform var(--calm) var(--ease-out);
+}
+
+/* La tinta de encima. */
+.ex-hair,
+.ex-edges line {
+  stroke: var(--ink-soft);
+  stroke-opacity: 0.5;
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+.ex-hair {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: ex-grow var(--quick) var(--ease-out) both;
+}
+.ex-pin {
+  transition: transform var(--quick) var(--ease);
+}
+.ex-ink[data-by='touch'] .ex-pin,
+.ex-surface[data-dragging] .ex-pin {
+  transition: none;
+}
+.ex-dot {
+  fill: var(--ink);
+  stroke: var(--paper);
+  stroke-width: 2;
+  paint-order: stroke;
+}
+.ex-picked .ex-hair,
+.ex-picked .ex-dot {
+  opacity: 0.55;
+}
+/* Lo elegido: una pincelada de tinta al .55 que se pinta hacia la derecha, una vez. */
+.ex-brush {
+  opacity: 0.55;
+  transform-box: fill-box;
+  transform-origin: 0 50%;
+  animation:
+    ex-ink var(--calm) var(--ease) both,
+    ex-paint var(--slow) var(--ease-out) both;
+}
+.ex-brush-arc {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  animation: ex-ink var(--calm) var(--ease) both;
+}
+/* El aro del teclado: la lámpara, el único sitio de la gráfica donde aparece. */
+.ex-ring {
+  fill: none;
+  stroke: var(--lamp);
+  stroke-width: 2;
+}
+
+/* La ficha: una hoja de papel levantada, sin flecha. */
+.ex-ficha {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 2;
+  display: grid;
+  gap: 2px;
+  min-width: 6.5rem;
+  max-width: min(16rem, 86%);
+  padding: 8px 11px 9px;
+  background: var(--paper-raised);
+  border-radius: var(--r-s);
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 18px 34px -28px rgb(var(--shade) / 0.5);
+  pointer-events: none;
+  animation: appear var(--quick) var(--ease) both;
+}
+.ex-kicker {
+  font: var(--t-label);
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+.ex-value {
+  font: var(--t-lead);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.ex-delta,
+.ex-note {
+  font: var(--t-small);
+  color: var(--ink-soft);
+}
+.ex-rows {
+  display: grid;
+  gap: 1px;
+  margin-top: 2px;
+}
+.ex-row {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  font: var(--t-small);
+  color: var(--ink-soft);
+}
+.ex-row .ex-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ex-row .ex-num {
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.ex-row.ex-strong {
+  font-weight: 600;
+}
+.ex-sw {
+  width: 10px;
+  height: 10px;
+  fill: var(--c);
+  stroke: color-mix(in srgb, var(--c) 62%, var(--ink));
+  stroke-width: 1.2;
+}
+/* La trama de pluma de un color que vuelve a salir (el séptimo en adelante), dentro de la gota. */
+.ex-sw-pen {
+  fill: none;
+  stroke: var(--ink);
+  stroke-opacity: 0.55;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.ex-tone-0 {
+  --c: var(--ink);
+}
+.ex-tone-1 {
+  --c: var(--wash-sea);
+}
+.ex-tone-2 {
+  --c: var(--wash-light);
+}
+.ex-tone-3 {
+  --c: var(--wash-rose);
+}
+.ex-tone-4 {
+  --c: var(--wash-sand);
+}
+.ex-tone-5 {
+  --c: var(--ink-faint);
+}
+/* A series that is a wash and falls on the ink (a fifth bar): the ink diluted, as its wash and its legend's drop. */
+.ex-sw.ex-shape.ex-tone-0 {
+  fill-opacity: var(--ink-drop, 0.3);
+  stroke: color-mix(in srgb, var(--ink) 55%, var(--paper));
+}
+.ex-sw.ex-shape.ex-tone-5 {
+  fill-opacity: var(--faint-drop, 0.4);
+  stroke: color-mix(in srgb, var(--ink-faint) 75%, var(--paper));
+}
+/* En el centro de un anillo: su cifra pasa a ser la de la porción. */
+.ex-ficha-center {
+  min-width: 0;
+  max-width: none;
+  justify-items: center;
+  text-align: center;
+  padding: 4px;
+  background: var(--paper);
+  border-radius: 999px;
+  box-shadow: none;
+}
+.ex-ficha-center .ex-kicker,
+.ex-ficha-center .ex-value {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/*
+ * Sus letras, tan grandes como deja el hueco (--hole, su diámetro): en el anillo pequeño de un tablero la hoja cabe
+ * dentro y no tapa el aro; en uno grande, las de siempre.
+ */
+.ex-ficha-center {
+  --hole: 140px;
+  gap: 1px;
+}
+.ex-ficha-center .ex-kicker {
+  font-size: max(9px, min(11px, calc(var(--hole) * 0.13)));
+}
+.ex-ficha-center .ex-value {
+  font-size: min(1.25rem, calc(var(--hole) * 0.25));
+  line-height: 1.15;
+}
+.ex-ficha-center .ex-note,
+.ex-ficha-center .ex-delta {
+  font-size: max(10px, min(13px, calc(var(--hole) * 0.15)));
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+/* Los dibujos sobre el tramo (acercar, dejar de mirar) y el de ver todo. */
+.ex-tools {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  gap: 4px;
+  translate: -50% 0;
+  animation: appear var(--quick) var(--ease) both;
+}
+.ex-tools-end {
+  translate: -100% 0;
+}
+.ex-btn {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--paper-raised) 82%, transparent);
+  color: inherit;
+  cursor: pointer;
+}
+@media (pointer: coarse) {
+  .ex-btn::before {
+    content: '';
+    position: absolute;
+    inset: -9px;
+  }
+}
+
+/* Un dibujo de control: tinta con pulso sobre una aguada suelta, sin filtro (art/controls.ts). */
+.ex-glyph {
+  display: inline-block;
+  width: 20px;
+  height: 20px;
+  line-height: 0;
+  flex: none;
+}
+.ex-glyph.ex-24 {
+  width: 24px;
+  height: 24px;
+}
+.ex-glyph.ex-12 {
+  width: 12px;
+  height: 12px;
+}
+.ex-glyph svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.ex-glyph path {
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+/* El tic de lo elegido se escribe una vez. */
+.ex-write {
+  stroke-dasharray: 100;
+  animation: ex-write var(--calm) var(--ease-out) both;
+}
+
+@keyframes ex-grow {
+  from {
+    transform: scaleY(0);
+  }
+}
+@keyframes ex-ink {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes ex-paint {
+  from {
+    transform: scaleX(0.3);
+  }
+}
+@keyframes ex-write {
+  from {
+    stroke-dashoffset: 100;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}

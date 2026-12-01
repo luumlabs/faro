@@ -1,0 +1,38 @@
+{
+  "name": "faro-mobile",
+  "version": "0.1.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "description": "Faro Mobile for iPhone, iPad and Android.",
+  "scripts": {
+    "sync": "cap sync ios",
+    "build:ios": "bash scripts/build-ios.sh",
+    "open:ios": "cap open ios",
+    "test:secure": "bash scripts/test-faro-secure.sh",
+    "test:aps": "bash scripts/test-aps-environment.sh",
+    "test:notices": "bash scripts/test-faro-notices.sh",
+    "test:build-push": "bash scripts/test-build-ios-push.sh",
+    "capacitor:update:after": "node scripts/spm-ios-platform.mjs",
+    "sync:android": "cap sync android",
+    "build:android": "bash scripts/build-android.sh",
+    "capacitor:copy:after": "node scripts/android-origin.mjs"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.6.0",
+    "@capacitor/app": "8.1.2",
+    "@capacitor/browser": "^8.0.5",
+    "@capacitor/core": "8.6.0",
+    "@capacitor/haptics": "8.0.2",
+    "@capacitor/ios": "8.6.0",
+    "@capacitor/keyboard": "8.0.6",
+    "@capacitor/local-notifications": "8.3.1",
+    "@capacitor/status-bar": "8.0.4",
+    "faro-secure": "file:plugins/faro-secure",
+    "faro-tailscale": "file:plugins/faro-tailscale"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.6.0",
+    "typescript": "7.0.2"
+  }
+}

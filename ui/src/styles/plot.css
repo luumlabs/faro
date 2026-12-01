@@ -1,0 +1,240 @@
+/*
+ * Las gráficas, dibujadas (chat/Chart.tsx y cada dibujo en chat/plot/): tinta sobre papel.
+ *
+ * Una forma de datos (barra, parte, burbuja, polígono, el área bajo una línea) es una aguada: el mar primero, luego la
+ * luz, el rosa y la arena, y al final la tinta rebajada y la tinta tenue; del séptimo en adelante los colores vuelven a
+ * salir, con la trama de pluma. Una línea y un punto son tinta: la tinta primero, y después los demás tonos. Quién lleva
+ * qué tono lo decide components/chat/visual/tones.ts.
+ * Los ejes son líneas de un pelo, los números van tabulados y nada se mueve. Los datos siguen a un toque
+ * («Ver los números»).
+ *
+ * Va antes que visual.css y deck.css, en el orden en que se escribieron (chat/Visual.tsx).
+ */
+.plot-box {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  /* Antes de medirse no ocupa: la gráfica llega ya a su ancho. */
+  min-height: 1px;
+}
+.plot {
+  display: block;
+  max-width: 100%;
+  overflow: visible;
+  animation: appear var(--calm) var(--ease) both;
+}
+.plot text {
+  font: 11px/1 var(--sans);
+  font-variant-numeric: tabular-nums;
+  fill: var(--ink-faint);
+}
+/* Una cifra sobre la gráfica lleva un filo de papel: una línea que pase por detrás no la tacha. */
+.plot text.value {
+  fill: var(--ink-soft);
+  paint-order: stroke;
+  stroke: var(--paper);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+.plot text.name {
+  font-size: 12px;
+  fill: var(--ink-soft);
+}
+.plot text.axis-name {
+  letter-spacing: 0.02em;
+}
+.plot text.total {
+  font: 400 19px/1 var(--serif);
+  fill: var(--ink);
+}
+
+/* Los seis tonos: la tinta, cuatro aguadas y la tinta tenue. */
+.plot .s0 {
+  --c: var(--ink);
+}
+.plot .s1 {
+  --c: var(--wash-sea);
+}
+.plot .s2 {
+  --c: var(--wash-light);
+}
+.plot .s3 {
+  --c: var(--wash-rose);
+}
+.plot .s4 {
+  --c: var(--wash-sand);
+}
+.plot .s5 {
+  --c: var(--ink-faint);
+}
+.plot .fill {
+  fill: var(--c);
+}
+/* Una aguada sobre el papel necesita su borde de agua para verse como forma. */
+.plot .fill:not(.s0):not(.s5):not(.bare) {
+  stroke: color-mix(in srgb, var(--c) 62%, var(--ink));
+  stroke-width: 0.75;
+}
+.plot .fill.dot {
+  fill-opacity: 0.72;
+}
+.plot .line {
+  fill: none;
+  stroke: var(--c);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.plot .line:not(.s0) {
+  stroke: color-mix(in srgb, var(--c) 70%, var(--ink));
+}
+/* El borde de un área (y de una telaraña) es tinta con un punto de su aguada: casi tinta, pero se sabe de quién es. */
+.plot .line.brim {
+  stroke: color-mix(in srgb, var(--c) 30%, var(--ink));
+}
+.plot .fill.bare.brim {
+  fill: color-mix(in srgb, var(--c) 30%, var(--ink));
+}
+.plot .area {
+  fill: var(--c);
+  fill-opacity: 0.1;
+  stroke: none;
+}
+.plot .area:not(.s0) {
+  fill-opacity: 0.42;
+}
+.plot .dim {
+  opacity: 0.38;
+}
+.plot .grid {
+  stroke: var(--line);
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+.plot .base {
+  stroke: var(--line-strong);
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+.plot .open {
+  fill: none;
+  shape-rendering: auto;
+}
+.plot .target {
+  stroke: var(--ink-soft);
+  stroke-width: 1;
+  stroke-dasharray: 3 4;
+}
+.plot .tick {
+  stroke: var(--ink);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+
+/* La leyenda: palabras con su mancha delante. */
+.plot-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font: var(--t-small);
+  color: var(--ink-soft);
+}
+.plot-legend li {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
+}
+.plot-legend .num {
+  color: var(--ink-faint);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* Una serie que es una forma y cae en la tinta (la quinta, el total de una cascada) es tinta rebajada, como su aguada. */
+.pl-drop.pl-shape.s0 {
+  fill-opacity: var(--ink-drop, 0.3);
+  stroke: color-mix(in srgb, var(--ink) 55%, var(--paper));
+  stroke-opacity: 1;
+}
+.pl-drop.pl-shape.s5 {
+  fill-opacity: var(--faint-drop, 0.4);
+  stroke: color-mix(in srgb, var(--ink-faint) 75%, var(--paper));
+}
+/* La trama de pluma de un tono que vuelve a salir: los mismos trazos que la de las barras, dentro de la gota. */
+.pl-drop .pl-pen {
+  fill: none;
+  stroke: var(--ink);
+  stroke-opacity: 0.5;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+
+/* Las partes de un todo: el anillo y, a su lado, cada parte con lo que pesa. */
+.plot-ring {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 26px;
+}
+.plot-ring .plot-legend {
+  display: grid;
+  gap: 5px;
+  flex: 1 1 11rem;
+}
+.plot-ring .plot-legend li {
+  display: flex;
+}
+.plot-ring .plot-legend .num {
+  margin-left: auto;
+  padding-left: 12px;
+}
+
+/*
+ * Las cifras que importan, en voz baja: la cifra en serif, su nombre, cómo cambió dicho con palabras (el color de un
+ * texto, nunca una insignia) y, a su derecha, cómo viene: un área de mar bajo un trazo de tinta.
+ */
+.plot-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9.75rem, 1fr));
+  gap: 18px 20px;
+}
+.plot-kpis > div {
+  display: flex;
+  flex-wrap: wrap;
+  /* Las filas no se estiran: la cifra de cada una queda a la misma altura aunque el nombre de la vecina ocupe dos líneas. */
+  align-items: flex-end;
+  align-content: flex-start;
+  column-gap: 14px;
+  row-gap: 2px;
+}
+/* En el papel van la cifra, el trazo y el nombre; si el trazo no cabe a su lado, baja bajo la cifra. */
+.plot-kpis dd {
+  order: 1;
+}
+.plot-kpis .spark {
+  order: 2;
+  margin-bottom: 4px;
+}
+.plot-kpis dt {
+  order: 3;
+  flex: 1 0 100%;
+}
+.plot-kpis .plot-delta {
+  display: block;
+  margin-top: 1px;
+  font: var(--t-small);
+  color: var(--ink-soft);
+}
+.plot-kpis .plot-delta.good {
+  color: var(--ok);
+}
+.plot-kpis .plot-delta.bad {
+  color: var(--warn);
+}
+
+:root[data-still] .plot {
+  animation: none;
+}

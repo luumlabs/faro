@@ -1,0 +1,39 @@
+name: Payment review
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'server/src/gate/payment-total.ts'
+      - 'server/test/payment-total.test.ts'
+      - '.github/workflows/payment-review.yml'
+  pull_request:
+    paths:
+      - 'server/src/gate/payment-total.ts'
+      - 'server/test/payment-total.test.ts'
+      - '.github/workflows/payment-review.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  totals:
+    # The private release matrix also exercises approval and the browser with the full server.
+    if: github.event.repository.private == false || github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-26, ubuntu-24.04-arm, ubuntu-24.04]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '26.13.0'
+          package-manager-cache: false
+      - name: Verify synthetic checkout totals without network or write permission
+        run: node --permission --allow-fs-read="$PWD" server/test/payment-total.test.ts

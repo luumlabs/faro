@@ -1,0 +1,274 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html,
+body,
+#root {
+  height: 100%;
+}
+/* La página entera no rebota al tirar de ella: el navegador lo lee aquí, en html, no en body. */
+html {
+  -webkit-text-size-adjust: 100%;
+  background: var(--paper);
+  overscroll-behavior: none;
+}
+body {
+  margin: 0;
+  font: var(--t-body);
+  color: var(--ink);
+  background: var(--paper);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  overflow: hidden;
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: default;
+}
+/* El grano del papel mate: una textura mínima bajo todo, limpia y serena. */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.2;
+  mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 .32 0 0 0 0 .28 0 0 0 0 .2 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) body::before {
+    mix-blend-mode: screen;
+    opacity: 0.08;
+  }
+}
+:root[data-theme='dark'] body::before {
+  mix-blend-mode: screen;
+  opacity: 0.08;
+}
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+button,
+input,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+button {
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: default;
+}
+a {
+  color: inherit;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+.selectable,
+.selectable * {
+  -webkit-user-select: text;
+  user-select: text;
+  cursor: text;
+}
+:focus-visible {
+  outline: 2px solid var(--lamp);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+::selection {
+  background: var(--lamp-soft);
+}
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* Lo que entra, entra despacio: sube un poco y aparece. Los hijos de .rise-in van uno tras otro. */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.rise {
+  animation: rise var(--slow) var(--ease-out) both;
+}
+.rise-in > * {
+  animation: rise var(--slow) var(--ease-out) both;
+}
+.rise-in > *:nth-child(2) {
+  animation-delay: 90ms;
+}
+.rise-in > *:nth-child(3) {
+  animation-delay: 180ms;
+}
+.rise-in > *:nth-child(4) {
+  animation-delay: 270ms;
+}
+.rise-in > *:nth-child(5) {
+  animation-delay: 360ms;
+}
+.rise-in > *:nth-child(n + 6) {
+  animation-delay: 450ms;
+}
+
+/* Aparecer sin moverse: un lugar entero al cambiar, una imagen, una nota. */
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+/* Una hoja que llega desde abajo (el iPhone): sube un poco y aparece, sin cruzar la pantalla. */
+@keyframes sheet-up {
+  from {
+    opacity: 0;
+    transform: translateY(28px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+/* El punto de «estoy en ello»: respira, sin crecer ni moverse. Uno solo para toda la interfaz. */
+@keyframes breathe {
+  0%,
+  100% {
+    opacity: 0.5;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+/* Quieto: las entradas terminan al instante y lo que se mueve solo se queda donde está. */
+:root[data-still] *,
+:root[data-still] *::before,
+:root[data-still] *::after {
+  animation-duration: 1ms !important;
+  animation-delay: 0s !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 1ms !important;
+}
+/* Quien pide menos movimiento al sistema recibe lo mismo: nada entra por pasos, nada late, nada gira. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root .dock,
+  :root .notice,
+  :root .composer,
+  :root .aj-sheet,
+  :root .sheet {
+    background: var(--paper-raised);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  :root .aj-layer,
+  :root .sheet-layer {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/*
+ * El dedo: en una pantalla táctil lo que se toca mide 44 puntos, aunque se vea igual de pequeño. Los botones crecen;
+ * las palabras que se tocan ganan un margen invisible alrededor. (`:root` delante: estas reglas valen aunque la hoja
+ * de cada pantalla se cargue después.)
+ */
+@media (pointer: coarse) {
+  :root .btn {
+    min-height: 44px;
+    padding-top: 12px;
+    padding-bottom: 13px;
+  }
+  :root .corner,
+  :root .round {
+    width: 44px;
+    height: 44px;
+  }
+  :root .round-gap {
+    width: 44px;
+  }
+  :root .who,
+  :root .aj-mode,
+  :root .mu-trigger,
+  :root .coming-toggle,
+  :root .bt-jump,
+  :root .told-dismiss {
+    min-height: 44px;
+  }
+  :root .sheet-close {
+    position: relative;
+  }
+  :root .sheet-close::before {
+    content: '';
+    position: absolute;
+    inset: -8px;
+  }
+  .link,
+  .fz-word,
+  .aj-do,
+  .fz-cat,
+  .wl-other,
+  .aj-model,
+  .work-line {
+    position: relative;
+  }
+  .link::before,
+  .fz-word::before,
+  .aj-do::before,
+  .sheet-del::before,
+  .attached button::before,
+  .aj-switch::before {
+    content: '';
+    position: absolute;
+    inset: -13px -8px;
+  }
+  /* Palabras vecinas en la misma línea, o en líneas seguidas: el margen es el que cabe sin pisar a la de al lado. */
+  .aj-word::before,
+  .fz-cat::before,
+  .wl-other::before {
+    content: '';
+    position: absolute;
+    inset: -9px -7px;
+  }
+  .aj-model::before,
+  .work-line::before {
+    content: '';
+    position: absolute;
+    inset: -5px 0;
+  }
+  .work-line::before {
+    inset: -9px 0;
+  }
+  /* El lápiz junto a la cruz: igual de alto, más estrecho para que los dos no se pisen. */
+  .sheet-ren::before {
+    content: '';
+    position: absolute;
+    inset: -13px -2px;
+  }
+}

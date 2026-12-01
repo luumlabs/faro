@@ -1,0 +1,488 @@
+/*
+ * Lo señalado (chat/Tray.tsx, chat/RefChips.tsx; docs/visual/diseno-articulos.md §1.4 y §1.7): la bandeja (`tr-`),
+ * una tira de papel levantada justo encima del campo, y las pastillas (`rf-`) en el campo y en su burbuja. Los
+ * dibujos son de la mano de Faro; la única luz es la que hay detrás de la acción principal, la que pide su mano.
+ */
+
+/* ── La bandeja ───────────────────────────────────────────────────────────────────────────────────────────── */
+
+.tr {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin: 0 0 10px;
+  padding: 6px 8px 6px 10px;
+  background: var(--paper-raised);
+  border-radius: var(--r-l);
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 18px 44px -24px rgb(var(--shade) / 0.5);
+  animation: rise var(--calm) var(--ease-out) both;
+}
+/* Al pie de la hoja del lector (el campo queda detrás): la misma tira, pegada abajo. */
+.rd-foot {
+  flex: none;
+  padding: 8px 12px calc(8px + var(--safe-bottom));
+  background: var(--paper-raised);
+  box-shadow: 0 -1px 0 var(--line);
+}
+.rd-foot:not(:has(.tr)) {
+  display: none;
+}
+.rd-foot .tr {
+  margin: 0;
+  box-shadow: 0 0 0 1px var(--line);
+}
+/* Las miniaturas, como hojas en la mano: montadas con 2 px de papel, un poco giradas, unas sobre otras. */
+.tr-hand {
+  display: flex;
+  flex: none;
+  padding-left: 4px;
+}
+.tr-thumb {
+  position: relative;
+  display: block;
+  width: 26px;
+  height: 26px;
+  margin-left: -9px;
+  overflow: hidden;
+  background: var(--paper-sunk);
+  border-radius: var(--r-s);
+  box-shadow:
+    0 0 0 2px var(--paper-raised),
+    0 0 0 3px var(--line),
+    0 6px 10px -6px rgb(var(--shade) / 0.5);
+  animation: appear var(--calm) var(--ease) both;
+}
+.tr-thumb:first-child {
+  margin-left: 0;
+}
+.tr-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.tr-thumb .wash {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+.tr-thumb .wash-layer {
+  animation: none;
+}
+.tr-count {
+  flex: 1;
+  min-width: 0;
+  padding: 0 4px;
+  overflow: hidden;
+  font: var(--t-label);
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink-soft);
+}
+.tr-acts {
+  display: flex;
+  flex: none;
+  gap: 2px;
+}
+.tr-quote {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font: italic 400 0.9375rem/1.4 var(--serif);
+  color: var(--ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tr-act {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
+  color: var(--ink);
+  transition: background var(--quick) var(--ease);
+}
+.tr-act:hover {
+  background: var(--line);
+}
+@media (pointer: coarse) {
+  .tr-act {
+    width: 40px;
+    height: 44px;
+  }
+  /* 44 pt para tocar, aunque se vean más juntos. */
+  .tr-act::after {
+    content: '';
+    position: absolute;
+    inset: 0 -2px;
+  }
+}
+/* En un teléfono estrecho, las miniaturas se guardan: la cuenta y las acciones caben enteras. */
+@media (max-width: 400px) {
+  .tr-hand {
+    display: none;
+  }
+  .tr-acts {
+    gap: 0;
+  }
+}
+/* La acción principal lleva la luz: el mismo degradado del haz, detrás de su dibujo. */
+.tr-main::before {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  z-index: -1;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--wash-light) 85%, transparent), color-mix(in srgb, var(--wash-light) 22%, transparent) 55%, transparent);
+  mix-blend-mode: var(--light-blend);
+}
+.tr-main {
+  isolation: isolate;
+}
+
+/* ── Las pastillas ────────────────────────────────────────────────────────────────────────────────────────── */
+
+.rf {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: min(32ch, 100%);
+  height: 36px;
+  padding: 0 4px 0 10px;
+  font: var(--t-small);
+  color: var(--ink);
+  background: var(--paper-sunk);
+  border-radius: var(--r-s);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.rf-words {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rf-quote {
+  font: italic 400 0.9375rem/1.2 var(--serif);
+}
+.rf-brand {
+  --mk-size: 1.25rem;
+}
+.rf .rf-faro {
+  flex: none;
+}
+/* En el campo: entre las miniaturas, con su cruz dibujada. */
+.attached li.rf {
+  align-self: center;
+  width: auto;
+  max-width: min(32ch, 100%);
+  height: 36px;
+}
+.attached li.rf .rf-x {
+  position: relative;
+  top: auto;
+  right: auto;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  color: inherit;
+  background: none;
+  border-radius: 999px;
+}
+.attached li.rf .rf-x:hover {
+  background: var(--line);
+}
+.attached li.rf .rf-x .ex-glyph {
+  width: 16px;
+  height: 16px;
+}
+@media (max-width: 720px) {
+  .rf-list > li,
+  .attached li.rf {
+    max-width: min(22ch, 100%);
+  }
+}
+/* En su burbuja: las mismas, sin cruz; un toque abre lo que señalan. */
+.rf-list {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.said.hers > .selectable + .rf-list {
+  margin-top: 8px;
+}
+.rf-list > li {
+  display: flex;
+  min-width: 0;
+  max-width: min(32ch, 100%);
+}
+.rf-list .rf {
+  max-width: 100%;
+  cursor: pointer;
+  padding-right: 10px;
+  background: color-mix(in srgb, var(--paper-raised) 70%, transparent);
+  transition: box-shadow var(--quick) var(--ease);
+}
+.rf-list .rf:hover {
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+/* Las palabras de Faro que ella señaló: la luz pasa una vez por encima, donde están. */
+.prose[data-pointed] {
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--wash-light) 45%, transparent) 30%, color-mix(in srgb, var(--wash-light) 45%, transparent) 70%, transparent) no-repeat;
+  background-size: 45% 100%;
+  animation: rf-pass 1500ms var(--ease-out) both;
+}
+@keyframes rf-pass {
+  from {
+    background-position: -80% 0;
+  }
+  to {
+    background-position: 180% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .prose[data-pointed] {
+    animation: none;
+    background: none;
+  }
+}
+:root[data-still] .prose[data-pointed] {
+  animation: none;
+  background: none;
+}
+
+/* ── Las fuentes de una respuesta (chat/Thread.tsx Sources; diseno-articulos.md §1.8, critica.md §6.3) ──────── */
+
+/*
+ * Cada sitio con su marca dibujada, cuando la casa la tiene, y su nombre en letra de etiqueta: nunca un número en un
+ * círculo. Al posarse el puntero, la luz lo encuentra (una pincelada de luz bajo el nombre) y llega su ficha.
+ */
+.src-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+}
+.src-label {
+  font: var(--t-small);
+  color: var(--ink-faint);
+}
+.src-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.src {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+  padding: 2px 10px 3px;
+  font: 500 0.75rem/1.2 var(--sans);
+  color: var(--ink-soft);
+  background: color-mix(in srgb, var(--paper-raised) 70%, transparent);
+  border-radius: 999px;
+  box-shadow: var(--edge);
+  transition:
+    color var(--quick) var(--ease),
+    box-shadow var(--quick) var(--ease),
+    transform var(--quick) var(--ease);
+  -webkit-tap-highlight-color: transparent;
+}
+/* 44 pt para el dedo, sin que la fila crezca. */
+.src::before {
+  content: '';
+  position: absolute;
+  inset: -8px -6px;
+}
+.src-brand {
+  --mk-size: 1rem;
+  flex: none;
+}
+.src-site {
+  position: relative;
+}
+.src-site::after {
+  content: '';
+  position: absolute;
+  left: -4px;
+  right: -8px;
+  bottom: -2px;
+  height: 7px;
+  background: var(--wash-light);
+  opacity: 0;
+  transform: scaleX(0.3);
+  transform-origin: left center;
+  mix-blend-mode: var(--light-blend);
+  pointer-events: none;
+  transition:
+    opacity var(--calm) var(--ease),
+    transform var(--slow) var(--ease-out);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 10' preserveAspectRatio='none'%3E%3Cpath d='M1.5 5.6C14 3.2 38 2.4 62 2.6C78 2.7 92 3.4 98.6 4.6C99.6 5.4 98.8 6.6 97 6.9C84 7.6 70 7.4 56 8C38 8.8 18 9.2 3.4 8.6C0.8 8.2 0.2 6.6 1.5 5.6Z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 10' preserveAspectRatio='none'%3E%3Cpath d='M1.5 5.6C14 3.2 38 2.4 62 2.6C78 2.7 92 3.4 98.6 4.6C99.6 5.4 98.8 6.6 97 6.9C84 7.6 70 7.4 56 8C38 8.8 18 9.2 3.4 8.6C0.8 8.2 0.2 6.6 1.5 5.6Z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat;
+}
+.src:focus-visible .src-site::after,
+.src[aria-describedby] .src-site::after {
+  opacity: 0.7;
+  transform: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .src:hover {
+    color: var(--ink);
+    box-shadow: inset 0 0 0 1px var(--line-strong);
+  }
+  .src:hover .src-site::after {
+    opacity: 0.7;
+    transform: none;
+  }
+}
+.src:focus-visible {
+  color: var(--ink);
+}
+.src[aria-busy='true'] {
+  opacity: 0.6;
+}
+/* En el dedo, sin luz: cede un poco al tocar. */
+@media (pointer: coarse) {
+  .src:active {
+    transform: scale(0.97);
+  }
+}
+
+/* La ficha (arte §11.1): papel levantado, sin flecha, con la sombra larga. Es para leer: el puntero la atraviesa. */
+.src-slip {
+  position: fixed;
+  z-index: 70;
+  display: grid;
+  gap: 4px;
+  width: min(320px, calc(100vw - 24px));
+  padding: 10px 13px 12px;
+  background: var(--paper-raised);
+  border-radius: var(--r-s);
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 22px 40px -26px rgb(var(--shade) / 0.6);
+  pointer-events: none;
+  animation: appear var(--quick) var(--ease) both;
+}
+.src-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  font: var(--t-label);
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+.src-meta > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.src-title {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  font: 400 1rem/1.3 var(--serif);
+  color: var(--ink);
+  text-wrap: pretty;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.src-line {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  font: var(--t-small);
+  color: var(--ink-soft);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+/* En el teléfono, una fuente que no se lee aquí: su ficha en una hoja pequeña desde abajo, con el catalejo. */
+.src-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.src-veil {
+  position: absolute;
+  inset: 0;
+  background: var(--veil);
+  animation: appear var(--calm) var(--ease) both;
+}
+.src-sheet {
+  position: relative;
+  display: grid;
+  gap: 6px;
+  width: min(560px, 100%);
+  padding: 20px 20px calc(18px + var(--safe-bottom));
+  background: var(--paper-raised);
+  border-radius: var(--r-l) var(--r-l) 0 0;
+  box-shadow:
+    0 -1px 0 var(--line),
+    0 -26px 60px -34px rgb(var(--shade) / 0.6);
+  animation: sheet-up var(--slow) var(--ease-out) both;
+}
+.src-sheet .src-meta {
+  padding-right: 44px;
+}
+.src-sheet .src-title {
+  font-size: 1.1875rem;
+  -webkit-line-clamp: 4;
+}
+.src-sheet .src-line {
+  -webkit-line-clamp: 5;
+}
+.src-close {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  color: var(--ink);
+}
+.src-out {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin-top: 10px;
+  padding: 0 16px 0 10px;
+  font: var(--t-small);
+  color: var(--ink);
+  border-radius: 999px;
+  box-shadow: 0 0 0 1px var(--line);
+}
+@media (hover: hover) and (pointer: fine) {
+  .src-out:hover,
+  .src-close:hover {
+    background: var(--line);
+  }
+}

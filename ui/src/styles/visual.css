@@ -1,0 +1,621 @@
+/*
+ * Lo que un tablero muestra además de las gráficas (chat/Visual.tsx): fotos en galería, archivos, opciones lado a lado
+ * y planes. Las gráficas están en plot.css, las presentaciones en deck.css y los artículos en articulos.css.
+ */
+
+/*
+ * Fotos en galería (chat/Media.tsx).
+ *
+ * En la Mac y el iPad, una rejilla; en el teléfono, una fila que se desliza con el dedo: el desplazamiento es el
+ * del propio navegador, con su inercia, y cada tarjeta se queda en su sitio al soltar. Nada lleva sombra dura ni
+ * color que no sea del papel: una foto es una lámina montada, con su borde de papel alrededor.
+ */
+.source {
+  font: var(--t-label);
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+.vis-show {
+  gap: 12px;
+}
+.vis-board-title {
+  font: 400 1.3125rem/1.24 var(--serif);
+  letter-spacing: -0.012em;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.pp-piece[data-type='links'] + .pp-piece[data-type='links'],
+.pp-piece[data-type='links'] + .pp-piece[data-type='gallery'] {
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+.vis-show-head {
+  display: grid;
+  gap: 3px;
+}
+.rail {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  list-style: none;
+}
+.rail[data-n='2'],
+.rail[data-n='4'] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.rail[data-n='3'],
+.rail[data-n='5'] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.rail > li {
+  display: flex;
+  min-width: 0;
+  animation: rise var(--slow) var(--ease-out) both;
+  animation-delay: calc(var(--i, 0) * 90ms);
+}
+
+.gallery {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  list-style: none;
+}
+.gallery > li {
+  display: flex;
+  min-width: 0;
+  animation: rise var(--slow) var(--ease-out) both;
+  animation-delay: calc(var(--i, 0) * 90ms);
+}
+.gallery figure {
+  --tall: min(62vh, 28rem);
+  display: grid;
+  flex: 1;
+  align-content: start;
+  gap: 7px;
+  margin: 0;
+  min-width: 0;
+}
+.gal-label {
+  justify-self: start;
+  max-width: 100%;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font: var(--t-label);
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  background: var(--paper-raised);
+  box-shadow: 0 0 0 1px var(--line-strong);
+  overflow-wrap: anywhere;
+}
+.gallery .pic {
+  width: 100%;
+  height: auto;
+  min-width: 0;
+  aspect-ratio: 4 / 3;
+  padding: 5px;
+  background: var(--paper-raised);
+  border-radius: var(--r-m);
+  box-shadow: 0 0 0 1px var(--line);
+  transition:
+    box-shadow var(--calm) var(--ease),
+    transform var(--calm) var(--ease);
+}
+.gallery .pic:hover:not(:disabled) {
+  box-shadow:
+    0 0 0 1px var(--line-strong),
+    0 18px 34px -28px rgb(var(--shade) / 0.5);
+}
+.gallery .pic img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: calc(var(--r-m) - 5px);
+}
+.gallery[data-n='1'] .gal-card {
+  flex: none;
+  width: min(100%, calc(var(--tall) * var(--shape, 1.5) + 10px));
+}
+.gallery[data-n='1'] .pic {
+  aspect-ratio: var(--shape, 3 / 2);
+}
+.gallery[data-n='1'] .pic img {
+  object-fit: contain;
+}
+.gallery figcaption {
+  display: grid;
+  gap: 3px;
+  padding: 0 5px;
+  font: var(--t-small);
+  color: var(--ink-soft);
+}
+.gal-caption {
+  font-weight: 500;
+  color: var(--ink);
+  text-wrap: pretty;
+}
+.gal-detail {
+  font: var(--t-small);
+  color: var(--ink-soft);
+  text-wrap: pretty;
+}
+/* Modo paso a paso (`proof`): secuencia vertical editorial, cada captura entera con su proporción real. */
+.gallery[data-mode='proof'] {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+}
+.gallery[data-mode='proof'] > li {
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.gallery[data-mode='proof'] > li:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+.gallery[data-mode='proof'] .gal-card {
+  flex: 1;
+  width: 100%;
+  gap: 8px;
+}
+.gallery[data-mode='proof'] .pic {
+  width: min(100%, calc(var(--tall) * var(--shape, 1.5) + 10px));
+  aspect-ratio: var(--shape, 16 / 10);
+}
+.gallery[data-mode='proof'] .pic img {
+  object-fit: contain;
+}
+/* Modo comparativa (`compare`): apilado limpio en móvil (320px+) y dos láminas lado a lado desde 721px. */
+.gallery[data-mode='compare'] {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+.gallery[data-mode='compare'] .gal-card {
+  --tall: min(50vh, 22rem);
+  flex: 1;
+  width: 100%;
+  gap: 8px;
+}
+.gallery[data-mode='compare'] .pic {
+  aspect-ratio: var(--shape, 4 / 3);
+  max-height: var(--tall);
+}
+.gallery[data-mode='compare'] .pic img {
+  object-fit: contain;
+}
+/* Pie editorial en el visor ampliado (PictureViewer): pastilla de papel para garantizar contraste WCAG AA >= 4.5:1 sobre cualquier foto. */
+.pv-words {
+  left: 14px;
+  right: 14px;
+  display: grid;
+  gap: 4px;
+  justify-items: center;
+  width: fit-content;
+  max-width: min(40rem, calc(100vw - 28px));
+  padding: 8px 14px;
+  border-radius: var(--r-m);
+  background: color-mix(in srgb, var(--paper-raised) 94%, transparent);
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 12px 32px -18px rgb(var(--shade) / 0.45);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+.pv-label {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font: var(--t-label);
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  background: var(--paper-raised);
+  box-shadow: 0 0 0 1px var(--line-strong);
+}
+.pv-caption {
+  font: var(--t-small);
+  font-weight: 500;
+  color: var(--ink);
+}
+.pv-detail {
+  font: var(--t-small);
+  color: var(--ink-soft);
+}
+
+/*
+ * Una foto que Faro le pasa entre sus archivos: la foto misma, montada en papel como un video, con su nombre y lo que
+ * pesa debajo y lo que se hace con ella a la derecha. Sola se ve entera, con su forma (`--shape`, la de la foto) y
+ * nunca más alta que `--tall`; varias, en la rejilla de la galería y recortadas a la misma forma (se ven enteras al
+ * tocarlas).
+ */
+.photo {
+  --tall: min(55vh, 24rem);
+  display: grid;
+  flex: 1;
+  align-content: start;
+  gap: 4px;
+  margin: 0;
+  padding: 5px;
+  min-width: 0;
+  background: var(--paper-raised);
+  border-radius: var(--r-m);
+  box-shadow: 0 0 0 1px var(--line);
+}
+.photo .pic {
+  width: 100%;
+  height: auto;
+  min-width: 0;
+  aspect-ratio: 4 / 3;
+  border-radius: calc(var(--r-m) - 5px);
+}
+.photo .pic img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.photos[data-n='1'] .photo {
+  flex: none;
+  width: min(100%, calc(var(--tall) * var(--shape, 1.3333) + 10px));
+}
+.photos[data-n='1'] .photo .pic {
+  aspect-ratio: var(--shape, 4 / 3);
+}
+.photos[data-n='1'] .photo .pic img {
+  object-fit: contain;
+}
+
+/* Los archivos que Faro le pasa: una ficha cada uno, con lo único que se hace con ella a la derecha. */
+.files {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  list-style: none;
+}
+.file-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  padding: 11px 14px 11px 12px;
+  text-align: left;
+  color: var(--ink);
+  background: var(--paper-raised);
+  border: 0;
+  border-radius: var(--r-m);
+  box-shadow: 0 0 0 1px var(--line);
+  cursor: pointer;
+  transition:
+    box-shadow var(--calm) var(--ease),
+    transform var(--calm) var(--ease);
+}
+.file-card:hover:not(:disabled) {
+  box-shadow:
+    0 0 0 1px var(--line-strong),
+    0 18px 34px -28px rgb(var(--shade) / 0.5);
+}
+.file-card:active:not(:disabled) {
+  transform: scale(0.99);
+}
+.file-card:disabled {
+  cursor: default;
+}
+.file-card.busy {
+  cursor: progress;
+}
+.file-card svg {
+  flex: none;
+  color: var(--ink-faint);
+}
+.file-words {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+.file-name {
+  overflow: hidden;
+  font: 400 1rem/1.3 var(--serif);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.file-about {
+  font: var(--t-small);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-faint);
+}
+.file-act {
+  flex: none;
+  font: var(--t-small);
+  color: var(--ink-soft);
+}
+.file-card.busy .file-act {
+  opacity: 0.45;
+}
+/* Lo único que se hace con un video o un audio, aparte de verlo u oírlo: guardarlo. Palabras en tinta, sin caja. */
+button.file-act {
+  padding: 8px 4px 8px 8px;
+  border-radius: var(--r-s);
+  transition: color var(--quick) var(--ease);
+}
+button.file-act:hover {
+  color: var(--ink);
+}
+button.file-act.busy {
+  opacity: 0.45;
+  cursor: progress;
+}
+/* Con el dedo, «Compartir» o «Guardar» se toca en 44 pt aunque su línea mida 36: la tarjeta no crece. */
+@media (pointer: coarse) {
+  button.file-act {
+    position: relative;
+  }
+  button.file-act::before {
+    content: '';
+    position: absolute;
+    inset: -4px 0;
+  }
+}
+
+/*
+ * Un video: la hoja levantada de la galería, con el video dentro (se reproduce aquí mismo, con los controles del
+ * sistema) y debajo su nombre, lo que dura y lo que pesa. La caja tiene su forma desde el principio: no mueve nada.
+ */
+.film {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 5px;
+  min-width: 0;
+  background: var(--paper-raised);
+  border-radius: var(--r-m);
+  box-shadow: 0 0 0 1px var(--line);
+}
+.film-frame {
+  position: relative;
+  width: 100%;
+  max-height: min(70vh, 34rem);
+  overflow: hidden;
+  background: var(--paper-sunk);
+  border-radius: calc(var(--r-m) - 5px);
+}
+.film-frame video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  animation: appear var(--calm) var(--ease) both;
+}
+.film-none {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 0 18px;
+  text-align: center;
+  font: var(--t-small);
+  color: var(--ink-faint);
+  background: var(--paper-sunk);
+}
+/*
+ * Debajo del video, una sola línea como la ficha de un archivo: el nombre y lo que dura y pesa a la izquierda, lo que
+ * se hace con él a la derecha. Con el margen de la lámina, las palabras quedan donde las de una ficha (12 a la
+ * izquierda, 14 a la derecha, 11 abajo).
+ */
+.file-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 2px 5px 6px 7px;
+}
+.file-acts {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+}
+.file-big {
+  width: 34px;
+  height: 34px;
+}
+
+/* Un audio: la ficha de un archivo con su reproductor dentro; dónde va es una línea de tinta fina. */
+.file-card.sound {
+  cursor: default;
+}
+.file-card.sound:active {
+  transform: none;
+}
+.sound-play {
+  color: var(--ink);
+  background: var(--paper);
+  box-shadow: 0 0 0 1px var(--line-strong);
+}
+.sound-play svg {
+  color: inherit;
+}
+.sound-play:hover svg {
+  color: var(--ink);
+}
+.sound-line {
+  --done: 0%;
+  width: 100%;
+  height: 18px;
+  margin: 1px 0 0;
+  background: linear-gradient(to right, var(--ink-soft) var(--done), var(--line-strong) var(--done)) center / 100% 1.5px no-repeat;
+  -webkit-appearance: none;
+  appearance: none;
+  cursor: pointer;
+}
+/* Con el dedo, la línea de un sonido se agarra en 44 pt de alto; se ve igual de fina y no mueve nada. */
+@media (pointer: coarse) {
+  .sound-line {
+    height: 44px;
+    margin: -12px 0 -13px;
+  }
+}
+.sound-line:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+.sound-line::-webkit-slider-thumb {
+  width: 11px;
+  height: 11px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ink);
+  box-shadow: 0 0 0 3px var(--paper-raised);
+  -webkit-appearance: none;
+  appearance: none;
+}
+.sound-line::-moz-range-thumb {
+  width: 11px;
+  height: 11px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ink);
+  box-shadow: 0 0 0 3px var(--paper-raised);
+}
+.sound-line:focus-visible {
+  outline: 2px solid var(--line-strong);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* El video en grande: sobre la conversación, como una foto. */
+.film-viewer .pv-page {
+  position: absolute;
+  inset: 0;
+}
+.film-viewer .pv-box video {
+  max-width: 100%;
+  max-height: 100%;
+  min-height: 0;
+  border-radius: var(--r-s);
+  box-shadow: 0 30px 80px -40px rgb(var(--shade) / 0.6);
+  cursor: default;
+}
+
+/* Opciones lado a lado, planes y líneas de tiempo: styles/outline.css (chat/Outline.tsx). */
+
+@media (min-width: 721px) {
+  /* La galería, y las fotos entre los archivos: filas de tres, y las que sobran (una o dos) abren en una fila de dos, más anchas. */
+  .gallery:not([data-n='1']),
+  .photos:not([data-n='1']) {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .gallery > li,
+  .photos > li {
+    grid-column: span 2;
+  }
+  .gallery > li .pic,
+  .photos:not([data-n='1']) > li .pic {
+    aspect-ratio: 1;
+  }
+  .gallery[data-rest='2'] > li:nth-child(-n + 2),
+  .gallery[data-rest='1'] > li:nth-child(-n + 4),
+  .photos:not([data-n='1'])[data-rest='2'] > li:nth-child(-n + 2),
+  .photos:not([data-n='1'])[data-rest='1'] > li:nth-child(-n + 4) {
+    grid-column: span 3;
+  }
+  .gallery[data-rest='2'] > li:nth-child(-n + 2) .pic,
+  .gallery[data-rest='1'] > li:nth-child(-n + 4) .pic,
+  .photos:not([data-n='1'])[data-rest='2'] > li:nth-child(-n + 2) .pic,
+  .photos:not([data-n='1'])[data-rest='1'] > li:nth-child(-n + 4) .pic {
+    aspect-ratio: 4 / 3;
+  }
+  .gallery[data-n='1'] > li,
+  .photos[data-n='1'] > li {
+    grid-column: auto;
+  }
+  /* Modos editoriales (`proof` y `compare`): anulan el mosaico de 6 columnas en escritorio. */
+  .gallery[data-mode='proof'] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .gallery[data-mode='compare'] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+  .gallery[data-mode='proof'] > li,
+  .gallery[data-mode='proof'][data-rest='2'] > li:nth-child(-n + 2),
+  .gallery[data-mode='proof'][data-rest='1'] > li:nth-child(-n + 4),
+  .gallery[data-mode='compare'] > li,
+  .gallery[data-mode='compare'][data-rest='2'] > li:nth-child(-n + 2),
+  .gallery[data-mode='compare'][data-rest='1'] > li:nth-child(-n + 4) {
+    grid-column: auto;
+  }
+  .gallery[data-mode='proof'] > li .pic,
+  .gallery[data-mode='proof'][data-rest='2'] > li:nth-child(-n + 2) .pic,
+  .gallery[data-mode='proof'][data-rest='1'] > li:nth-child(-n + 4) .pic {
+    aspect-ratio: var(--shape, 16 / 10);
+  }
+  .gallery[data-mode='compare'] > li .pic,
+  .gallery[data-mode='compare'][data-rest='2'] > li:nth-child(-n + 2) .pic,
+  .gallery[data-mode='compare'][data-rest='1'] > li:nth-child(-n + 4) .pic {
+    aspect-ratio: var(--shape, 4 / 3);
+  }
+  /* En la rejilla, el nombre de una foto tiene todo el ancho de su lámina; lo que pesa y «Guardar», debajo. */
+  .photos:not([data-n='1']) .file-foot {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 8px;
+  }
+  .photos:not([data-n='1']) .file-words {
+    display: contents;
+  }
+  .photos:not([data-n='1']) .file-name {
+    grid-column: 1 / -1;
+  }
+  .photos:not([data-n='1']) .file-acts {
+    margin-block: -8px;
+  }
+  .gallery[data-n='1'] > li .pic {
+    aspect-ratio: var(--shape, 3 / 2);
+  }
+}
+@media (max-width: 720px) {
+  .rail:not([data-n='1']) {
+    display: flex;
+    gap: 12px;
+    /* Hasta el borde de la pantalla, para que la siguiente asome. Dentro de una lámina no hay borde al que llegar. */
+    margin: 0 calc(-1 * var(--bleed, 0px));
+    padding: 2px var(--bleed, 0px) 4px;
+    scroll-padding: 0 var(--bleed, 0px);
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .rail:not([data-n='1'])::-webkit-scrollbar {
+    display: none;
+  }
+  .rail:not([data-n='1']) > li {
+    flex: 0 0 78%;
+    scroll-snap-align: start;
+  }
+  .vis > .vis-show > .rail {
+    --bleed: var(--gutter);
+  }
+}
+
+:root[data-still] .gallery > li,
+:root[data-still] .gallery .pic,
+:root[data-away] .gallery > li,
+:root[data-away] .gallery .pic {
+  animation: none;
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .gallery > li,
+  .gallery .pic {
+    animation: none;
+    transition: none;
+  }
+}

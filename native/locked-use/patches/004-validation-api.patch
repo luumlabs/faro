@@ -1,0 +1,11 @@
+--- a/Sources/FaroLockedUseKit/LockedUseConnection.swift
++++ b/Sources/FaroLockedUseKit/LockedUseConnection.swift
+@@ -182,7 +182,7 @@
+         return reply.guardsReleased == true && (reply.phase == .idle || reply.phase == .awaitingManualUnlock)
+     }
+ 
+-    func recordValidation(manual: Bool = false) throws {
++    public func recordValidation(manual: Bool = false) throws {
+         mutex.lock(); let lease = manual ? validationLease : lease; mutex.unlock()
+         guard let lease else { throw ComputerUseError.stateUnavailable("No native validation lease.") }
+         if manual {

@@ -1,0 +1,94 @@
+{
+ "notices": [
+  {
+   "id": "ntf_mppa5foixya5qw",
+   "kind": "ask",
+   "title": "¿Cancelo la suscripción?",
+   "body": "",
+   "level": "active",
+   "thread": "faro",
+   "tap": {
+    "noticeId": "ntf_mppa5foixya5qw",
+    "askId": "ask_jqa08jxqgax5jc",
+    "replyPolicy": "text_or_choice",
+    "target": {
+     "kind": "conversation",
+     "agentId": "agt_p4dfzfvs8xgwuc",
+     "conversationId": "cnv_8c9cxxay2qr7md"
+    }
+   },
+   "ask": {
+    "id": "ask_jqa08jxqgax5jc",
+    "replyPolicy": "text_or_choice",
+    "options": [
+     {
+      "id": "o1",
+      "label": "Sí"
+     },
+     {
+      "id": "o2",
+      "label": "No"
+     }
+    ],
+    "words": {
+     "later": "Más tarde",
+     "write": "Escríbeme…",
+     "send": "Responder",
+     "placeholder": "Tu respuesta",
+     "hidden": "Una pregunta de Faro"
+    }
+   },
+   "at": "2026-11-13T22:54:15.282Z"
+  },
+  {
+   "id": "ntf_net4namr79f1pi",
+   "kind": "notice",
+   "title": "Tu vuelo sale a las 17:30",
+   "body": "Puerta B12. Tu código es ••••.",
+   "level": "active",
+   "thread": "faro",
+   "tap": {
+    "noticeId": "ntf_net4namr79f1pi",
+    "target": {
+     "kind": "conversation",
+     "agentId": "agt_p4dfzfvs8xgwuc",
+     "conversationId": null
+    }
+   },
+   "at": "2026-11-13T22:54:15.282Z"
+  },
+  {
+   "id": "apr:apr_qjdhagbkf2k3d6",
+   "kind": "approval",
+   "title": "Faro necesita tu permiso",
+   "body": "Pagar 40,00 € en tienda.es · con Face ID",
+   "level": "timeSensitive",
+   "thread": "faro",
+   "tap": {
+    "approvalId": "apr_qjdhagbkf2k3d6",
+    "target": {
+     "kind": "today",
+     "approvalId": "apr_qjdhagbkf2k3d6"
+    }
+   },
+   "at": "2026-11-13T22:54:15.282Z"
+  }
+ ],
+ "clear": [
+  "ntf_gone1"
+ ],
+ "badge": 3,
+ "upcoming": [
+  {
+   "key": "digest:2026-11-14T13:01:00.000Z",
+   "kind": "brief",
+   "at": "2026-11-14T13:01:00.000Z",
+   "title": "Mientras dormías",
+   "body": "Tienes cosas esperándote en la Bitácora. Toca para verlas.",
+   "target": {
+    "kind": "today"
+   }
+  }
+ ],
+ "at": "2026-11-13T22:54:15.291Z"
+}

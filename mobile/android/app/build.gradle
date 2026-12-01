@@ -1,0 +1,97 @@
+apply plugin: 'com.android.application'
+
+def faroAbis = providers.gradleProperty("faroAbis").orElse("arm64-v8a,armeabi-v7a,x86_64").get().split(",") as List
+def supportedAbis = ["arm64-v8a", "armeabi-v7a", "x86_64"]
+if (faroAbis.isEmpty() || !supportedAbis.containsAll(faroAbis)) throw new GradleException("Unsupported Faro ABI")
+def repo = file("../../..")
+def mobileVersion = new groovy.json.JsonSlurper().parse(new File(repo, "mobile/package.json")).version
+def signingValues = ['FARO_ANDROID_KEYSTORE', 'FARO_ANDROID_KEY_ALIAS', 'FARO_ANDROID_STORE_PASSWORD', 'FARO_ANDROID_KEY_PASSWORD'].collectEntries {
+    [(it): providers.environmentVariable(it).orNull]
+}
+def signRelease = signingValues.values().every { it }
+if (!signRelease && signingValues.values().any { it }) throw new GradleException("The Faro release signing configuration is incomplete.")
+def tunnel = tasks.register("buildFaroTunnel", Exec) {
+    workingDir repo
+    inputs.files(fileTree(new File(repo, "native/tsnet")) { include "go.mod", "go.sum", "module.seed", "module.sha256", "prepare-module.py", "androidclient/*.go", "androidjni/*", "check-no-webclient.sh", "buildtools/wireguard-init.go" })
+    inputs.file(new File(repo, "mobile/scripts/build-android-tunnel.sh"))
+    inputs.property("abis", faroAbis.join(","))
+    outputs.files(faroAbis.collect { layout.buildDirectory.file("generated/faroJni/${it}/libfaronet.so") })
+    commandLine(["bash", new File(repo, "mobile/scripts/build-android-tunnel.sh").absolutePath] + faroAbis)
+}
+
+android {
+    buildFeatures { buildConfig true }
+    sourceSets.main.jniLibs.srcDirs += layout.buildDirectory.dir("generated/faroJni").get().asFile
+    namespace = "com.faro.mobile"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        ndk { abiFilters.addAll(faroAbis) }
+        applicationId "com.faro.mobile"
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode providers.gradleProperty("faroVersionCode").get().toInteger()
+        versionName mobileVersion
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        aaptOptions {
+             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    signingConfigs {
+        if (signRelease) {
+            github {
+                storeFile file(signingValues.FARO_ANDROID_KEYSTORE)
+                storePassword signingValues.FARO_ANDROID_STORE_PASSWORD
+                keyAlias signingValues.FARO_ANDROID_KEY_ALIAS
+                keyPassword signingValues.FARO_ANDROID_KEY_PASSWORD
+            }
+        }
+    }
+    buildTypes {
+        debug { applicationIdSuffix ".debug" }
+        release {
+            if (signRelease) signingConfig signingConfigs.github
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+        }
+    }
+}
+
+// The Android icon and splash use the same painted masters as the Apple clients.
+def artwork = tasks.register("faroArtwork", Copy) {
+    def apple = file("../../ios/App/App/Assets.xcassets")
+    from(new File(apple, "AppIconFaro.appiconset/AppIcon-512@2x.png")) {
+        into "mipmap-nodpi"
+        rename { "faro_app.png" }
+    }
+    from(new File(apple, "LaunchMarkFaro.imageset/launch-mark@3x.png")) {
+        into "drawable-nodpi"
+        rename { "faro_mark.png" }
+    }
+    into layout.buildDirectory.dir("generated/faroArtwork")
+}
+android.sourceSets.main.res.srcDir(artwork.map { it.destinationDir })
+preBuild.dependsOn artwork, tunnel
+
+repositories {
+    flatDir{
+        dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
+    }
+}
+
+dependencies {
+    implementation "androidx.biometric:biometric:1.1.0"
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+    testImplementation "junit:junit:$junitVersion"
+    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+    implementation project(':capacitor-cordova-android-plugins')
+}
+
+apply from: 'capacitor.build.gradle'
+apply from: 'licenses.gradle'

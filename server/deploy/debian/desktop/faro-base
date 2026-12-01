@@ -1,0 +1,419 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: AGPL-3.0-only
+"""Local Linux desktop controls for the installed Faro Server user service."""
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
+from http.client import HTTPConnection
+import json
+import os
+from pathlib import Path
+import re
+import socket
+import stat
+import struct
+import subprocess
+import sys
+import time
+from urllib.parse import urlsplit
+
+import gi
+gi.require_version("Gtk", "4.0")
+gi.require_version("Gdk", "4.0")
+from gi.repository import Gdk, Gio, GLib, Gtk
+
+
+sys.path.insert(0, "/usr/share/faro-base")
+
+
+def label(en, es):
+    for name in GLib.get_language_names():
+        lang = name.lower().split("_")[0].split("-")[0]
+        if lang in ("es", "en"):
+            return es if lang == "es" else en
+    return en
+
+
+def owner_path():
+    if "FARO_SERVER_SOCKET" in os.environ:
+        return Path(os.environ["FARO_SERVER_SOCKET"])
+    if "FARO_DATA_DIR" in os.environ:
+        return Path(os.environ["FARO_DATA_DIR"]).resolve() / "owner.sock"
+    xdg = Path(os.environ.get("XDG_DATA_HOME", ""))
+    data = (xdg if xdg.is_absolute() else Path.home() / ".local/share") / "faro"
+    old = Path.home() / "Library/Application Support/Faro"
+    if not (data / "faro.db").exists() and (old / "faro.db").exists():
+        data = old
+    return data / "owner.sock"
+
+
+class Owner(HTTPConnection):
+    def connect(self):
+        path = owner_path()
+        folder = path.parent.lstat()
+        if not path.is_absolute() or not stat.S_ISDIR(folder.st_mode) or folder.st_uid != os.getuid() or folder.st_mode & 0o077:
+            raise PermissionError("Faro owner directory")
+        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.sock.settimeout(self.timeout)
+        self.sock.connect(str(path))
+        _, uid, _ = struct.unpack("3i", self.sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i")))
+        if uid != os.getuid():
+            raise PermissionError("Faro owner socket")
+
+
+def request(method, path):
+    owner = Owner("localhost", timeout=3)
+    try:
+        owner.request(method, path)
+        response = owner.getresponse()
+        body = response.read(1024 * 1024 + 1)
+        if response.status != 200 or len(body) > 1024 * 1024:
+            raise ValueError("Owner request failed")
+        return json.loads(body)
+    finally:
+        owner.close()
+
+
+def current_state():
+    try:
+        state = request("GET", "/status")
+    except (FileNotFoundError, ConnectionRefusedError):
+        return "off", "", "", (), (), None
+    network = state["network"]
+    devices = request("GET", "/devices")
+    active = tuple((d["id"], d["name"]) for d in devices if not d["revoked"] and re.fullmatch(r"[A-Za-z0-9_-]{1,120}", d["id"]))
+    addresses = (network.get("dnsName", ""), *(network.get("ips") or ()))
+    return network["state"], network.get("authURL", ""), state["baseId"], active, addresses, state.get("waylandShare")
+
+
+def sign_in_url(value):
+    try:
+        u = urlsplit(value)
+        return u.scheme == "https" and u.netloc == "login.tailscale.com" and u.path.startswith("/a/")
+    except ValueError:
+        return False
+
+
+def pairing():
+    pair = request("POST", "/pair")
+    code = pair["code"]
+    expiry = datetime.fromisoformat(pair["expiresAt"].replace("Z", "+00:00")).timestamp()
+    if not re.fullmatch(r"faro://pair\?d=[A-Za-z0-9_-]{1,4096}", code) or expiry <= time.time():
+        raise ValueError("Invalid pairing response")
+    qr = subprocess.run(["/usr/bin/qrencode", "-t", "PNG", "-s", "4", "-m", "4", "-o", "-"],
+                        input=code.encode("ascii"), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=True, timeout=3)
+    return code, expiry, qr.stdout
+
+
+def start_service():
+    subprocess.run(["/usr/bin/systemctl", "--user", "enable", "--now", "faro-server.service"],
+                   stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True, timeout=20)
+
+
+class BaseWindow(Gtk.ApplicationWindow):
+    def __init__(self, app):
+        super().__init__(application=app, title=label("Faro Base", "Base Faro"), default_width=460, default_height=480)
+        self.add_css_class("faro-base")
+        paper = Gtk.CssProvider()
+        paper.load_from_data(b".faro-base button { background-image: none; } .faro-base .title-1 { font-family: Georgia, 'Liberation Serif', serif; font-weight: normal; font-size: 28px; }")
+        Gtk.StyleContext.add_provider_for_display(self.get_display(), paper, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="faro-base")
+        self.closed = self.polling = self.acting = False
+        self.devices = self.addresses = ()
+        self.base = self.state = self.url = ""
+        self.pair_window = self.clip = None
+        self.chat = None
+        self.share = None
+        self.expires = 0
+        self.code = ""
+        scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+        self.set_child(scroll)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+        for edge in ("top", "bottom", "start", "end"):
+            getattr(box, "set_margin_" + edge)(28)
+        scroll.set_child(box)
+        art = Gtk.Image.new_from_icon_name("com.luumlabs.Faro.Base")
+        art.set_pixel_size(72)
+        art.set_halign(Gtk.Align.START)
+        box.append(art)
+        title = Gtk.Label(label=label("Your Faro base", "Tu base Faro"), xalign=0)
+        title.add_css_class("title-1")
+        box.append(title)
+        self.status = Gtk.Label(label=label("Connecting…", "Conectando…"), xalign=0, wrap=True)
+        box.append(self.status)
+        self.open_chat = Gtk.Button(label=label("Open Faro", "Abrir Faro"), halign=Gtk.Align.START)
+        self.open_chat.connect("clicked", self.show_chat)
+        self.open_chat.set_visible(False)
+        box.append(self.open_chat)
+        self.action = Gtk.Button(halign=Gtk.Align.START)
+        self.action.connect("clicked", self.primary)
+        box.append(self.action)
+        self.action.set_visible(False)
+        self.share_button = Gtk.Button(halign=Gtk.Align.START)
+        self.share_button.connect("clicked", self.toggle_share)
+        self.share_button.set_label(label("Share this screen", "Compartir esta pantalla"))
+        self.share_button.set_visible(False)
+        box.append(self.share_button)
+        self.share_note = Gtk.Label(xalign=0, wrap=True)
+        self.share_note.set_visible(False)
+        box.append(self.share_note)
+        self.feedback = Gtk.Label(xalign=0, wrap=True)
+        self.feedback.set_visible(False)
+        box.append(self.feedback)
+        box.append(Gtk.Separator())
+        title = Gtk.Label(label=label("Paired devices", "Dispositivos vinculados"), xalign=0)
+        title.add_css_class("heading")
+        box.append(title)
+        self.rows = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        box.append(self.rows)
+        self.draw_devices()
+        self.connect("close-request", self.closing)
+        self.timer = GLib.timeout_add_seconds(1, self.tick)
+        self.next_poll = 0
+        self.tick()
+
+    def run(self, job, done):
+        def finish(future):
+            if not self.closed:
+                try:
+                    result = future.result()
+                except Exception:
+                    done(None, False)
+                else:
+                    done(result, True)
+            return GLib.SOURCE_REMOVE
+        self.pool.submit(job).add_done_callback(lambda f: GLib.idle_add(finish, f))
+
+    def tick(self):
+        if self.pair_window and time.time() >= self.expires:
+            self.pair_window.close()
+        if not self.polling and not self.acting and time.monotonic() >= self.next_poll:
+            self.polling = True
+            self.next_poll = time.monotonic() + 4
+            self.run(current_state, self.update)
+        return GLib.SOURCE_CONTINUE
+
+    def update(self, result, ok):
+        self.polling = False
+        state, url, base, devices, addresses, share_path = result if ok else ("unavailable", "", "", (), (), None)
+        runtime = os.environ.get("XDG_RUNTIME_DIR")
+        can_share = bool(runtime and self.get_display().__gtype__.name == "GdkWaylandDisplay" and
+                         share_path == str(Path(runtime) / "faro-base/wayland.sock"))
+        if self.share and (not can_share or base != self.base):
+            self.share.stop()
+        self.share_button.set_visible(can_share)
+        if self.pair_window and (state != "running" or base != self.base or addresses != self.addresses or
+                                 dict(devices).keys() - dict(self.devices).keys()):
+            self.pair_window.close()
+        if self.chat and base and base != self.chat.base:
+            self.chat.close()
+        self.open_chat.set_visible(bool(base))
+        self.state, self.url, self.base, self.addresses = state, url, base, addresses
+        if self.devices != devices:
+            self.devices = devices
+            self.draw_devices()
+        states = {
+            "off": label("Start Faro on this computer to connect your phone or tablet.", "Enciende Faro en este equipo para conectar tu teléfono o tablet."),
+            "starting": label("Connecting to your private network…", "Conectando con tu red privada…"),
+            "needs_login": label("Connect this computer to the same Tailscale account you use on your phone.", "Conecta este equipo con la misma cuenta de Tailscale que usas en el móvil."),
+            "needs_machine_auth": label("This computer is waiting for approval by your Tailscale administrator.", "Este equipo espera la aprobación de quien administra tu red Tailscale."),
+            "running": label("Ready to connect your iPhone, iPad or Android.", "Puedes conectar tu iPhone, iPad o Android."),
+            "logged_out": label("Your private network session has ended.", "Tu sesión en la red privada ha terminado."),
+        }
+        self.status.set_text(states.get(state, label("Could not reach the private network. Check the service and your connection.", "No se pudo acceder a la red privada. Comprueba el servicio y la conexión.")))
+        action = None
+        if state == "off":
+            action = label("Start Faro at sign-in", "Iniciar Faro al abrir sesión")
+        elif state in ("needs_login", "logged_out") and sign_in_url(url):
+            action = label("Connect to Tailscale", "Conectar con Tailscale")
+        elif state == "running":
+            action = label("Pair a device", "Vincular un dispositivo")
+        self.action.set_visible(bool(action))
+        if action:
+            self.action.set_label(action)
+
+    def draw_devices(self):
+        while self.rows.get_first_child():
+            self.rows.remove(self.rows.get_first_child())
+        if not self.devices:
+            self.rows.append(Gtk.Label(label=label("No paired devices", "Sin dispositivos vinculados"), xalign=0))
+        for device, name in self.devices:
+            row = Gtk.Box(spacing=10)
+            row.append(Gtk.Label(label=name, xalign=0, hexpand=True, wrap=True))
+            button = Gtk.Button(label=label("Remove", "Quitar"))
+            button.connect("clicked", lambda _, d=device, n=name: self.ask_remove(d, n))
+            row.append(button)
+            self.rows.append(row)
+
+    def operate(self, job, success=None):
+        if self.acting:
+            return
+        self.acting = True
+        self.action.set_sensitive(False)
+        self.rows.set_sensitive(False)
+        self.feedback.set_visible(False)
+        def finish(result, ok):
+            self.acting = False
+            self.action.set_sensitive(True)
+            self.rows.set_sensitive(True)
+            if ok and success:
+                success(result)
+            if not ok:
+                self.feedback.set_text(label("The action could not be completed. Check your base and try again.", "No se pudo completar la acción. Comprueba la base y vuelve a intentarlo."))
+                self.feedback.set_visible(True)
+            self.next_poll = 0
+            self.tick()
+        self.run(job, finish)
+
+    def show_chat(self, _):
+        if self.chat:
+            self.chat.present()
+            return
+        if not self.base:
+            return
+        try:
+            from chat_window import ChatWindow
+            self.chat = ChatWindow(self, owner_path(), self.base, label)
+        except (ImportError, OSError, ValueError, GLib.Error):
+            self.feedback.set_text(label("Could not open Faro. Check the desktop package and try again.",
+                                         "No se pudo abrir Faro. Comprueba el paquete de escritorio y vuelve a intentarlo."))
+            self.feedback.set_visible(True)
+            return
+        self.chat.connect("close-request", lambda _: setattr(self, "chat", None))
+        self.chat.present()
+
+    def toggle_share(self, _):
+        if self.share:
+            self.share.stop()
+            return
+        try:
+            from wayland_share import WaylandShare
+            self.share = WaylandShare(self, self.share_changed)
+            self.share_button.set_label(label("Cancel sharing request", "Cancelar solicitud"))
+            self.share_note.set_text(label("Choose a screen and allow remote interaction. Text is pasted into the active app using this PC’s clipboard.",
+                                          "Elige una pantalla y permite el control remoto. El texto se pega en la aplicación activa usando el portapapeles del PC."))
+            self.share_note.set_visible(True)
+            self.share.start()
+        except (ImportError, ValueError, GLib.Error, OSError):
+            if self.share:
+                self.share.stop("unavailable")
+            else:
+                self.share_changed(None, "unavailable")
+
+    def choose_monitor(self, previews, selected, cancelled):
+        dialog = Gtk.Window(title=label("Choose a screen to share", "Elige la pantalla que quieres compartir"),
+                            transient_for=self, modal=True, destroy_with_parent=True)
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, margin_start=12, margin_end=12,
+                       margin_top=12, margin_bottom=12)
+        dialog.set_child(body)
+        rows = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        scroll = Gtk.ScrolledWindow(propagate_natural_height=True, max_content_height=400)
+        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroll.set_child(rows)
+        body.append(scroll)
+        def choose(_button, node, props):
+            dialog.destroy()
+            selected(node, props)
+        for index, (node, props, image) in enumerate(previews):
+            title = label(f"Screen {index + 1}", f"Pantalla {index + 1}")
+            pixels = GLib.Bytes.new(image.tobytes())
+            texture = Gdk.MemoryTexture.new(image.width, image.height, Gdk.MemoryFormat.R8G8B8, pixels, image.width * 3)
+            row = Gtk.Box(spacing=12)
+            row.append(Gtk.Picture.new_for_paintable(texture))
+            row.append(Gtk.Label(label=title))
+            button = Gtk.Button(child=row)
+            button.update_property([Gtk.AccessibleProperty.LABEL], [title])
+            button.connect("clicked", choose, node, props)
+            rows.append(button)
+        cancel = Gtk.Button(label=label("Cancel", "Cancelar"), halign=Gtk.Align.END)
+        cancel.connect("clicked", lambda _: cancelled())
+        body.append(cancel)
+        dialog.connect("close-request", lambda _: cancelled() or True)
+        dialog.present()
+        return dialog
+
+    def share_changed(self, share, state):
+        if self.share is not share:
+            return
+        if state == "active":
+            self.share_button.set_label(label("Stop sharing", "Dejar de compartir"))
+            self.share_note.set_text(label("Sharing with Faro. Open Workspace desktop in the chat to take or give control.",
+                                          "Compartiendo con Faro. Abre Escritorio de trabajo en el chat para tomar o ceder el control."))
+        else:
+            self.share = None
+            self.share_button.set_label(label("Share this screen", "Compartir esta pantalla"))
+            if state == "guest_permissions":
+                self.share_note.set_text(label("Allow remote interaction in the system dialog to share with Faro.",
+                                              "Activa el control remoto en el diálogo del sistema para compartir con Faro."))
+                return
+            self.share_note.set_text(label("Could not share this screen. Check screen sharing and PipeWire on this PC.", "No se pudo compartir la pantalla. Comprueba la función de compartir y PipeWire en este PC.")
+                                     if state == "unavailable" else label("Screen sharing is off.", "La pantalla ha dejado de compartirse."))
+
+    def primary(self, _):
+        if self.state == "off":
+            self.operate(start_service)
+        elif self.state in ("needs_login", "logged_out") and sign_in_url(self.url):
+            Gtk.show_uri(self, self.url, Gdk.CURRENT_TIME)
+        elif self.state == "running":
+            if self.pair_window:
+                self.pair_window.present()
+            else:
+                self.operate(pairing, self.show_pair)
+
+    def show_pair(self, result):
+        self.code, self.expires, png = result
+        win = Gtk.Window(title=label("Pair a device", "Vincular un dispositivo"), transient_for=self, modal=True)
+        win.add_css_class("faro-base")
+        self.pair_window = win
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        for edge in ("top", "bottom", "start", "end"):
+            getattr(box, "set_margin_" + edge)(18)
+        win.set_child(box)
+        box.append(Gtk.Label(label=label("Scan in Faro Mobile", "Escanea desde Faro Mobile")))
+        image = Gtk.Picture.new_for_paintable(Gdk.Texture.new_from_bytes(GLib.Bytes.new(png)))
+        image.set_size_request(280, 280)
+        box.append(image)
+        copy = Gtk.Button(label=label("Copy pairing code", "Copiar código de enlace"))
+        def copy_code(_):
+            if time.time() < self.expires:
+                self.clip = Gdk.ContentProvider.new_for_value(self.code)
+                self.get_clipboard().set_content(self.clip)
+                copy.set_label(label("Copied", "Copiado"))
+        copy.connect("clicked", copy_code)
+        box.append(copy)
+        def clear(*_):
+            if self.clip and self.get_clipboard().get_content() == self.clip:
+                self.get_clipboard().set_content(None)
+            self.code, self.expires, self.clip, self.pair_window = "", 0, None, None
+            return False
+        win.connect("close-request", clear)
+        win.present()
+
+    def ask_remove(self, device, name):
+        dialog = Gtk.MessageDialog(transient_for=self, modal=True, text=label("Remove this device?", "¿Quitar este dispositivo?"),
+                                   secondary_text=name, use_markup=False)
+        dialog.add_button(label("Cancel", "Cancelar"), Gtk.ResponseType.CANCEL)
+        dialog.add_button(label("Remove", "Quitar"), Gtk.ResponseType.ACCEPT)
+        def respond(_, response):
+            dialog.destroy()
+            if response == Gtk.ResponseType.ACCEPT:
+                self.operate(lambda: request("DELETE", "/devices/" + device))
+        dialog.connect("response", respond)
+        dialog.present()
+
+    def closing(self, _):
+        self.closed = True
+        if self.share:
+            self.share.stop()
+        if self.chat:
+            self.chat.close()
+        if self.pair_window:
+            self.pair_window.close()
+        GLib.source_remove(self.timer)
+        self.pool.shutdown(wait=False, cancel_futures=True)
+        return False
+
+
+if __name__ == "__main__":
+    app = Gtk.Application(application_id="com.luumlabs.Faro.Base", flags=Gio.ApplicationFlags.FLAGS_NONE)
+    app.connect("activate", lambda application: (application.get_active_window() or BaseWindow(application)).present())
+    sys.exit(app.run(sys.argv))

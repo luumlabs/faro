@@ -1,0 +1,18 @@
+export default {
+  buscarQueryEnContactos: 'Buscar «{query}» en Contactos',
+  leerUnCorreo: 'Leer un correo',
+  buscarQueryEnNotas: 'Buscar «{query}» en Notas',
+  leerUnaNota: 'Leer una nota',
+  crearNotaShort: 'Crear nota «{short}»',
+  verTusAtajos: 'Ver tus atajos',
+  ejecutarElAtajoName: 'Ejecutar el atajo «{name}»',
+  enviarMensajeADisplay: 'Enviar mensaje a {display}',
+  borradorParaWho: 'Borrador para {who}: «{subject}»',
+  enviarCorreoAWho: 'Enviar correo a {who}: «{subject}»',
+  correoSinConfirmar: 'Mail no respondió a tiempo: el correo pudo haberse enviado. Compruébalo en Enviados (mail_search) antes de repetirlo.',
+  borradorSinConfirmar: 'Mail no respondió a tiempo: el borrador pudo haberse abierto. Compruébalo en Mail (Borradores) antes de repetirlo.',
+  notaSinConfirmar: 'Notas no respondió a tiempo: la nota pudo haberse creado. Compruébalo con notes_search antes de repetirlo.',
+  atajoSinConfirmar: 'El atajo no terminó a tiempo: puede que algunos de sus pasos ya se hayan ejecutado. Comprueba su efecto antes de repetirlo.',
+  recordatorioSinConfirmar: 'Recordatorios no respondió a tiempo: el recordatorio pudo haberse creado. Compruébalo en Recordatorios antes de repetirlo.',
+  mensajeSinConfirmar: 'Mensajes no respondió a tiempo: el mensaje pudo haberse enviado. Compruébalo con messages_recent antes de repetirlo.',
+}

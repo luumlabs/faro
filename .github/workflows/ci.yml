@@ -1,0 +1,302 @@
+name: CI
+# Types (the short film's scripts too), text left untranslated, the server, interface and desktop tests, the builds of
+# the interface and the server, the license text of every third-party package the server carries, the Swift tests of
+# the Mac helper (macctl) and of locked use (native/locked-use), the iPhone's signing core (faro-secure), notice code
+# and push environment, and the script that builds the TestFlight .ipa, on every push to main and every pull request
+# once the repository is public, and by hand at any time. A second job runs the agents' browser for real, in Electron
+# (npm run test:browser -w desktop). Linux verifies the headless image on both supported architectures.
+# Android builds the three native ABIs and verifies GitHub APK updates with temporary signing keys.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      debian_packages:
+        description: Test Linux only and retain the installable Debian packages
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}-${{ inputs.debian_packages && 'debian-packages' || 'full' }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    name: Android client (GitHub edition)
+    if: (github.event_name == 'workflow_dispatch' || github.event.repository.private == false) && !inputs.debian_packages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: native/tsnet/go.mod
+          cache-dependency-path: native/tsnet/go.sum
+      - name: Prepare Android SDK and Java 21
+        run: |
+          export JAVA_HOME="${JAVA_HOME_21_X64:?}"
+          echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.3.13750724" >> "$GITHUB_ENV"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0' 'ndk;27.3.13750724'
+      - name: Restore the public mobile workspace from reviewed package origins and hashes
+        run: |
+          project=$(mktemp -d)
+          cp mobile/community-workspace.json "$project/package.json"
+          cp --parents mobile/community-workspace.json mobile/scripts/prepare-community-lock.mjs \
+            ui/package.json mobile/package.json mobile/plugins/{faro-secure,faro-tailscale}/package.json "$project/"
+          (cd "$project" && npm run setup)
+      - name: Test the native Android transport
+        working-directory: native/tsnet
+        run: go test -race -mod=readonly -tags ts_omit_webclient ./androidclient
+      - run: npm ci
+      - name: Build and verify the APK
+        run: npm run build:android -w mobile -- debug
+      - name: Android unit tests
+        working-directory: mobile/android
+        run: ./gradlew :app:testDebugUnitTest
+      - name: Verify GitHub APK updates with disposable signing keys
+        working-directory: mobile/android
+        run: |
+          ./gradlew :app:assembleRelease -PfaroVersionCode=1
+          cp app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/faro-baseline.apk"
+          ./gradlew :app:assembleRelease -PfaroVersionCode=2
+          python3 ../scripts/test-android-release.py "$RUNNER_TEMP/faro-baseline.apk" \
+            app/build/outputs/apk/release/app-release-unsigned.apk --debug-apk app/build/outputs/apk/debug/app-debug.apk
+
+  linux-server:
+    name: Faro Server (${{ matrix.platform }})
+    if: github.event_name == 'workflow_dispatch' || github.event.repository.private == false
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            platform: linux/amd64
+          - runner: ubuntu-24.04-arm
+            platform: linux/arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify the server and guest build contexts
+        run: python3 server/scripts/test-build-context.py
+      - name: Build the server image
+        run: docker buildx build --load --platform "${{ matrix.platform }}" -f server/deploy/Dockerfile -t faro-server:ci .
+      - name: Verify crash recovery and offline restore
+        run: bash server/scripts/test-oci.sh faro-server:ci "${{ matrix.platform }}"
+      - name: Install the Debian package and exercise the systemd user service
+        run: |
+          docker buildx build --platform "${{ matrix.platform }}" --target deb \
+            --build-arg FARO_DEB_CANDIDATE="$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT" \
+            --output "type=local,dest=$RUNNER_TEMP/faro-deb" -f server/deploy/Dockerfile .
+          sudo apt-get -o Acquire::Retries=3 update
+          sudo apt-get install -y "$RUNNER_TEMP"/faro-deb/faro-server_*.deb
+          sudo systemctl start "user@$(id -u).service"
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          bash server/scripts/test-systemd.sh
+          /opt/faro/bin/node --test server/test/payment-total.test.ts
+          test -x /opt/faro/bin/claude-login.command
+          fixture=$(mktemp -d)
+          printf '%s\n' '#!/bin/sh' 'test "$#" = 3 && test "$1" = auth && test "$2" = login && test "$3" = --claudeai' > "$fixture/claude"
+          chmod 755 "$fixture/claude"
+          PATH="$fixture:$PATH" /usr/bin/faro-server claude login
+      - name: Open the optional Linux desktop controls
+        run: |
+          sudo apt-get install -y "$RUNNER_TEMP"/faro-deb/faro-base-desktop_*.deb xvfb xauth dbus-x11 python3-pil desktop-file-utils apparmor-utils
+          desktop-file-validate /usr/share/applications/com.luumlabs.Faro.Base.desktop
+          XDG_DATA_HOME="$(mktemp -d)" GTK_A11Y=none GDK_BACKEND=x11 GSK_RENDERER=cairo xvfb-run -a dbus-run-session -- /usr/bin/python3 mobile/scripts/test-base-window.py offline
+          # The harness imports the installed app through Python. Run it under the launcher's
+          # installed profile so WebKit sees the same sandbox permissions as a desktop launch.
+          test -r /etc/apparmor.d/faro-base
+          GTK_A11Y=none GDK_BACKEND=x11 GSK_RENDERER=cairo xvfb-run -a dbus-run-session -- aa-exec -p faro-base -- /usr/bin/python3 -I mobile/scripts/test-linux-chat.py
+      - name: Collect the installed and tested packages
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          arch=$(dpkg --print-architecture)
+          version=$(dpkg-query -W -f='${Version}' faro-server)
+          test "$(dpkg-query -W -f='${Version}' faro-base-desktop)" = "$version"
+          mkdir "$RUNNER_TEMP/faro-candidate"
+          cd "$RUNNER_TEMP/faro-candidate"
+          cp "$RUNNER_TEMP/faro-deb/faro-server_${version}_${arch}.deb" \
+             "$RUNNER_TEMP/faro-deb/faro-base-desktop_${version}_${arch}.deb" .
+          sha256sum *.deb > SHA256SUMS
+          echo "FARO_DEB_ARCH=$arch" >> "$GITHUB_ENV"
+      - name: Retain the tested Debian packages
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Faro-Debian-${{ env.FARO_DEB_ARCH }}-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/faro-candidate/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  test:
+    name: test (macOS, Apple silicon)
+    # While the repository is private it runs only when started by hand, so pushes spend no Actions minutes.
+    if: (github.event_name == 'workflow_dispatch' || github.event.repository.private == false) && !inputs.debian_packages
+    # Xcode 26 or later (Swift 6.2: native/locked-use, which macctl links, needs it).
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The token is not left in .git/config while npm ci and the tests run code from dependencies.
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install
+        id: install
+        run: npm ci
+      - name: Lockfile integrity
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: node scripts/lockfile-check.mjs
+      - name: Type check
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: |
+          npm run typecheck
+          npx tsc -p scripts/film
+      - name: Untranslated text
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run i18n:check
+      # The PDF reader the attachment tests need (native/pdftext): built here, so those tests run instead of skipping.
+      - name: Build the PDF reader
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: native/pdftext/build.sh
+      # Each part runs even if the one before failed, so every failure shows at once.
+      - name: Server tests
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm test -w server
+      - name: Interface tests
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm test -w ui
+      - name: Desktop tests
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm test -w desktop
+      # The interface and the server as Faro.app takes them (desktop/scripts/assemble-mac.sh).
+      - name: Build the interface
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run build -w ui
+      - name: Build the server
+        id: build-server
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run build -w server
+      - name: Build desktop
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run build -w desktop
+      - name: Prepare Go for the tailnet sidecar
+        id: sidecar-go
+        if: ${{ !cancelled() }}
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: native/tsnet/go.mod
+          cache: false
+      - name: Tailnet sidecar tests (Go)
+        if: ${{ !cancelled() && steps.sidecar-go.outcome == 'success' }}
+        run: |
+          mkdir -p .toolchain
+          ln -s "$(go env GOROOT)" .toolchain/go
+          python3 native/tsnet/prepare-module.py --verify
+          GOPROXY=https://proxy.golang.org,direct bash native/tsnet/build.sh test
+      # Every package bundled into the server and the Proton connector, every one copied whole into the app and every one
+      # inlined in Actual's bundle (HyperFormula among them) has its license text (scripts/licenses.mjs --strict, as for
+      # a version to publish). This step checks the server payload. It omits the desktop's
+      # own bundles, whose build first downloads the Proton Pass package. assemble-mac.sh checks all of them when it
+      # builds the app.
+      - name: Third-party licenses
+        if: ${{ !cancelled() && steps.build-server.outcome == 'success' }}
+        run: |
+          node server/scripts/vendor.mjs
+          node scripts/licenses.mjs --strict --out "$RUNNER_TEMP/THIRD_PARTY_LICENSES.md" \
+            --texts server/licenses/packages.json \
+            --meta server:build/meta-server.json --meta server:build/meta-proton.json \
+            --copied server/build/vendor/node_modules --copied server/build/vendor/bundled
+      - name: Standalone Mac service and launchd recovery
+        if: ${{ !cancelled() && steps.build-server.outcome == 'success' }}
+        run: |
+          runtime="$(mktemp -d /private/tmp/faro-ci.XXXXXXXX)/FaroServer"
+          mkdir -p "$runtime/bin" "$runtime/node/bin" "$runtime/server"
+          cp server/deploy/macos/faro-server "$runtime/bin/"
+          cp -R server/dist server/package.json "$runtime/server/"
+          cp -L "$(command -v node)" "$runtime/node/bin/node"
+          cp -R server/build/vendor/node_modules "$runtime/server/node_modules"
+          python3 server/scripts/test-macos-server.py "$runtime"
+          python3 server/scripts/test-macos-guest.py
+      # macctl links native/locked-use, whose sources prepare.py generates from the vendored open-computer-use and
+      # Faro's patches (native/macctl/build.sh does the same before it builds).
+      - name: Mac helper tests (Swift)
+        if: ${{ !cancelled() }}
+        run: |
+          xcodebuild -version
+          python3 native/locked-use/prepare.py
+          swift test --package-path native/macctl
+      # Locked use's own suite: macctl links its kit but does not run its tests.
+      - name: Locked use tests (Swift)
+        if: ${{ !cancelled() }}
+        run: |
+          python3 native/locked-use/prepare.py
+          swift test --package-path native/locked-use
+      # Signed-peer needs a local Apple identity; real macctl needs privacy grants. CI says what it cannot exercise.
+      - name: Native integration checks (or explicit skips)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: bash scripts/check-native-integrations.sh
+      # The iPhone's signing core, cross-checked with Node the way the server verifies it.
+      - name: iPhone signing core tests (faro-secure)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run test:secure -w mobile
+      # The iPhone's notices (how /api/push/fetch decodes, identifiers, the buttons of a question, what a lock-screen
+      # button answers, the shown ledger) and the aps-environment that sends a TestFlight token to the right host:
+      # Swift tests of the native notice code, run on the Mac as scripts/check-all.sh runs them.
+      - name: iPhone notices tests (Swift)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run test:notices -w mobile
+      - name: iPhone push environment tests (Swift)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run test:aps -w mobile
+      - name: iPhone tunnel source consistency and runtime tests (Swift)
+        if: ${{ !cancelled() }}
+        run: bash native/ios/_verify/verify.sh --forwarder-only
+      # The script that builds the TestFlight / App Store .ipa, with Xcode and Node stood in for.
+      - name: iPhone push build script tests
+        if: ${{ !cancelled() }}
+        run: npm run test:build-push -w mobile
+
+  # The agents' browser, as scripts/check-all.sh runs it: the real Chromium of the project's Electron in hidden windows, on a
+  # temporary profile and a site of its own (the proxy refusing this Mac, the Cofre's fill frames, captchas, about 60
+  # scenarios), and then once more to see that a cookie survived a quit. Nothing in it is shown or reaches the internet,
+  # so it needs no one at the Mac: a GitHub macOS runner has a window server and runs it. A job of its own, so that a
+  # scenario that fails here says so apart from the unit tests, and the build steps above are not waited for.
+  browser:
+    name: agents' browser (Electron, macOS)
+    if: (github.event_name == 'workflow_dispatch' || github.event.repository.private == false) && !inputs.debian_packages
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The token is not left in .git/config while npm ci and the tests run code from dependencies.
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install
+        run: npm ci
+      - name: Agents' browser
+        run: npm run test:browser -w desktop

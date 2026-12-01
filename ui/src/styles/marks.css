@@ -1,0 +1,105 @@
+/*
+ * Los dibujos pequeños (art/Marks.tsx): la marca de quien cobró, el objeto de un gasto, el sello de un banco. Van
+ * dentro de un renglón de texto y no lo hacen más alto: la caja mide lo que una letra y el dibujo la rebasa por
+ * arriba y por abajo. No se mueven.
+ *
+ * La caja de acuarelas: el color de cada casa rebajado con agua, nunca plano ni chillón. De noche, un punto más
+ * claro para que la aguada se vea sobre el papel oscuro.
+ */
+:root {
+  --mk-white: #fbf8f1;
+  --mk-dark: #1f1c17;
+  --mk-red: #c9463a;
+  --mk-coral: #e8695c;
+  --mk-orange: #e2852f;
+  --mk-amber: #ecc04a;
+  --mk-lime: #a9d86a;
+  --mk-green: #3fae62;
+  --mk-pine: #2c6e52;
+  --mk-teal: #2f9c97;
+  --mk-sky: #5aa9dc;
+  --mk-blue: #2f6dc2;
+  --mk-navy: #263f7c;
+  --mk-violet: #6d54c0;
+  --mk-pink: #e2579e;
+  --mk-grey: #9b958a;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --mk-white: #f1ebdd;
+    --mk-dark: #1b1815;
+    --mk-red: #d2594b;
+    --mk-coral: #ea7b6e;
+    --mk-orange: #e09244;
+    --mk-amber: #e3bb54;
+    --mk-lime: #a5cf6c;
+    --mk-green: #55b174;
+    --mk-pine: #4c8f72;
+    --mk-teal: #48a8a2;
+    --mk-sky: #6aaede;
+    --mk-blue: #5589d6;
+    --mk-navy: #5a78bd;
+    --mk-violet: #8a74d6;
+    --mk-pink: #e072ab;
+    --mk-grey: #8f897e;
+  }
+}
+:root[data-theme='dark'] {
+  --mk-white: #f1ebdd;
+  --mk-dark: #1b1815;
+  --mk-red: #d2594b;
+  --mk-coral: #ea7b6e;
+  --mk-orange: #e09244;
+  --mk-amber: #e3bb54;
+  --mk-lime: #a5cf6c;
+  --mk-green: #55b174;
+  --mk-pine: #4c8f72;
+  --mk-teal: #48a8a2;
+  --mk-sky: #6aaede;
+  --mk-blue: #5589d6;
+  --mk-navy: #5a78bd;
+  --mk-violet: #8a74d6;
+  --mk-pink: #e072ab;
+  --mk-grey: #8f897e;
+}
+
+.mk {
+  --mk-size: 1.75rem;
+  display: inline-block;
+  position: relative;
+  flex: none;
+  width: var(--mk-size);
+  height: 1em;
+  vertical-align: -0.12em;
+  pointer-events: none;
+}
+/* Fuera del flujo y centrado en su caja: ni la altura del renglón ni su línea de base dependen del dibujo. */
+.mk svg {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: var(--mk-size);
+  height: var(--mk-size);
+  margin-top: calc(var(--mk-size) / -2);
+  overflow: visible;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/*
+ * Colgado: en una línea de Ajustes (el nombre arriba, su detalle debajo) el dibujo va en el margen, a la altura
+ * del nombre, y los dos renglones se sangran lo mismo. La línea es de Ajustes; aquí solo se le hace sitio al
+ * dibujo cuando lo lleva.
+ */
+.aj-line-what:has(> span > .mk-hang) {
+  position: relative;
+  padding-left: 2.375rem;
+}
+.mk-hang {
+  --mk-size: 1.625rem;
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 1.55em;
+  height: 1lh;
+}

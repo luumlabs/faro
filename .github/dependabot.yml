@@ -1,0 +1,8 @@
+# Keeps the GitHub Actions used by the workflows (pinned by commit SHA) up to date. npm, Swift and Go dependencies are
+# updated by hand: Faro pins and audits them (the lockfile, Package.resolved, go.sum and the checksums in the scripts).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

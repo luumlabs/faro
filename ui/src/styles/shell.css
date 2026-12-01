@@ -1,0 +1,400 @@
+/*
+ * El armazón: una sola franja arriba y nada más. En el centro, los tres lugares; a sus lados, lo del lugar que está
+ * delante (en Faro: de qué conversación se trata y la lámpara del modelo) y el ajuste. En el iPhone los tres lugares
+ * bajan a una cápsula de papel que flota. Ni barra lateral, ni pestañas, ni migas.
+ */
+.app {
+  position: relative;
+  z-index: 1;
+  height: 100%;
+  --bar: 56px;
+  --top: calc(var(--bar) + var(--safe-top));
+}
+/* La franja flota sobre el papel: lo de debajo (el cielo de la Bitácora) llega hasta el borde de la ventana. */
+.top {
+  position: absolute;
+  inset: 0 0 auto 0;
+  z-index: 5;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  height: var(--bar);
+  padding: var(--safe-top) max(10px, var(--safe-right)) 0 max(14px, var(--safe-left));
+  box-sizing: content-box;
+}
+/* Un velo de papel bajo la franja: se lee igual sobre la aguada que sobre el papel limpio. */
+.top::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 -20px 0;
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--paper) 88%, transparent), transparent);
+  pointer-events: none;
+  z-index: -1;
+}
+/* Al deslizar, el velo se cierra: lo que sube pasa por detrás del papel, no por entre las palabras. Es papel entero en
+   toda la franja y se funde solo por debajo de ella. En el chat siempre está cerrado: su hilo se desliza por dentro y
+   siempre hay palabras pasando por debajo. */
+.top::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 -16px 0;
+  background: linear-gradient(to bottom, var(--paper) calc(100% - 16px), transparent);
+  opacity: 0;
+  transition: opacity var(--calm) var(--ease);
+  pointer-events: none;
+  z-index: -1;
+}
+.app[data-scrolled] .top::after,
+.app[data-place='faro'] .top::after {
+  opacity: 1;
+}
+/*
+ * Los dos lados. Cada uno lleva lo suyo (`.top-slot`, que pone el lugar de delante: ui/TopSlots.tsx) y un tramo vacío
+ * (`.top-drag`) por el que se arrastra la ventana de la Mac. Nunca la franja entera: una zona de arrastre se come los
+ * clics de todo lo que tapa, y los velos de la franja (::before, ::after) la heredarían.
+ */
+.top-side {
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  gap: 6px;
+  min-width: 0;
+}
+.top-right {
+  justify-content: flex-end;
+}
+.top-slot {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.top-slot:empty {
+  display: none;
+}
+.top-drag {
+  flex: 1 1 12px;
+  align-self: stretch;
+  min-width: 12px;
+  -webkit-app-region: drag;
+}
+/* El sitio de los tres botones de la ventana en la Mac: también se arrastra por ahí. */
+.top-lights {
+  flex: none;
+  width: 68px;
+  min-width: 68px;
+}
+.top .places,
+.top .corner,
+.top-slot {
+  -webkit-app-region: no-drag;
+}
+
+/* Los tres lugares: una tira de papel, y una hoja más clara que se desliza bajo el que está delante. */
+.places {
+  --pad: 4px;
+  --slot: 0;
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: 22.5rem;
+  max-width: 100%;
+  padding: var(--pad);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--paper-sunk) 62%, transparent);
+  box-shadow: var(--edge);
+  -webkit-backdrop-filter: blur(16px) saturate(1.15);
+  backdrop-filter: blur(16px) saturate(1.15);
+}
+.places[data-place='faro'] {
+  --slot: 1;
+}
+.places[data-place='finanzas'] {
+  --slot: 2;
+}
+.places::before {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  inset: var(--pad) auto var(--pad) var(--pad);
+  width: calc((100% - var(--pad) * 2) / 3);
+  border-radius: inherit;
+  background: var(--paper-raised);
+  box-shadow: var(--edge), var(--edge-top), 0 1px 3px rgb(var(--shade) / 0.12), 0 6px 14px -8px rgb(var(--shade) / 0.3);
+  transform: translate3d(calc(var(--slot) * 100%), 0, 0);
+  transition: transform 300ms var(--spring);
+  z-index: -1;
+}
+.place {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 0;
+  min-height: 34px;
+  padding: 4px 10px;
+  font: 500 0.9375rem/1.1 var(--serif);
+  white-space: nowrap;
+  color: var(--ink-soft);
+  border-radius: 999px;
+  touch-action: manipulation;
+  transition:
+    color var(--quick) var(--ease),
+    transform var(--tap) var(--spring);
+}
+.place-mark {
+  position: relative;
+  display: grid;
+  flex: none;
+}
+.place-art {
+  flex: none;
+  width: 21px;
+  height: 21px;
+  opacity: 0.7;
+  transition:
+    opacity var(--quick) var(--ease),
+    transform var(--fluid) var(--spring);
+}
+.place[aria-current='page'],
+.place:hover {
+  color: var(--ink);
+}
+.place:hover .place-art {
+  opacity: 0.9;
+}
+.place[aria-current='page'] .place-art {
+  opacity: 1;
+  transform: scale(1.06);
+}
+.place:active {
+  transform: scale(0.96);
+}
+.place:focus-visible {
+  outline: 2px solid var(--lamp);
+  outline-offset: -3px;
+}
+/* Faro está trabajando y ella mira otro lugar: su sol respira sobre el faro. */
+.place-busy {
+  position: absolute;
+  top: -3px;
+  right: -6px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--beam);
+  /* Un anillo del color de la barra lo separa del faro; sin halo que lo enturbie. */
+  box-shadow: 0 0 0 2px var(--paper-raised);
+  animation: breathe 2.4s ease-in-out infinite;
+}
+:root[data-away] .place-busy {
+  animation-play-state: paused;
+}
+/* Lo que espera su mano: una cuenta en oro junto a la Bitácora. */
+.place-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.125rem;
+  height: 1.125rem;
+  padding: 0 5px;
+  font: 700 0.625rem/1 var(--sans);
+  font-variant-numeric: tabular-nums;
+  color: var(--paper);
+  background: var(--lamp-ink);
+  border-radius: 999px;
+}
+/* De noche la hoja del lugar elegido sube de tono: más clara que su tira (en la barra y en el teléfono), nunca hundida. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .places::before,
+  :root:not([data-theme='light']) .dock::before {
+    background: color-mix(in srgb, var(--ink) 15%, var(--paper-raised));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 13%, transparent), 0 2px 8px -4px rgb(0 0 0 / 0.5);
+  }
+}
+:root[data-theme='dark'] .places::before,
+:root[data-theme='dark'] .dock::before {
+  background: color-mix(in srgb, var(--ink) 15%, var(--paper-raised));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 13%, transparent), 0 2px 8px -4px rgb(0 0 0 / 0.5);
+}
+@media (prefers-reduced-transparency: reduce) {
+  .places {
+    background: var(--paper-sunk);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+@media (forced-colors: active) {
+  .place[aria-current='page'] {
+    outline: 2px solid Highlight;
+  }
+}
+
+/* El ajuste: un botón redondo y callado en su esquina. */
+.corner {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  color: var(--ink-faint);
+  border-radius: 999px;
+  transition:
+    color var(--quick) var(--spring),
+    background var(--quick) var(--spring),
+    transform var(--quick) var(--spring);
+}
+.corner:hover,
+.corner[aria-expanded='true'] {
+  color: var(--ink);
+  background: var(--line);
+}
+.corner:hover svg {
+  transform: rotate(24deg);
+}
+.corner svg {
+  transition: transform var(--calm) var(--spring);
+}
+.corner:active {
+  transform: scale(0.92);
+}
+
+.stage {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+/* Cada lugar es la pantalla de una app, no una página: entrada fluida y limpia al cambiar de vista. */
+.view {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  overscroll-behavior: none;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+@keyframes view-in {
+  from {
+    opacity: 0;
+    transform: translate3d(calc(var(--enter-dir, 1) * 10px), 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+/* En el chat solo desliza .thread: .view nunca crea un segundo contenedor desplazable alrededor de .chat
+   (en iOS WKWebView un contenedor padre con overflow-y: auto podía desplazarse al arrastrar una selección hasta el final). */
+.view:has(> .chat) {
+  overflow: clip;
+}
+.view::-webkit-scrollbar {
+  display: none;
+}
+/* Keep the scroll positions while hidden. Only the two view surfaces move during a switch. */
+.app[inert]:not([data-reconnecting]), .view[data-view-state='hidden'] {
+  visibility: hidden;
+  pointer-events: none;
+}
+.view[inert] *, .view[data-view-state='hidden'] { animation-play-state: paused !important; }
+.view[data-view-state='active'] {
+  z-index: 2;
+  animation: view-in 200ms var(--ease-out) backwards;
+}
+.view[data-view-state='leaving'] {
+  z-index: 1;
+  pointer-events: none;
+  animation: view-out 150ms ease-out forwards;
+}
+@keyframes view-out { to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .places::before, .place, .place-art { transition: none; }
+  .view[data-view-state] { animation: none; }
+  .view[data-view-state='leaving'] { visibility: hidden; }
+}
+.column {
+  width: min(100%, var(--measure));
+  margin: 0 auto;
+  padding: 0 var(--gutter) calc(96px + var(--safe-bottom));
+}
+
+/*
+ * El iPhone: los tres lugares bajan a una cápsula de papel que flota; arriba queda lo del lugar (a la izquierda) y el
+ * ajuste (a la derecha), en una fila que solo ocupa lo que lleva: el resto es de la página.
+ */
+@media (max-width: 720px) {
+  .app {
+    --bar: 46px;
+  }
+  .top {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px;
+    pointer-events: none;
+  }
+  .top-slot,
+  .top .corner {
+    pointer-events: auto;
+  }
+  .top .places {
+    display: none;
+  }
+  .top-drag {
+    display: none;
+  }
+  .top-left .top-slot {
+    flex: 1;
+  }
+  .dock {
+    position: fixed;
+    z-index: 20;
+    inset-inline: 0;
+    margin-inline: auto;
+    bottom: calc(12px + var(--safe-bottom));
+    width: min(21rem, calc(100% - 28px));
+    background: color-mix(in srgb, var(--paper-raised) 86%, transparent);
+    box-shadow: var(--edge), var(--edge-top), var(--lift-2);
+    -webkit-backdrop-filter: blur(22px) saturate(1.2);
+    backdrop-filter: blur(22px) saturate(1.2);
+  }
+  .dock::before {
+    background: var(--paper-sunk);
+    box-shadow: none;
+  }
+  .dock .place {
+    flex-direction: column;
+    gap: 1px;
+    min-height: 46px;
+    padding: 4px;
+  }
+  .dock .place-art {
+    width: 22px;
+    height: 22px;
+  }
+  .dock .place-label {
+    font: 500 0.6875rem/1.2 var(--sans);
+    text-align: center;
+  }
+  .dock .place-count {
+    position: absolute;
+    top: 4px;
+    left: calc(50% + 8px);
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    font-size: 0.5625rem;
+    box-shadow: 0 0 0 2px var(--paper-raised);
+  }
+}
+@media (pointer: coarse) {
+  /* Los lugares de arriba (el iPad) crecen a 44 puntos sin moverse de su sitio. */
+  .top .place {
+    min-height: 44px;
+  }
+}
+@media (min-width: 721px) {
+  .dock {
+    display: none;
+  }
+}

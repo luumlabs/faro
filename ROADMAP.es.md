@@ -1,0 +1,57 @@
+<p align="right"><a href="ROADMAP.md">English</a> · <b>Español</b></p>
+
+# Hoja de ruta de Faro
+
+**Actualizada el 30 de noviembre de 2026.** El control de pagos y el acceso oficial a Claude Code están en las bases de Mac, Linux y contenedor. El iPhone físico completó la reconexión con Linux por Wi-Fi y datos móviles. La tabla identifica las compilaciones instaladas y los canales pendientes.
+
+Este repositorio reúne todo Faro: la app de la Mac y sus piezas nativas, el servidor, la interfaz y los clientes móviles. Los instaladores se publican en su página de versiones. Los instaladores móviles, el ZIP de Mac, el servidor y las imágenes OCI siguen en revisión.
+
+## Orden de trabajo y criterios de cierre
+
+| Orden | Trabajo | Punto alcanzado | Qué falta para cerrarlo |
+| --- | --- | --- | --- |
+| 1 | Aprobación de pagos | Se reprodujo un segundo bloqueo cuando el formulario muestra un campo de importe vacío con su signo monetario antes del desglose. El lector distingue ese campo del total y coteja saldo, comisión, importe del botón y moneda. Pasaron 141 pruebas de pagos y permisos. Electron registró un solo clic ficticio y cero peticiones de red en la reproducción. | Verificado en las bases instaladas. Las ediciones de servidor de Mac, Debian y Docker para ambas arquitecturas incluyen el mismo archivo de servidor. Los clientes móviles usan la comprobación de su base. Los cinco casos de importes se ejecutan automáticamente con cada cambio del lector en macOS y Linux ARM64 y AMD64. Se reintrodujo el fallo en una copia de prueba y la comprobación falló como se esperaba. |
+| 2 | Reconexión del iPhone con Linux | **Verificada en el iPhone físico.** En Wi-Fi conservó el borrador tras 76 s (152 ms hasta autenticar) y tras 301 s con reinicio de Debian (5,35 s). Con la versión 2611302352 y Debian 0.1.0-16, el usuario pasó a datos móviles. El mismo teléfono notificó dos regresos de 63 y 69 s. Autenticó al primer intento en 732 y 633 ms. SQLite guardó una sola copia del mensaje de control con origen iPhone. | Completado el recorrido por Wi-Fi y datos móviles. Los tiempos miden la autenticación. En el último recorrido Xcode perdió su conexión por Wi-Fi y la recepción se verificó en Linux. |
+| 3 | Un solo chat, tronco y ramas | Pasaron las 18 pruebas del árbol, incluidas dos correcciones sucesivas, señales ambiguas que necesitan un tercer mensaje, recuperación del contexto anterior, selección manual y creación de una sola rama. | En el simulador de iPhone con Debian se reprodujo que «Volver al tronco» mostraba el borrador de la rama. La corrección separa ambos borradores, conserva las reglas de privacidad y vincula cada reintento al envío original. Las 1.414 pruebas de interfaz pasan. El recorrido visual pasó con dos borradores, retorno al tronco y reapertura de la rama. Después de 75 segundos en segundo plano, el simulador volvió con Debian apagado, conservó el texto y entregó exactamente un mensaje al recuperar la base. |
+| 4 | Servidor Debian y contenedores | Los cuatro paquetes 0.1.0-19 pasaron la instalación nueva y la actualización desde -18 en Debian 13 ARM64 y AMD64. Ambas bases de prueba conservaron claves y emparejamientos. Las dos imágenes de contenedor pasaron las pruebas de pagos ficticios, el lanzador oficial con un cliente de prueba, el reinicio y la restauración. Los cuatro paquetes de Ubuntu se descargaron y se cotejaron con sus huellas. | Revisar los identificadores de módulos del túnel y las capas OCI antes de distribuir los binarios. |
+| 5 | Escritorio Linux y Mac desde terminal | En GTK se probó el emparejamiento, el chat y el borrador. GNOME pasó captura y entrada. En KDE funcionaron dos pantallas virtuales al 100 % y al 150 %. El servicio macOS arrancó antes de iniciar sesión. La VM de terminal-mac arrancó y Faro detectó sus permisos. | Probar conexión, cambio de escala y desconexión de dos monitores físicos. En el invitado macOS, conceder grabación de pantalla y accesibilidad, hacer una captura, actuar y verificar el cambio en una segunda captura. |
+| 6 | Distribución por plataforma | El Mac, el iPad y el iPhone físico tienen la compilación 2612010200. Tras recuperar el acceso de Xcode, se actualizó el iPhone, se leyó la versión instalada y se abrió Faro. La prueba de reconexión por datos móviles corresponde a la compilación anterior, 2611302352. Android 66 se instaló sobre la 65 en el emulador. La interfaz de producción coincide en siete paquetes. Se prepararon diez archivos para los canales de escritorio, móvil, servidor y contenedor. | Trasladar a los avisos los créditos restantes de Electron Framework antes de notarizar. Probar Android físico, firma de iOS con otra cuenta y Gatekeeper en otro Mac. Faltan ambos perfiles de distribución de iOS, compra y restauración en Apple Sandbox y TestFlight. |
+
+## Claude Code
+
+El acceso de suscripción abre el inicio de sesión del cliente oficial en el Mac o Linux. El servidor de terminal ofrece `faro-server claude login`. En el móvil, Faro permite abrir las sesiones de Claude Code. El chat de Faro conserva su propia configuración de proveedor.
+
+La suite local pasó 4.168 pruebas de servidor, 1.414 de interfaz y 734 de escritorio. Pasaron los cinco trabajos de la matriz de plataformas y la ejecución adicional de Ubuntu para ambos procesadores.
+
+## Distribución móvil
+
+Faro Mobile necesita una **base propia, encendida y accesible** en Mac o Linux. La bienvenida, la primera captura de cada tamaño y el inicio de la ficha de la tienda explican ese requisito.
+
+En iPhone y iPad, la edición de la App Store se descarga gratis. Los **siete días** empiezan al conectar la base y elegir iniciar la prueba. Al finalizar, una compra opcional de **US$4,99 de por vida** (precio localizado) permite seguir usando el cliente de la tienda y apoya el proyecto. El cobro requiere confirmación. La compra se puede restaurar con la misma cuenta y el historial sigue en la base. El simulador verificó vencimiento, compra, restauración y reembolso.
+
+La edición iOS/iPadOS de GitHub será siempre gratuita, con firma propia. Android será gratuito y se distribuirá exclusivamente en GitHub. Falta verificar cada descarga móvil desde una sesión anónima después de publicar.
+
+Una compilación Android desde cero reveló que Gradle podía omitir los avisos de dependencias nativas. La generación de los avisos forma parte de la variante y el empaquetador comprueba su presencia dentro del APK. El origen, la versión y la integridad de las dependencias de los clientes se pueden comprobar al preparar una copia comunitaria. Las tres bibliotecas de Android reconstruidas coinciden con la distribución privada. Las dependencias del túnel conservan nueve identificadores personales de GitHub en Android y ocho en iOS, fuera de los avisos legales. [Compilación comunitaria](docs/mobile-source.es.md)
+
+La revisión pública incluye los 664 archivos cotejados con una descarga anónima de GitHub. Esa descarga produjo el APK y el IPA para firma propia. Coincidieron los 53 archivos de interfaz y licencias de cada plataforma y las tres bibliotecas del APK. La bienvenida explicó el requisito de una base en Mac o Linux en un Pixel 7, un iPhone 17 Pro y un iPad Pro de 13 pulgadas simulados desde cero. Las pruebas de dependencias rechazaron una integridad alterada de npm y un archivo Go modificado, y recuperaron el archivo de sumas Go que faltaba.
+
+Desde el código público se reconstruyeron también los dos ejecutables del túnel Linux. Coincidieron byte por byte con los de las imágenes ARM64 y AMD64. En el Mac coincidieron las 15 secciones Mach-O y la información de módulos Go con el túnel instalado.
+
+## Compilación del servidor y del escritorio Linux
+
+El filtro anterior de Docker dejó entrar 12 de 13 archivos locales ficticios. El filtro corregido excluyó los 13. La prueba automática comprueba qué recibe el constructor del servidor y qué recibe el constructor separado del escritorio. En Debian se reconstruyeron ambos para ARM64 y AMD64. Las capas de las cuatro imágenes coincidieron con las candidatas. En ambas arquitecturas el escritorio abrió un editor, guardó texto Unicode una sola vez y recuperó el chat tras reiniciar. Las cinco pruebas de importes de pago con datos ficticios pasaron en cada imagen de servidor con la red desactivada. En los cuatro paquetes Debian coincidieron el contenido instalado y sus permisos. El tamaño instalado estimado del servidor varió 12 KiB en cada arquitectura.
+
+De las 404 fuentes propias pendientes de la revisión anterior, 403 están en GitHub. El catálogo de conectores es el único archivo versionado de `server/src` y `server/mcp` que falta en la descarga. En esa descarga se verificaron las 373 dependencias de npm y se compiló el conector de Proton. Proton inició el protocolo MCP y enumeró doce herramientas de correo de prueba en ARM64 y AMD64, con la red desactivada.
+
+En un ensayo privado se agregó el catálogo a la misma fuente. Las dos imágenes reprodujeron los 114 archivos de `/opt/faro`, incluidos el túnel, SQLite, el conector de Proton y los avisos. Sin ese archivo el compilador informa expresamente de su ausencia. La preparación también rechazó cambios en el origen, la integridad, la ubicación instalada de un paquete y el manifiesto. Dos preparaciones concurrentes dieron el mismo resultado.
+
+## Qué condiciona la publicación
+
+Queda completar la publicación del catálogo preservando las versiones, la procedencia y la configuración de cada conector. En pruebas privadas se comprobaron las procedencias originales de Telegram, Trello y Spotify sin utilizar credenciales. El cierre requiere arrancar y emparejar en Linux una base construida exclusivamente desde una descarga anónima.
+
+- **GitHub Actions.** La prueba comunitaria de los filtros pasó. La matriz privada de este cambio se detuvo antes del primer paso por facturación. La última ejecución completa usó 4 min 27 s en ARM64 y 5 min 41 s en AMD64. El límite es 45 minutos por trabajo. El laboratorio verificó las dos arquitecturas.
+- **Apple.** Para TestFlight hacen falta los dos perfiles de distribución correspondientes, acceso al catálogo y comprobaciones en dispositivos con una cuenta Sandbox. Falta confirmar el contacto y la URL institucionales de soporte de la ficha.
+- **Privacidad de los paquetes.** Queda revisar el crédito incrustado en ejecutables de terceros de Mac, las rutas de módulos del túnel y las capas de imágenes de terceros en OCI. Cada canal se comprueba sobre el archivo exacto que recibirá el usuario, con firma, avisos legales y SHA-256.
+- **Interfaz.** El contador de más de 99 avisos del Mac tiene una corrección probada. En un iPhone simulado, los tres apartados se seleccionaron desde el centro del botón. Se observaron cuatro dibujos distintos del faro, el dibujo original en modo estático, botones sin degradados y superficies táctiles de al menos 44 puntos. Queda verificar la preferencia de movimiento reducido de iOS en un dispositivo físico. Siguen en cartera los avisos con el móvil cerrado sin configurar claves propias y las ventanas de navegador por conversación.
+
+Al cerrar una prueba o desbloquear un canal, se actualizan la fila correspondiente y su criterio pendiente en los dos idiomas. Una candidata local pasa a figurar como publicada al verificar su descarga desde el canal de destino. [Plan técnico](docs/plataformas.es.md) · [Investigación de escritorios](docs/escritorios-investigacion.es.md) · [Compilación](docs/building.es.md) · [Historial de cambios](CHANGELOG.md)

@@ -1,0 +1,11 @@
+Package: faro-server
+Section: net
+Priority: optional
+Maintainer: Luum Labs <luumlabs@users.noreply.github.com>
+Homepage: https://github.com/luumlabs/faro
+Depends: ca-certificates, libc6 (>= 2.36), libstdc++6 (>= 12), libgcc-s1, libatomic1, libvips-tools,
+ libheif-plugin-libde265 | libheif1 (<< 1.16)
+Recommends: systemd
+Description: Personal Faro base and private pairing service
+ Run a Faro base on a Linux machine under your own account.
+ The package includes the server runtime, private tunnel and a systemd user unit.

@@ -1,0 +1,8 @@
+// Copy to Signing.local.xcconfig (never committed) with your own Apple team and a bundle id that is yours, then build
+// from the command line with: xcodebuild ... -xcconfig mobile/ios/App/Signing.local.xcconfig
+// (A free personal team needs a bundle id no one else has registered, e.g. com.faro.mobile.<something of yours>.)
+DEVELOPMENT_TEAM = YOURTEAMID
+PRODUCT_BUNDLE_IDENTIFIER = com.faro.mobile.yourname
+// Push (only with a paid Apple Developer account) is not switched on here: mobile/scripts/build-ios-push.sh builds
+// with FARO_PUSH=YES (push entitlements + the FaroNoticesService extension). Without it the app uses the background
+// refresh, which a free team can sign.

@@ -1,0 +1,32 @@
+{
+  "name": "Clima",
+  "description": "Pronóstico del tiempo para cualquier ciudad (Open-Meteo, gratis y sin llave).",
+  "glyph": "cloud",
+  "instructions": "",
+  "createdBy": "faro",
+  "tools": [
+    {
+      "name": "pronostico",
+      "description": "Pronóstico del tiempo de una ciudad: hoy y los próximos días (temperatura, lluvia, viento).",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "ciudad": {
+            "type": "string",
+            "description": "Ciudad, p. ej. Madrid o Buenos Aires"
+          },
+          "dias": {
+            "type": "number",
+            "description": "Días (1-7, por defecto 3)"
+          }
+        },
+        "required": [
+          "ciudad"
+        ]
+      },
+      "risk": 0,
+      "file": "pronostico.mjs"
+    }
+  ],
+  "network": true
+}

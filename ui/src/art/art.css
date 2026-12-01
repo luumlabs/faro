@@ -1,0 +1,530 @@
+/* Las aguadas: dos estratos de nubes fluidas que se deslizan en contraparalaje continuo (cero stop-motion) y
+   responden con una ráfaga veloz y desaceleración sedosa al cambiar entre apartados. */
+.wash {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(to bottom, #000 44%, transparent 98%);
+  mask-image: linear-gradient(to bottom, #000 44%, transparent 98%);
+}
+.wash-travel {
+  position: absolute;
+  inset: 0;
+  will-change: transform, opacity;
+}
+.wash-layer {
+  position: absolute;
+  inset: -12% -16%;
+  opacity: 0;
+  transform: translate3d(0, 0, 0);
+  will-change: transform, opacity;
+  mix-blend-mode: multiply;
+}
+.wash-layer svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+}
+.wash-layer-0.is-ready {
+  animation:
+    wash-in 1200ms var(--ease-out) both,
+    drift-a 38s cubic-bezier(0.45, 0.05, 0.55, 0.95) 1200ms infinite alternate;
+}
+.wash-layer-1.is-ready {
+  animation:
+    wash-in 1500ms var(--ease-out) 140ms both,
+    drift-b 50s cubic-bezier(0.45, 0.05, 0.55, 0.95) 1640ms infinite alternate;
+}
+/* Ráfaga direccional al cambiar de apartado: doble paralaje rápido que desacelera suavemente hasta acoplarse. */
+.wash[data-gust='a'] .wash-travel-0 {
+  animation: wash-gust-far-a 860ms cubic-bezier(0.1, 0.94, 0.22, 1) both;
+}
+.wash[data-gust='b'] .wash-travel-0 {
+  animation: wash-gust-far-b 860ms cubic-bezier(0.1, 0.94, 0.22, 1) both;
+}
+.wash[data-gust='a'] .wash-travel-1 {
+  animation: wash-gust-near-a 1040ms cubic-bezier(0.08, 0.95, 0.2, 1) both;
+}
+.wash[data-gust='b'] .wash-travel-1 {
+  animation: wash-gust-near-b 1040ms cubic-bezier(0.08, 0.95, 0.2, 1) both;
+}
+/* On the phone, the view and the lens already move together. Keep the watercolor on the paper. */
+@media (max-width: 720px) {
+  .wash[data-gust] .wash-travel { animation: none; }
+}
+@keyframes wash-gust-far-a {
+  0% {
+    transform: translate3d(calc(var(--gust-dir, 1) * var(--gust-span, 1) * 18%), -1.4%, 0) scaleX(1.065);
+    opacity: 0.48;
+  }
+  26% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scaleX(1);
+    opacity: 1;
+  }
+}
+@keyframes wash-gust-far-b {
+  0% {
+    transform: translate3d(calc(var(--gust-dir, 1) * var(--gust-span, 1) * 18%), -1.4%, 0) scaleX(1.065);
+    opacity: 0.48;
+  }
+  26% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scaleX(1);
+    opacity: 1;
+  }
+}
+@keyframes wash-gust-near-a {
+  0% {
+    transform: translate3d(calc(var(--gust-dir, 1) * var(--gust-span, 1) * 32%), 2.2%, 0) scaleX(1.12);
+    opacity: 0.36;
+  }
+  28% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scaleX(1);
+    opacity: 1;
+  }
+}
+@keyframes wash-gust-near-b {
+  0% {
+    transform: translate3d(calc(var(--gust-dir, 1) * var(--gust-span, 1) * 32%), 2.2%, 0) scaleX(1.12);
+    opacity: 0.36;
+  }
+  28% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scaleX(1);
+    opacity: 1;
+  }
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .wash-layer {
+    mix-blend-mode: screen;
+  }
+}
+:root[data-theme='dark'] .wash-layer {
+  mix-blend-mode: screen;
+}
+/* El agua llega: la bruma se abre suave desde un poco más pequeña. */
+@keyframes wash-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes drift-a {
+  0% {
+    transform: translate3d(-4.4%, 0.7%, 0) scale(1);
+    opacity: 0.84;
+  }
+  34% {
+    transform: translate3d(-0.8%, -1.1%, 0) scale(1.028);
+    opacity: 0.98;
+  }
+  68% {
+    transform: translate3d(2.4%, -0.4%, 0) scale(1.018);
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate3d(4.8%, 0.5%, 0) scale(1.01);
+    opacity: 0.86;
+  }
+}
+@keyframes drift-b {
+  0% {
+    transform: translate3d(3.9%, -0.6%, 0) scale(1.02);
+    opacity: 0.74;
+  }
+  36% {
+    transform: translate3d(0.4%, 1.2%, 0) scale(1);
+    opacity: 0.92;
+  }
+  70% {
+    transform: translate3d(-2.5%, 0.3%, 0) scale(1.025);
+    opacity: 0.88;
+  }
+  100% {
+    transform: translate3d(-4.6%, -0.8%, 0) scale(1.032);
+    opacity: 0.76;
+  }
+}
+
+/* Las aguadas oscuras y serenas acompañan también al faro en la cabecera, la espera, el emparejado y el chat. */
+.waiting > .wash,
+.wl-column > .wash,
+.bt-head > .wash {
+  opacity: 0.94;
+}
+/* En la cabecera la aguada es el cielo del faro: llena alrededor de él y se aclara bajo las letras, que leen limpias. */
+.bt-head > .wash {
+  -webkit-mask-image: linear-gradient(to bottom, #000 44%, transparent 98%), linear-gradient(to right, rgb(0 0 0 / 0.38), rgb(0 0 0 / 0.55) 42%, #000 74%);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(to bottom, #000 44%, transparent 98%), linear-gradient(to right, rgb(0 0 0 / 0.38), rgb(0 0 0 / 0.55) 42%, #000 74%);
+  mask-composite: intersect;
+}
+
+/* Palomitas minimalistas en trazo tipo check (art/SkyBirds.tsx): aleteo articulado suave y viento a favor entre apartados. */
+.sky-birds {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+  color: var(--ink);
+  will-change: transform;
+}
+.sky-birds[data-gust='a'] {
+  animation: birds-gust-a 960ms cubic-bezier(0.12, 0.94, 0.22, 1) both;
+}
+.sky-birds[data-gust='b'] {
+  animation: birds-gust-b 960ms cubic-bezier(0.12, 0.94, 0.22, 1) both;
+}
+@keyframes birds-gust-a {
+  from {
+    transform: translate3d(calc(var(--gust-dir, 1) * var(--gust-span, 1) * 9vw), 0, 0);
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+  }
+}
+@keyframes birds-gust-b {
+  from {
+    transform: translate3d(calc(var(--gust-dir, 1) * var(--gust-span, 1) * 9vw), 0, 0);
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+  }
+}
+.sky-birds-chat {
+  inset: 0 0 auto 0;
+  height: 290px;
+  -webkit-mask-image: linear-gradient(to bottom, #000 54%, transparent);
+  mask-image: linear-gradient(to bottom, #000 54%, transparent);
+}
+/* Los pájaros vuelan por el cielo libre, nunca sobre las letras: en las cabeceras de la Bitácora y de Finanzas, junto
+   al faro, a la derecha del texto; en el chat, por el margen a la derecha de la conversación (en el teléfono no hay). */
+.bt-head .sky-birds,
+.fz-head .sky-birds {
+  left: 68%;
+  /* Entran y salen de su cielo difuminándose, nunca cortados por el borde de la ventana. */
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 14%, #000 80%, transparent);
+  mask-image: linear-gradient(to right, transparent, #000 14%, #000 80%, transparent);
+}
+.sky-birds-chat {
+  left: calc(50% + var(--measure) / 2 + 16px);
+}
+@media (max-width: 720px) {
+  .sky-birds-chat {
+    display: none;
+  }
+}
+.sky-bird {
+  position: absolute;
+  left: 0;
+  display: block;
+  opacity: 0;
+  will-change: transform, opacity;
+}
+.sky-bird-ltr {
+  animation: sky-glide-ltr 50s linear infinite;
+}
+.sky-bird-rtl {
+  animation: sky-glide-rtl 64s linear infinite;
+}
+.sky-bird-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+@keyframes sky-glide-ltr {
+  0% {
+    transform: translate3d(-6vw, 10px, 0) rotate(-2deg);
+    opacity: 0;
+  }
+  10% {
+    opacity: var(--bird-opacity, 0.36);
+  }
+  38% {
+    transform: translate3d(36vw, -7px, 0) rotate(-1deg);
+  }
+  68% {
+    transform: translate3d(68vw, -2px, 0) rotate(1deg);
+  }
+  90% {
+    opacity: var(--bird-opacity, 0.36);
+  }
+  100% {
+    transform: translate3d(106vw, -12px, 0) rotate(-1deg);
+    opacity: 0;
+  }
+}
+@keyframes sky-glide-rtl {
+  0% {
+    transform: translate3d(106vw, 8px, 0) rotate(2deg);
+    opacity: 0;
+  }
+  10% {
+    opacity: var(--bird-opacity, 0.26);
+  }
+  42% {
+    transform: translate3d(60vw, -8px, 0) rotate(1deg);
+  }
+  72% {
+    transform: translate3d(28vw, -1px, 0) rotate(-1deg);
+  }
+  90% {
+    opacity: var(--bird-opacity, 0.26);
+  }
+  100% {
+    transform: translate3d(-6vw, -10px, 0) rotate(1deg);
+    opacity: 0;
+  }
+}
+:root[data-away] .sky-bird,
+:root[data-still] .sky-bird {
+  animation-play-state: paused !important;
+}
+:root[data-still] .sky-bird {
+  opacity: var(--bird-opacity, 0.36);
+}
+
+/* Held exposures of the individual brushstrokes. The shoreline anchors every pose. */
+.lighthouse {
+  position: relative;
+  flex: none;
+  color: var(--ink);
+}
+.lh-drawing {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.ink-frame { visibility: hidden; }
+.ink-frame-0 { visibility: inherit; }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-still]) .ink-frame {
+    animation: ink-exposure var(--exposure-time, 1.36s) steps(1, end) infinite;
+  }
+  :root:not([data-still]) .ink-frame-1 { animation-delay: calc(var(--exposure-time, 1.36s) * -.75); }
+  :root:not([data-still]) .ink-frame-2 { animation-delay: calc(var(--exposure-time, 1.36s) * -.5); }
+  :root:not([data-still]) .ink-frame-3 { animation-delay: calc(var(--exposure-time, 1.36s) * -.25); }
+  .working { --exposure-time: .96s; }
+}
+@keyframes ink-exposure {
+  0%, 100% { visibility: inherit; }
+  25% { visibility: hidden; }
+}
+:root[data-away] .ink-frame { animation-play-state: paused !important; }
+/*
+ * Lo que se mueve solo se queda quieto con la ventana detrás (`data-away`) o en capturas (`data-still`).
+ */
+:root[data-away] .wash-layer,
+:root[data-away] .wash-travel,
+:root[data-still] .wash-travel,
+:root[data-still] .sky-birds {
+  animation-play-state: paused !important;
+}
+:root[data-still] .wash-layer.is-ready {
+  animation: none !important;
+  opacity: 1 !important;
+}
+.action-art-faro {
+  width: 28px;
+  height: 28px;
+}
+/*
+ * The small paintings of what Faro is doing (ActionArt.tsx). Slow, and in few frames — `steps`, about six a second —
+ * so they read as painted frame by frame and cost next to nothing; still when Faro is not in front.
+ */
+.action-art {
+  flex: none;
+  width: 34px;
+  height: 26px;
+  overflow: visible;
+}
+.aa-boat {
+  animation: aa-sail 13s steps(78, end) infinite alternate;
+}
+.aa-sea {
+  stroke-dasharray: 7 8;
+  animation: aa-drift 10s steps(60, end) infinite;
+}
+.aa-page {
+  transform-origin: 60px 50px;
+  animation: aa-turn 8s steps(48, end) infinite;
+}
+.aa-w {
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  animation: aa-write 9s steps(54, end) infinite;
+}
+.aa-w2 {
+  animation-delay: 1.5s;
+}
+.aa-w3 {
+  animation-delay: 3s;
+}
+.aa-spiral {
+  animation-duration: 11s;
+}
+.aa-glass {
+  animation: aa-look 11s steps(66, end) infinite;
+}
+.aa-letter {
+  animation: aa-rise 9s steps(54, end) infinite;
+}
+.aa-flap {
+  transform-origin: 60px 40px;
+  animation: aa-flap 9s steps(54, end) infinite;
+}
+.aa-point {
+  transform-origin: 50px 22px;
+  animation: aa-point 10s steps(60, end) infinite;
+}
+.aa-sun {
+  transform-origin: 60px 150px;
+  animation: aa-arc 14s steps(84, end) infinite alternate;
+}
+.aa-coin {
+  transform-origin: 86px 38px;
+  animation: aa-flip 8s steps(48, end) infinite;
+}
+:root[data-away] .action-art * {
+  animation-play-state: paused;
+}
+/* «?still» (captures, tests) stops every animation: what draws itself is then shown drawn, not missing. */
+:root[data-still] .aa-w {
+  stroke-dashoffset: 0;
+}
+/* Confirmación táctil en tinta y acuarela (AnswerArt.tsx, InkConfirm): mancha que florece y tilde que se traza. */
+.ink-confirm {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: var(--t-small);
+  color: var(--lamp-ink);
+  animation: appear var(--quick) var(--ease) both;
+}
+.answer-art.is-confirm .answer-wash-bloom {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: answer-bloom 420ms var(--ease-out) both;
+}
+.answer-art.is-confirm .answer-tick {
+  stroke-dasharray: 140;
+  stroke-dashoffset: 140;
+  animation: answer-draw 360ms var(--ease-out) 40ms both;
+}
+@keyframes answer-bloom {
+  from {
+    opacity: 0;
+    transform: scale(0.76);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes answer-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+:root[data-still] .answer-art.is-confirm .answer-wash-bloom,
+:root[data-still] .answer-art.is-confirm .answer-tick {
+  animation: none !important;
+  stroke-dashoffset: 0;
+  opacity: 1;
+  transform: none;
+}
+@keyframes aa-sail {
+  from { transform: translate(-28px, 0); }
+  50% { transform: translate(2px, -2px); }
+  to { transform: translate(30px, 0); }
+}
+@keyframes aa-drift {
+  to { stroke-dashoffset: -60; }
+}
+@keyframes aa-turn {
+  0%, 20% { transform: scaleX(1); }
+  50% { transform: scaleX(0.05); }
+  80%, 100% { transform: scaleX(-1); }
+}
+@keyframes aa-write {
+  0%, 5% { stroke-dashoffset: 100; }
+  45%, 82% { stroke-dashoffset: 0; }
+  100% { stroke-dashoffset: 100; }
+}
+@keyframes aa-look {
+  0%, 100% { transform: translate(-16px, 4px); }
+  35% { transform: translate(16px, -6px); }
+  70% { transform: translate(22px, 12px); }
+}
+@keyframes aa-rise {
+  0%, 25%, 100% { transform: translateY(0); }
+  55%, 80% { transform: translateY(-16px); }
+}
+@keyframes aa-flap {
+  0%, 20%, 100% { transform: scaleY(1); }
+  45%, 85% { transform: scaleY(-0.7); }
+}
+@keyframes aa-point {
+  0%, 100% { transform: translate(14px, 6px); }
+  40%, 55% { transform: translate(-20px, -4px); }
+  48% { transform: translate(-20px, -4px) scale(0.88); }
+  80% { transform: translate(-2px, 5px); }
+}
+@keyframes aa-arc {
+  from { transform: rotate(-4deg); }
+  to { transform: rotate(46deg); }
+}
+@keyframes aa-flip {
+  0%, 15%, 100% { transform: scaleX(1); }
+  40% { transform: scaleX(0.08); }
+  65% { transform: scaleX(1); }
+  85% { transform: scaleX(0.08); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wash-layer,
+  .wash-travel,
+  .sky-birds,
+  .sky-bird {
+    animation: none !important;
+  }
+  .wash-layer.is-ready {
+    opacity: 1;
+  }
+  .sky-bird {
+    opacity: var(--bird-opacity, 0.34);
+  }
+  /* The small paintings stay, still; what draws itself is shown drawn. */
+  .action-art * {
+    animation: none !important;
+  }
+  .aa-w {
+    stroke-dashoffset: 0;
+  }
+  .answer-art.is-confirm .answer-wash-bloom,
+  .answer-art.is-confirm .answer-tick {
+    animation: none !important;
+    stroke-dashoffset: 0;
+    opacity: 1;
+    transform: none;
+  }
+}

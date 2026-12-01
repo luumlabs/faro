@@ -1,0 +1,9 @@
+# Ubuntu restricts unprivileged user namespaces. The embedded WebKit renderer uses
+# one to sandbox web content. Attach this permission only to the installed launcher.
+abi <abi/4.0>,
+include <tunables/global>
+
+profile faro-base /usr/bin/faro-base flags=(unconfined) {
+  userns,
+  include if exists <local/faro-base>
+}

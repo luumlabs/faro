@@ -1,0 +1,23 @@
+--- a/Sources/FaroLockedUseKit/LockedUseConnection.swift
++++ b/Sources/FaroLockedUseKit/LockedUseConnection.swift
+@@ -48,9 +48,17 @@
+     /// actual result/cancellation, not merely until an RPC was dispatched.
+     public func beginAction(validation: Bool = false) throws {
+         let session = LockedUseSession.current()
+-        mutex.lock(); let needsRecovery = stopped && lease == nil; mutex.unlock()
+-        if session.state == .unlocked, needsRecovery || FileManager.default.fileExists(atPath: LockedUseIPCEndpoint.observer.path) {
+-            _ = try observeManualUnlock()
++        guard session.state != .unavailable else {
++            throw ComputerUseError.stateUnavailable("No matching graphical login session.")
++        }
++        mutex.lock(); let ownsLease = lease != nil; let needsRecovery = stopped; mutex.unlock()
++        if session.state == .unlocked, !ownsLease,
++           needsRecovery || FileManager.default.fileExists(atPath: LockedUseIPCEndpoint.observer.path) {
++            // An unlocked WindowServer can belong to a different protected
++            // task. Only a fully released idle Broker proves ordinary use.
++            guard try observeManualUnlock() else {
++                throw ComputerUseError.stateUnavailable("A different protected task still owns this Mac.")
++            }
+         }
+         if session.state == .locked { try acquire(session: session, validation: validation) }
+         mutex.lock()

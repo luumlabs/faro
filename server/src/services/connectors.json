@@ -1,0 +1,1501 @@
+[
+ {
+  "id": "gmail",
+  "name": "Gmail",
+  "vendor": "Google",
+  "category": "Correo",
+  "description_es": "Buscar y leer hilos, crear borradores, etiquetar, archivar en papelera y marcar spam en tu Gmail.",
+  "transport": "http",
+  "url": "https://gmailmcp.googleapis.com/mcp/v1",
+  "auth": "oauth-manual",
+  "fields": [
+   {
+    "key": "GOOGLE_CLIENT_ID",
+    "label_es": "ID de cliente OAuth de Google (tipo 'Aplicación web', marcado 'Use this client for an AI-powered agent')",
+    "help_url": "https://console.cloud.google.com/apis/credentials",
+    "secret": false
+   },
+   {
+    "key": "GOOGLE_CLIENT_SECRET",
+    "label_es": "Secreto del cliente OAuth de Google",
+    "help_url": "https://console.cloud.google.com/apis/credentials",
+    "secret": true
+   }
+  ],
+  "official": true,
+  "docs": "https://developers.google.com/workspace/guides/configure-mcp-servers",
+  "notes": "Developer Preview de Google Workspace: hay que unirse al programa, tener un proyecto de Google Cloud, habilitar la API y el servicio MCP (gcloud services enable gmailmcp.googleapis.com gmail.googleapis.com), configurar la pantalla de consentimiento y crear un cliente OAuth 'Aplicación web' con la redirect URI de Faro. Sin DCR ni CIMD (el servidor de autorización es accounts.google.com). Pedir access_type=offline y prompt=consent para obtener refresh token. Soporte para cuentas @gmail.com personales no confirmado en la documentación. El tools/list anónimo no incluye herramienta de envío: solo borradores. Listado en el directorio de conectores de Claude.",
+  "oauth_meta": {
+   "dcr": false,
+   "cimd": false,
+   "authorization_server": "https://accounts.google.com",
+   "scopes": [
+    "https://www.googleapis.com/auth/gmail.readonly",
+    "https://www.googleapis.com/auth/gmail.compose",
+    "https://www.googleapis.com/auth/gmail.modify"
+   ]
+  }
+ },
+ {
+  "id": "google-calendar",
+  "name": "Google Calendar",
+  "vendor": "Google",
+  "category": "Calendario",
+  "description_es": "Ver, buscar, crear, mover y cancelar eventos, responder invitaciones y sugerir horarios libres.",
+  "transport": "http",
+  "url": "https://calendarmcp.googleapis.com/mcp/v1",
+  "auth": "oauth-manual",
+  "fields": [
+   {
+    "key": "GOOGLE_CLIENT_ID",
+    "label_es": "ID de cliente OAuth de Google (tipo 'Aplicación web', marcado 'Use this client for an AI-powered agent')",
+    "help_url": "https://console.cloud.google.com/apis/credentials",
+    "secret": false
+   },
+   {
+    "key": "GOOGLE_CLIENT_SECRET",
+    "label_es": "Secreto del cliente OAuth de Google",
+    "help_url": "https://console.cloud.google.com/apis/credentials",
+    "secret": true
+   }
+  ],
+  "official": true,
+  "docs": "https://developers.google.com/workspace/guides/configure-mcp-servers",
+  "notes": "Developer Preview de Google Workspace: hay que unirse al programa, tener un proyecto de Google Cloud, habilitar la API y el servicio MCP (gcloud services enable calendarmcp.googleapis.com calendar-json.googleapis.com), configurar la pantalla de consentimiento y crear un cliente OAuth 'Aplicación web' con la redirect URI de Faro. Sin DCR ni CIMD (el servidor de autorización es accounts.google.com). Pedir access_type=offline y prompt=consent para obtener refresh token. Soporte para cuentas @gmail.com personales no confirmado en la documentación. La doc lista solo scopes de lectura; las herramientas de escritura probablemente requieran un scope de eventos con escritura (no confirmado). Listado en el directorio de Claude.",
+  "oauth_meta": {
+   "dcr": false,
+   "cimd": false,
+   "authorization_server": "https://accounts.google.com",
+   "scopes": [
+    "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
+    "https://www.googleapis.com/auth/calendar.events.freebusy",
+    "https://www.googleapis.com/auth/calendar.events.readonly",
+    "https://www.googleapis.com/auth/calendar.events"
+   ]
+  }
+ },
+ {
+  "id": "google-drive",
+  "name": "Google Drive",
+  "vendor": "Google",
+  "category": "Archivos",
+  "description_es": "Buscar, leer, descargar, copiar y crear archivos en tu Google Drive.",
+  "transport": "http",
+  "url": "https://drivemcp.googleapis.com/mcp/v1",
+  "auth": "oauth-manual",
+  "fields": [
+   {
+    "key": "GOOGLE_CLIENT_ID",
+    "label_es": "ID de cliente OAuth de Google (tipo 'Aplicación web', marcado 'Use this client for an AI-powered agent')",
+    "help_url": "https://console.cloud.google.com/apis/credentials",
+    "secret": false
+   },
+   {
+    "key": "GOOGLE_CLIENT_SECRET",
+    "label_es": "Secreto del cliente OAuth de Google",
+    "help_url": "https://console.cloud.google.com/apis/credentials",
+    "secret": true
+   }
+  ],
+  "official": true,
+  "docs": "https://developers.google.com/workspace/guides/configure-mcp-servers",
+  "notes": "Developer Preview de Google Workspace: hay que unirse al programa, tener un proyecto de Google Cloud, habilitar la API y el servicio MCP (gcloud services enable drivemcp.googleapis.com drive.googleapis.com), configurar la pantalla de consentimiento y crear un cliente OAuth 'Aplicación web' con la redirect URI de Faro. Sin DCR ni CIMD (el servidor de autorización es accounts.google.com). Pedir access_type=offline y prompt=consent para obtener refresh token. Soporte para cuentas @gmail.com personales no confirmado en la documentación. Listado en el directorio de Claude.",
+  "oauth_meta": {
+   "dcr": false,
+   "cimd": false,
+   "authorization_server": "https://accounts.google.com",
+   "scopes": [
+    "https://www.googleapis.com/auth/drive.readonly",
+    "https://www.googleapis.com/auth/drive.file"
+   ]
+  }
+ },
+ {
+  "id": "google-docs",
+  "name": "Google Docs",
+  "vendor": "Google",
+  "category": "Documentos",
+  "description_es": "Leer y editar documentos de Google Docs.",
+  "transport": "http",
+  "url": "https://docsmcp.googleapis.com/mcp/v1",
+  "auth": "oauth-manual",
+  "fields": [
+   {
+    "key": "GOOGLE_CLIENT_ID",
+    "label_es": "ID de cliente OAuth de Google (tipo 'Aplicación web', marcado 'Use this client for an AI-powered agent')",
+    "help_url": "https://console.cloud.google.com/apis/credentials",
+    "secret": false
+   },
+   {
+    "key": "GOOGLE_CLIENT_SECRET",
+    "label_es": "Secreto del cliente OAuth de Google",
+    "help_url": "https://console.cloud.google.com/apis/credentials",
+    "secret": true
+   }
+  ],
+  "official": true,
+  "docs": "https://developers.google.com/workspace/guides/configure-mcp-servers",
+  "notes": "Developer Preview de Google Workspace: hay que unirse al programa, tener un proyecto de Google Cloud, habilitar la API y el servicio MCP (gcloud services enable docsmcp.googleapis.com docs.googleapis.com), configurar la pantalla de consentimiento y crear un cliente OAuth 'Aplicación web' con la redirect URI de Faro. Sin DCR ni CIMD (el servidor de autorización es accounts.google.com). Pedir access_type=offline y prompt=consent para obtener refresh token. Soporte para cuentas @gmail.com personales no confirmado en la documentación.",
+  "oauth_meta": {
+   "dcr": false,
+   "cimd": false,
+   "authorization_server": "https://accounts.google.com",
+   "scopes": [
+    "https://www.googleapis.com/auth/drive.readonly",
+    "https://www.googleapis.com/auth/drive.file",
+    "https://www.googleapis.com/auth/documents.readonly",
+    "https://www.googleapis.com/auth/documents"
+   ]
+  }
+ },
+ {
+  "id": "google-sheets",
+  "name": "Google Sheets",
+  "vendor": "Google",
+  "category": "Documentos",
+  "description_es": "Leer rangos, escribir valores y fórmulas e insertar filas o columnas en hojas de cálculo.",
+  "transport": "http",
+  "url": "https://sheetsmcp.googleapis.com/mcp/v1",
+  "auth": "oauth-manual",
+  "fields": [
+   {
+    "key": "GOOGLE_CLIENT_ID",
+    "label_es": "ID de cliente OAuth de Google (tipo 'Aplicación web', marcado 'Use this client for an AI-powered agent')",
+    "help_url": "https://console.cloud.google.com/apis/credentials",
+    "secret": false
+   },
+   {
+    "key": "GOOGLE_CLIENT_SECRET",
+    "label_es": "Secreto del cliente OAuth de Google",
+    "help_url": "https://console.cloud.google.com/apis/credentials",
+    "secret": true
+   }
+  ],
+  "official": true,
+  "docs": "https://developers.google.com/workspace/guides/configure-mcp-servers",
+  "notes": "Developer Preview de Google Workspace: hay que unirse al programa, tener un proyecto de Google Cloud, habilitar la API y el servicio MCP (gcloud services enable sheetsmcp.googleapis.com sheets.googleapis.com), configurar la pantalla de consentimiento y crear un cliente OAuth 'Aplicación web' con la redirect URI de Faro. Sin DCR ni CIMD (el servidor de autorización es accounts.google.com). Pedir access_type=offline y prompt=consent para obtener refresh token. Soporte para cuentas @gmail.com personales no confirmado en la documentación.",
+  "oauth_meta": {
+   "dcr": false,
+   "cimd": false,
+   "authorization_server": "https://accounts.google.com",
+   "scopes": [
+    "https://www.googleapis.com/auth/drive.readonly",
+    "https://www.googleapis.com/auth/drive.file",
+    "https://www.googleapis.com/auth/spreadsheets.readonly",
+    "https://www.googleapis.com/auth/spreadsheets"
+   ]
+  }
+ },
+ {
+  "id": "google-slides",
+  "name": "Google Slides",
+  "vendor": "Google",
+  "category": "Documentos",
+  "description_es": "Leer presentaciones y diapositivas, ver miniaturas y modificar presentaciones.",
+  "transport": "http",
+  "url": "https://slidesmcp.googleapis.com/mcp/v1",
+  "auth": "oauth-manual",
+  "fields": [
+   {
+    "key": "GOOGLE_CLIENT_ID",
+    "label_es": "ID de cliente OAuth de Google (tipo 'Aplicación web', marcado 'Use this client for an AI-powered agent')",
+    "help_url": "https://console.cloud.google.com/apis/credentials",
+    "secret": false
+   },
+   {
+    "key": "GOOGLE_CLIENT_SECRET",
+    "label_es": "Secreto del cliente OAuth de Google",
+    "help_url": "https://console.cloud.google.com/apis/credentials",
+    "secret": true
+   }
+  ],
+  "official": true,
+  "docs": "https://developers.google.com/workspace/guides/configure-mcp-servers",
+  "notes": "Developer Preview de Google Workspace: hay que unirse al programa, tener un proyecto de Google Cloud, habilitar la API y el servicio MCP (gcloud services enable slidesmcp.googleapis.com slides.googleapis.com), configurar la pantalla de consentimiento y crear un cliente OAuth 'Aplicación web' con la redirect URI de Faro. Sin DCR ni CIMD (el servidor de autorización es accounts.google.com). Pedir access_type=offline y prompt=consent para obtener refresh token. Soporte para cuentas @gmail.com personales no confirmado en la documentación.",
+  "oauth_meta": {
+   "dcr": false,
+   "cimd": false,
+   "authorization_server": "https://accounts.google.com",
+   "scopes": [
+    "https://www.googleapis.com/auth/drive.readonly",
+    "https://www.googleapis.com/auth/drive.file",
+    "https://www.googleapis.com/auth/presentations.readonly",
+    "https://www.googleapis.com/auth/presentations"
+   ]
+  }
+ },
+ {
+  "id": "google-chat",
+  "name": "Google Chat",
+  "vendor": "Google",
+  "category": "Comunicación",
+  "description_es": "Buscar conversaciones y mensajes de Google Chat y enviar mensajes.",
+  "transport": "http",
+  "url": "https://chatmcp.googleapis.com/mcp/v1",
+  "auth": "oauth-manual",
+  "fields": [
+   {
+    "key": "GOOGLE_CLIENT_ID",
+    "label_es": "ID de cliente OAuth de Google (tipo 'Aplicación web', marcado 'Use this client for an AI-powered agent')",
+    "help_url": "https://console.cloud.google.com/apis/credentials",
+    "secret": false
+   },
+   {
+    "key": "GOOGLE_CLIENT_SECRET",
+    "label_es": "Secreto del cliente OAuth de Google",
+    "help_url": "https://console.cloud.google.com/apis/credentials",
+    "secret": true
+   }
+  ],
+  "official": true,
+  "docs": "https://developers.google.com/workspace/guides/configure-mcp-servers",
+  "notes": "Developer Preview de Google Workspace: hay que unirse al programa, tener un proyecto de Google Cloud, habilitar la API y el servicio MCP (gcloud services enable chatmcp.googleapis.com chat.googleapis.com), configurar la pantalla de consentimiento y crear un cliente OAuth 'Aplicación web' con la redirect URI de Faro. Sin DCR ni CIMD (el servidor de autorización es accounts.google.com). Pedir access_type=offline y prompt=consent para obtener refresh token. Soporte para cuentas @gmail.com personales no confirmado en la documentación. Además requiere configurar una app de Chat en el proyecto de Google Cloud. Google Chat solo existe en cuentas de Workspace.",
+  "oauth_meta": {
+   "dcr": false,
+   "cimd": false,
+   "authorization_server": "https://accounts.google.com",
+   "scopes": [
+    "https://www.googleapis.com/auth/chat.spaces.readonly",
+    "https://www.googleapis.com/auth/chat.memberships.readonly",
+    "https://www.googleapis.com/auth/chat.messages.readonly",
+    "https://www.googleapis.com/auth/chat.messages.create",
+    "https://www.googleapis.com/auth/chat.users.readstate",
+    "https://www.googleapis.com/auth/chat.users.spacesettings"
+   ]
+  }
+ },
+ {
+  "id": "google-contacts",
+  "name": "Google Contactos",
+  "vendor": "Google",
+  "category": "Productividad",
+  "description_es": "Buscar en tus contactos y en el directorio de tu organización y leer tu perfil.",
+  "transport": "http",
+  "url": "https://people.googleapis.com/mcp/v1",
+  "auth": "oauth-manual",
+  "fields": [
+   {
+    "key": "GOOGLE_CLIENT_ID",
+    "label_es": "ID de cliente OAuth de Google (tipo 'Aplicación web', marcado 'Use this client for an AI-powered agent')",
+    "help_url": "https://console.cloud.google.com/apis/credentials",
+    "secret": false
+   },
+   {
+    "key": "GOOGLE_CLIENT_SECRET",
+    "label_es": "Secreto del cliente OAuth de Google",
+    "help_url": "https://console.cloud.google.com/apis/credentials",
+    "secret": true
+   }
+  ],
+  "official": true,
+  "docs": "https://developers.google.com/workspace/guides/configure-mcp-servers",
+  "notes": "Developer Preview de Google Workspace: hay que unirse al programa, tener un proyecto de Google Cloud, habilitar la API y el servicio MCP (gcloud services enable people.googleapis.com ), configurar la pantalla de consentimiento y crear un cliente OAuth 'Aplicación web' con la redirect URI de Faro. Sin DCR ni CIMD (el servidor de autorización es accounts.google.com). Pedir access_type=offline y prompt=consent para obtener refresh token. Soporte para cuentas @gmail.com personales no confirmado en la documentación. Solo lectura según la doc.",
+  "oauth_meta": {
+   "dcr": false,
+   "cimd": false,
+   "authorization_server": "https://accounts.google.com",
+   "scopes": [
+    "https://www.googleapis.com/auth/directory.readonly",
+    "https://www.googleapis.com/auth/userinfo.profile",
+    "https://www.googleapis.com/auth/contacts.readonly"
+   ]
+  }
+ },
+ {
+  "id": "google-tasks",
+  "name": "Google Tasks",
+  "vendor": "Google",
+  "category": "Productividad",
+  "description_es": "Ver, crear, completar y organizar tus listas de tareas de Google Tasks.",
+  "transport": "stdio",
+  "auth": "oauth-manual",
+  "command": "uvx",
+  "args": [
+   "workspace-mcp@2.2.1",
+   "--tools",
+   "tasks"
+  ],
+  "env": {
+   "GOOGLE_OAUTH_CLIENT_ID": "{{GOOGLE_OAUTH_CLIENT_ID}}",
+   "GOOGLE_OAUTH_CLIENT_SECRET": "{{GOOGLE_OAUTH_CLIENT_SECRET}}",
+   "USER_GOOGLE_EMAIL": "{{USER_GOOGLE_EMAIL}}",
+   "WORKSPACE_MCP_PORT": "8001"
+  },
+  "fields": [
+   {
+    "key": "GOOGLE_OAUTH_CLIENT_ID",
+    "label_es": "ID de cliente OAuth (tipo 'App de escritorio') de tu proyecto de Google Cloud",
+    "help_url": "https://console.cloud.google.com/apis/credentials",
+    "secret": false
+   },
+   {
+    "key": "GOOGLE_OAUTH_CLIENT_SECRET",
+    "label_es": "Secreto del cliente OAuth",
+    "help_url": "https://console.cloud.google.com/apis/credentials",
+    "secret": true
+   },
+   {
+    "key": "USER_GOOGLE_EMAIL",
+    "label_es": "Tu correo de Google (opcional, cuenta por defecto)",
+    "help_url": "https://github.com/taylorwilsdon/google_workspace_mcp",
+    "secret": false,
+    "optional": true
+   }
+  ],
+  "official": false,
+  "docs": "https://github.com/taylorwilsdon/google_workspace_mcp",
+  "notes": "No hay servidor remoto oficial utilizable para Tasks todavía. Requiere uv. Comunitario (taylorwilsdon/google_workspace_mcp, MIT, ~3.4k estrellas, activo). La persona debe crear un proyecto en Google Cloud, habilitar las APIs (Gmail, Drive, Calendar, Docs, Sheets, Slides, Tasks, People...), configurar la pantalla de consentimiento (modo prueba + agregarse como usuario de prueba) y crear un cliente OAuth. En stdio, al primer uso la herramienta start_google_auth devuelve una URL; el servidor levanta un callback mínimo en http://localhost:8000/oauth2callback (puerto WORKSPACE_MCP_PORT). Tokens en ~/.google_workspace_mcp/credentials (WORKSPACE_MCP_CREDENTIALS_DIR). Flags útiles: --read-only, --permissions gmail:readonly, --disabled-tools. Si corren varias instancias, usar un WORKSPACE_MCP_PORT distinto en cada una."
+ },
+ {
+  "id": "google-workspace-local",
+  "name": "Google Workspace (todo en uno, local)",
+  "vendor": "Google (comunitario)",
+  "category": "Productividad",
+  "description_es": "Gmail, Calendar, Drive, Docs, Sheets, Slides, Forms, Tasks, Contactos y Chat en un solo servidor local, con envío de correo incluido.",
+  "transport": "stdio",
+  "auth": "oauth-manual",
+  "command": "uvx",
+  "args": [
+   "workspace-mcp@2.2.1",
+   "--tool-tier",
+   "core"
+  ],
+  "env": {
+   "GOOGLE_OAUTH_CLIENT_ID": "{{GOOGLE_OAUTH_CLIENT_ID}}",
+   "GOOGLE_OAUTH_CLIENT_SECRET": "{{GOOGLE_OAUTH_CLIENT_SECRET}}",
+   "USER_GOOGLE_EMAIL": "{{USER_GOOGLE_EMAIL}}"
+  },
+  "fields": [
+   {
+    "key": "GOOGLE_OAUTH_CLIENT_ID",
+    "label_es": "ID de cliente OAuth (tipo 'App de escritorio') de tu proyecto de Google Cloud",
+    "help_url": "https://console.cloud.google.com/apis/credentials",
+    "secret": false
+   },
+   {
+    "key": "GOOGLE_OAUTH_CLIENT_SECRET",
+    "label_es": "Secreto del cliente OAuth",
+    "help_url": "https://console.cloud.google.com/apis/credentials",
+    "secret": true
+   },
+   {
+    "key": "USER_GOOGLE_EMAIL",
+    "label_es": "Tu correo de Google (opcional, cuenta por defecto)",
+    "help_url": "https://github.com/taylorwilsdon/google_workspace_mcp",
+    "secret": false,
+    "optional": true
+   }
+  ],
+  "official": false,
+  "docs": "https://github.com/taylorwilsdon/google_workspace_mcp",
+  "notes": "Alternativa recomendada mientras los servidores remotos de Google sigan en Developer Preview. Tiers: core < extended < complete. Requiere uv. Comunitario (taylorwilsdon/google_workspace_mcp, MIT, ~3.4k estrellas, activo). La persona debe crear un proyecto en Google Cloud, habilitar las APIs (Gmail, Drive, Calendar, Docs, Sheets, Slides, Tasks, People...), configurar la pantalla de consentimiento (modo prueba + agregarse como usuario de prueba) y crear un cliente OAuth. En stdio, al primer uso la herramienta start_google_auth devuelve una URL; el servidor levanta un callback mínimo en http://localhost:8000/oauth2callback (puerto WORKSPACE_MCP_PORT). Tokens en ~/.google_workspace_mcp/credentials (WORKSPACE_MCP_CREDENTIALS_DIR). Flags útiles: --read-only, --permissions gmail:readonly, --disabled-tools. Si corren varias instancias, usar un WORKSPACE_MCP_PORT distinto en cada una."
+ },
+ {
+  "id": "google-maps",
+  "name": "Google Maps",
+  "vendor": "Google",
+  "category": "Búsqueda",
+  "description_es": "Buscar lugares, calcular rutas, consultar el clima y resolver direcciones o enlaces de Maps.",
+  "transport": "http",
+  "url": "https://mapstools.googleapis.com/mcp",
+  "auth": "api-key",
+  "headers": {
+   "X-Goog-Api-Key": "{{GOOGLE_MAPS_API_KEY}}"
+  },
+  "fields": [
+   {
+    "key": "GOOGLE_MAPS_API_KEY",
+    "label_es": "Clave de API de Google Maps Platform (con la API Maps Grounding Lite habilitada)",
+    "help_url": "https://console.cloud.google.com/google/maps-apis/credentials",
+    "secret": true
+   }
+  ],
+  "official": true,
+  "docs": "https://developers.google.com/maps/ai/maps-experience-agent-tools",
+  "notes": "Requiere proyecto de Google Cloud con facturación. Precio según doc: Essentials 7 USD por 1.000 solicitudes con 10.000 gratis al mes."
+ },
+ {
+  "id": "youtube",
+  "name": "YouTube",
+  "vendor": "Google (comunitario)",
+  "category": "Música y medios",
+  "description_es": "Buscar videos y canales y consultar detalles y estadísticas públicas de YouTube.",
+  "transport": "stdio",
+  "auth": "api-key",
+  "command": "npx",
+  "args": [
+   "-y",
+   "zubeid-youtube-mcp-server@1.0.2"
+  ],
+  "env": {
+   "YOUTUBE_API_KEY": "{{YOUTUBE_API_KEY}}"
+  },
+  "fields": [
+   {
+    "key": "YOUTUBE_API_KEY",
+    "label_es": "Clave de API de YouTube Data API v3",
+    "help_url": "https://developers.google.com/youtube/v3/getting-started",
+    "secret": true
+   }
+  ],
+  "official": false,
+  "docs": "https://github.com/ZubeidHendricks/youtube-mcp-server",
+  "notes": "Requiere Node y un proyecto de Google Cloud con YouTube Data API v3 habilitada. Con solo una clave de API accede a datos públicos, no a la cuenta de la persona. Sin annotations en el código (búsqueda en GitHub)."
+ },
+ {
+  "id": "bigquery",
+  "name": "BigQuery",
+  "vendor": "Google Cloud",
+  "category": "Datos",
+  "description_es": "Explorar datasets y tablas de BigQuery y ejecutar consultas SQL.",
+  "transport": "http",
+  "url": "https://bigquery.googleapis.com/mcp",
+  "auth": "oauth-manual",
+  "fields": [
+   {
+    "key": "GOOGLE_CLIENT_ID",
+    "label_es": "ID de cliente OAuth de Google (tipo 'Aplicación web', marcado 'Use this client for an AI-powered agent')",
+    "help_url": "https://console.cloud.google.com/apis/credentials",
+    "secret": false
+   },
+   {
+    "key": "GOOGLE_CLIENT_SECRET",
+    "label_es": "Secreto del cliente OAuth de Google",
+    "help_url": "https://console.cloud.google.com/apis/credentials",
+    "secret": true
+   }
+  ],
+  "official": true,
+  "docs": "https://docs.cloud.google.com/bigquery/docs/use-bigquery-mcp",
+  "notes": "Requiere proyecto de Google Cloud con BigQuery y facturación; cliente OAuth propio (sin DCR). Útil para personas técnicas, no para uso doméstico.",
+  "oauth_meta": {
+   "dcr": false,
+   "cimd": false,
+   "authorization_server": "https://accounts.google.com",
+   "scopes": [
+    "https://www.googleapis.com/auth/bigquery"
+   ]
+  }
+ },
+ {
+  "id": "outlook",
+  "name": "Outlook (correo, calendario, contactos y tareas)",
+  "vendor": "Microsoft",
+  "category": "Correo",
+  "description_es": "Leer, buscar y enviar correos, gestionar el calendario, contactos y tareas de Microsoft To Do en Outlook.",
+  "transport": "stdio",
+  "auth": "none",
+  "command": "npx",
+  "args": [
+   "-y",
+   "@softeria/ms-365-mcp-server@0.175.0",
+   "--preset",
+   "mail,calendar,contacts,tasks"
+  ],
+  "env": {
+   "MS365_MCP_TENANT_ID": "{{MS365_MCP_TENANT_ID}}"
+  },
+  "fields": [
+   {
+    "key": "MS365_MCP_TENANT_ID",
+    "label_es": "Tipo de cuenta: 'consumers' para Outlook.com/Hotmail; 'organizations' o el ID de tu inquilino para cuentas de trabajo",
+    "help_url": "https://github.com/Softeria/ms-365-mcp-server",
+    "secret": false,
+    "default": "consumers"
+   }
+  ],
+  "official": false,
+  "docs": "https://github.com/Softeria/ms-365-mcp-server",
+  "notes": "Requiere Node. Comunitario (Softeria), no de Microsoft. Trae una app de Azure integrada: no hace falta registrar nada. Login por device code: herramienta 'login' o 'npx -y @softeria/ms-365-mcp-server --login' (la persona abre microsoft.com/devicelogin e ingresa el código). Para cuentas personales usar MS365_MCP_TENANT_ID=consumers (el README indica que los refresh tokens de 'common' se rechazan desde junio de 2026). Tokens en caché cifrada AES-256-GCM con la clave en el llavero del sistema (~/Library/Application Support/ms-365-mcp-server/ en macOS). Admite --read-only. Presets válidos según README: mail, calendar, files, personal, work, excel, contacts, tasks, onenote, search, users, outlook, onedrive, teams, teams-write, all."
+ },
+ {
+  "id": "onedrive",
+  "name": "OneDrive",
+  "vendor": "Microsoft",
+  "category": "Archivos",
+  "description_es": "Buscar, leer, subir y organizar archivos de OneDrive (incluye libros de Excel).",
+  "transport": "stdio",
+  "auth": "none",
+  "command": "npx",
+  "args": [
+   "-y",
+   "@softeria/ms-365-mcp-server@0.175.0",
+   "--preset",
+   "files,excel"
+  ],
+  "env": {
+   "MS365_MCP_TENANT_ID": "{{MS365_MCP_TENANT_ID}}"
+  },
+  "fields": [
+   {
+    "key": "MS365_MCP_TENANT_ID",
+    "label_es": "Tipo de cuenta: 'consumers' para Outlook.com/Hotmail; 'organizations' o el ID de tu inquilino para cuentas de trabajo",
+    "help_url": "https://github.com/Softeria/ms-365-mcp-server",
+    "secret": false,
+    "default": "consumers"
+   }
+  ],
+  "official": false,
+  "docs": "https://github.com/Softeria/ms-365-mcp-server",
+  "notes": "Requiere Node. Comunitario (Softeria), no de Microsoft. Trae una app de Azure integrada: no hace falta registrar nada. Login por device code: herramienta 'login' o 'npx -y @softeria/ms-365-mcp-server --login' (la persona abre microsoft.com/devicelogin e ingresa el código). Para cuentas personales usar MS365_MCP_TENANT_ID=consumers (el README indica que los refresh tokens de 'common' se rechazan desde junio de 2026). Tokens en caché cifrada AES-256-GCM con la clave en el llavero del sistema (~/Library/Application Support/ms-365-mcp-server/ en macOS). Admite --read-only. Comparte caché de tokens con las otras entradas de Microsoft (probable un solo login; no verificado)."
+ },
+ {
+  "id": "teams",
+  "name": "Microsoft Teams",
+  "vendor": "Microsoft",
+  "category": "Comunicación",
+  "description_es": "Leer y buscar chats y canales de Teams (y SharePoint con cuentas de trabajo).",
+  "transport": "stdio",
+  "auth": "none",
+  "command": "npx",
+  "args": [
+   "-y",
+   "@softeria/ms-365-mcp-server@0.175.0",
+   "--org-mode",
+   "--preset",
+   "teams"
+  ],
+  "env": {
+   "MS365_MCP_TENANT_ID": "{{MS365_MCP_TENANT_ID}}"
+  },
+  "fields": [
+   {
+    "key": "MS365_MCP_TENANT_ID",
+    "label_es": "Tipo de cuenta: 'consumers' para Outlook.com/Hotmail; 'organizations' o el ID de tu inquilino para cuentas de trabajo",
+    "help_url": "https://github.com/Softeria/ms-365-mcp-server",
+    "secret": false,
+    "default": "consumers"
+   }
+  ],
+  "official": false,
+  "docs": "https://github.com/Softeria/ms-365-mcp-server",
+  "notes": "Requiere Node. Comunitario (Softeria), no de Microsoft. Trae una app de Azure integrada: no hace falta registrar nada. Login por device code: herramienta 'login' o 'npx -y @softeria/ms-365-mcp-server --login' (la persona abre microsoft.com/devicelogin e ingresa el código). Para cuentas personales usar MS365_MCP_TENANT_ID=consumers (el README indica que los refresh tokens de 'common' se rechazan desde junio de 2026). Tokens en caché cifrada AES-256-GCM con la clave en el llavero del sistema (~/Library/Application Support/ms-365-mcp-server/ en macOS). Admite --read-only. Teams y SharePoint solo funcionan con cuentas de trabajo o escuela (--org-mode); el preset 'teams-write' habilita escritura."
+ },
+ {
+  "id": "microsoft-work-iq",
+  "name": "Microsoft 365 Work IQ (empresas)",
+  "vendor": "Microsoft",
+  "category": "Productividad",
+  "description_es": "Acceder a correo, calendario, Teams, archivos y Copilot de Microsoft 365 de una cuenta de trabajo con licencia de Copilot.",
+  "transport": "http",
+  "url": "https://workiq.svc.cloud.microsoft/mcp",
+  "auth": "oauth-manual",
+  "fields": [
+   {
+    "key": "ENTRA_CLIENT_ID",
+    "label_es": "ID de aplicación (cliente) registrada en Microsoft Entra con permisos de Work IQ",
+    "help_url": "https://learn.microsoft.com/en-us/microsoft-365/copilot/extensibility/work-iq/mcp/overview",
+    "secret": false
+   }
+  ],
+  "official": true,
+  "docs": "https://learn.microsoft.com/en-us/microsoft-365/copilot/extensibility/work-iq/mcp/overview",
+  "notes": "Solo cuentas de trabajo/escuela, requiere licencia Microsoft 365 Copilot y consentimiento de administrador; 10 herramientas genéricas (fetch, create_entity, do_action, ask...). No sirve para cuentas personales de Outlook.com. Los servidores por carga (Mail, Calendar, Teams de Agent 365) Microsoft los declara heredados.",
+  "oauth_meta": {
+   "dcr": false,
+   "cimd": false,
+   "authorization_server": "https://login.microsoftonline.com/organizations/v2.0"
+  }
+ },
+ {
+  "id": "slack",
+  "name": "Slack",
+  "vendor": "Slack (Salesforce)",
+  "category": "Comunicación",
+  "description_es": "Buscar y leer canales, hilos y usuarios de Slack, enviar mensajes y crear canvases.",
+  "transport": "http",
+  "url": "https://mcp.slack.com/mcp",
+  "auth": "oauth-manual",
+  "fields": [
+   {
+    "key": "SLACK_CLIENT_ID",
+    "label_es": "Client ID de una app de Slack interna de tu espacio de trabajo",
+    "help_url": "https://api.slack.com/apps",
+    "secret": false
+   },
+   {
+    "key": "SLACK_CLIENT_SECRET",
+    "label_es": "Client Secret de esa app de Slack",
+    "help_url": "https://api.slack.com/apps",
+    "secret": true
+   }
+  ],
+  "official": true,
+  "docs": "https://docs.slack.dev/ai/slack-mcp-server/",
+  "notes": "Para un toggle de un clic, Faro tendría que publicar su propia app en el Marketplace de Slack. Mientras tanto, la persona crea una app interna (OAuth confidencial con client secret; PKCE disponible).",
+  "oauth_meta": {
+   "dcr": false,
+   "cimd": false,
+   "authorization_server": "https://mcp.slack.com"
+  }
+ },
+ {
+  "id": "telegram",
+  "name": "Telegram",
+  "vendor": "Telegram (comunitario)",
+  "category": "Comunicación",
+  "description_es": "Leer tus chats y mensajes no leídos de Telegram, buscar conversaciones y redactar o enviar mensajes desde tu cuenta.",
+  "transport": "stdio",
+  "auth": "api-key",
+  "command": "npx",
+  "args": [
+   "-y",
+   "@chaindead/telegram-mcp@0.2.0"
+  ],
+  "env": {
+   "TG_APP_ID": "{{TG_APP_ID}}",
+   "TG_API_HASH": "{{TG_API_HASH}}"
+  },
+  "fields": [
+   {
+    "key": "TG_APP_ID",
+    "label_es": "api_id de tu aplicación de Telegram",
+    "help_url": "https://core.telegram.org/api/obtaining_api_id",
+    "secret": false
+   },
+   {
+    "key": "TG_API_HASH",
+    "label_es": "api_hash de tu aplicación de Telegram",
+    "help_url": "https://core.telegram.org/api/obtaining_api_id",
+    "secret": true
+   }
+  ],
+  "official": false,
+  "docs": "https://github.com/chaindead/telegram-mcp",
+  "notes": "Usa la API de cliente (MTProto), no un bot: actúa como tu cuenta. Paso previo interactivo una vez: 'npx -y @chaindead/telegram-mcp auth --app-id ... --api-hash ... --phone ...' (código SMS y 2FA). Riesgo de incumplir los términos de la API de Telegram. Alternativa más completa: chigwell/telegram-mcp (clonar y 'uv sync'); su README advierte que el paquete PyPI 'telegram-mcp' es de otro proyecto y no debe recibir credenciales."
+ },
+ {
+  "id": "notion",
+  "name": "Notion",
+  "vendor": "Notion",
+  "category": "Notas",
+  "description_es": "Buscar, leer, crear y actualizar páginas y bases de datos de Notion.",
+  "transport": "http",
+  "url": "https://mcp.notion.com/mcp",
+  "auth": "oauth-dcr",
+  "official": true,
+  "docs": "https://developers.notion.com/guides/mcp/overview",
+  "notes": "Un clic. Alternativa local con token de integración: npx -y @notionhq/notion-mcp-server (npm 2.6.1).",
+  "oauth_meta": {
+   "dcr": true,
+   "cimd": true,
+   "authorization_server": "https://mcp.notion.com"
+  }
+ },
+ {
+  "id": "obsidian",
+  "name": "Obsidian",
+  "vendor": "Obsidian (comunitario)",
+  "category": "Notas",
+  "description_es": "Leer, buscar, crear y editar notas, encabezados, etiquetas y frontmatter de tu bóveda de Obsidian.",
+  "transport": "stdio",
+  "auth": "api-key",
+  "command": "npx",
+  "args": [
+   "-y",
+   "obsidian-mcp-server@3.8.0"
+  ],
+  "env": {
+   "OBSIDIAN_API_KEY": "{{OBSIDIAN_API_KEY}}",
+   "OBSIDIAN_BASE_URL": "https://127.0.0.1:27124"
+  },
+  "fields": [
+   {
+    "key": "OBSIDIAN_API_KEY",
+    "label_es": "Clave del plugin Local REST API (Ajustes → Plugins de la comunidad → Local REST API)",
+    "help_url": "https://github.com/coddingtonbear/obsidian-local-rest-api",
+    "secret": true
+   }
+  ],
+  "official": false,
+  "docs": "https://github.com/cyanheads/obsidian-mcp-server",
+  "notes": "Requiere Node, Obsidian abierto y el plugin comunitario Local REST API (v4+). Con OBSIDIAN_BASE_URL en el puerto HTTPS 27124 no hace falta activar el servidor HTTP sin cifrar (certificado autofirmado aceptado por defecto). Permisos por carpeta y modo solo lectura disponibles. Alternativa popular: uvx mcp-obsidian (PyPI 0.2.3)."
+ },
+ {
+  "id": "todoist",
+  "name": "Todoist",
+  "vendor": "Doist",
+  "category": "Productividad",
+  "description_es": "Ver, crear, completar y reprogramar tareas y proyectos de Todoist.",
+  "transport": "http",
+  "url": "https://ai.todoist.net/mcp",
+  "auth": "oauth-dcr",
+  "official": true,
+  "docs": "https://github.com/Doist/todoist-mcp",
+  "notes": "Un clic. Alternativa local: npx -y @doist/todoist-mcp con TODOIST_API_KEY (el paquete @doist/todoist-ai está deprecado).",
+  "oauth_meta": {
+   "dcr": true,
+   "cimd": true,
+   "authorization_server": "https://todoist.com"
+  }
+ },
+ {
+  "id": "trello",
+  "name": "Trello",
+  "vendor": "Atlassian (comunitario)",
+  "category": "Proyectos",
+  "description_es": "Ver y gestionar tableros, listas, tarjetas, checklists y comentarios de Trello.",
+  "transport": "stdio",
+  "auth": "api-key",
+  "command": "npx",
+  "args": [
+   "-y",
+   "@delorenj/mcp-server-trello@1.8.1"
+  ],
+  "env": {
+   "TRELLO_API_KEY": "{{TRELLO_API_KEY}}",
+   "TRELLO_TOKEN": "{{TRELLO_TOKEN}}"
+  },
+  "fields": [
+   {
+    "key": "TRELLO_API_KEY",
+    "label_es": "API key de Trello",
+    "help_url": "https://trello.com/app-key",
+    "secret": true
+   },
+   {
+    "key": "TRELLO_TOKEN",
+    "label_es": "Token de Trello (se genera en la misma página)",
+    "help_url": "https://trello.com/app-key",
+    "secret": true
+   }
+  ],
+  "official": false,
+  "docs": "https://github.com/delorenj/mcp-server-trello",
+  "notes": "No hay servidor MCP oficial de Trello (el de Atlassian cubre Jira/Confluence, no Trello). El README recomienda bunx pero indica que npx funciona igual. Opcional: TRELLO_BOARD_ID, TRELLO_ALLOWED_WORKSPACES."
+ },
+ {
+  "id": "asana",
+  "name": "Asana",
+  "vendor": "Asana",
+  "category": "Proyectos",
+  "description_es": "Buscar, crear y actualizar tareas, proyectos, portafolios y objetivos de Asana.",
+  "transport": "http",
+  "url": "https://mcp.asana.com/v2/mcp",
+  "auth": "oauth-manual",
+  "fields": [
+   {
+    "key": "ASANA_CLIENT_ID",
+    "label_es": "Client ID de una app registrada en la consola de desarrolladores de Asana",
+    "help_url": "https://app.asana.com/0/my-apps",
+    "secret": false
+   },
+   {
+    "key": "ASANA_CLIENT_SECRET",
+    "label_es": "Client secret de esa app",
+    "help_url": "https://app.asana.com/0/my-apps",
+    "secret": true
+   }
+  ],
+  "official": true,
+  "docs": "https://developers.asana.com/docs/using-asanas-mcp-server",
+  "notes": "Usar V2. Faro podría registrar una sola app de Asana y distribuir su client ID para dar un clic; si no, la persona crea su app. No usar V1 aunque todavía responda.",
+  "oauth_meta": {
+   "dcr": false,
+   "cimd": false,
+   "authorization_server": "https://app.asana.com"
+  }
+ },
+ {
+  "id": "monday",
+  "name": "monday.com",
+  "vendor": "monday.com",
+  "category": "Proyectos",
+  "description_es": "Consultar y actualizar tableros, elementos, columnas y actualizaciones de monday.com.",
+  "transport": "http",
+  "url": "https://mcp.monday.com/mcp",
+  "auth": "oauth-dcr",
+  "official": true,
+  "docs": "https://developer.monday.com/apps/docs/mondaycom-mcp-integration",
+  "notes": "Un clic.",
+  "oauth_meta": {
+   "dcr": true,
+   "cimd": true,
+   "authorization_server": "https://auth.monday.com/mcp"
+  }
+ },
+ {
+  "id": "clickup",
+  "name": "ClickUp",
+  "vendor": "ClickUp",
+  "category": "Proyectos",
+  "description_es": "Buscar, crear y actualizar tareas, listas, documentos y comentarios de ClickUp.",
+  "transport": "http",
+  "url": "https://mcp.clickup.com/mcp",
+  "auth": "oauth-dcr",
+  "official": true,
+  "docs": "https://developer.clickup.com/docs/connect-an-ai-assistant-to-clickups-mcp-server",
+  "notes": "Un clic. Límite de llamadas por 24 h según plan (100 en Free hasta 25.000 en Enterprise Plus).",
+  "oauth_meta": {
+   "dcr": true,
+   "cimd": false,
+   "authorization_server": "https://mcp.clickup.com"
+  }
+ },
+ {
+  "id": "linear",
+  "name": "Linear",
+  "vendor": "Linear",
+  "category": "Proyectos",
+  "description_es": "Buscar, crear y actualizar issues, proyectos, ciclos, documentos y comentarios de Linear.",
+  "transport": "http",
+  "url": "https://mcp.linear.app/mcp",
+  "auth": "oauth-dcr",
+  "official": true,
+  "docs": "https://linear.app/docs/mcp",
+  "notes": "Un clic.",
+  "oauth_meta": {
+   "dcr": true,
+   "cimd": true,
+   "authorization_server": "https://mcp.linear.app"
+  }
+ },
+ {
+  "id": "atlassian",
+  "name": "Jira y Confluence (Atlassian)",
+  "vendor": "Atlassian",
+  "category": "Proyectos",
+  "description_es": "Buscar, leer, crear y actualizar issues de Jira y páginas de Confluence (también Bitbucket y Loom).",
+  "transport": "http",
+  "url": "https://mcp.atlassian.com/v2/mcp",
+  "auth": "oauth-dcr",
+  "official": true,
+  "docs": "https://support.atlassian.com/atlassian-ai-gateway/docs/get-started-with-the-atlassian-remote-mcp-server/",
+  "notes": "Un clic. Respeta los permisos existentes de Atlassian; el administrador del sitio puede restringir el acceso. Alternativa local: uvx mcp-atlassian (comunitario, con API token).",
+  "oauth_meta": {
+   "dcr": true,
+   "cimd": true,
+   "authorization_server": "https://auth.atlassian.com/VCeDsk8ZHncYF1g234fKtc4lNipbBhu3"
+  }
+ },
+ {
+  "id": "airtable",
+  "name": "Airtable",
+  "vendor": "Airtable",
+  "category": "Datos",
+  "description_es": "Leer, crear y actualizar registros, tablas y bases de Airtable.",
+  "transport": "http",
+  "url": "https://mcp.airtable.com/mcp",
+  "auth": "oauth-dcr",
+  "official": true,
+  "docs": "https://support.airtable.com/articles/9897799762-using-the-airtable-mcp-server",
+  "notes": "Un clic. Alternativa local comunitaria: npx -y airtable-mcp-server (1.14.0) con token personal.",
+  "oauth_meta": {
+   "dcr": true,
+   "cimd": true,
+   "authorization_server": "https://airtable.com/oauth2/v1",
+   "scopes": [
+    "data.records:read",
+    "data.records:write",
+    "schema.bases:read",
+    "schema.bases:write"
+   ]
+  }
+ },
+ {
+  "id": "zapier",
+  "name": "Zapier",
+  "vendor": "Zapier",
+  "category": "Productividad",
+  "description_es": "Ejecutar acciones en miles de apps (enviar, crear, actualizar) a través de las acciones que configures en Zapier.",
+  "transport": "http",
+  "url": "https://mcp.zapier.com/api/v1/connect",
+  "auth": "oauth-dcr",
+  "official": true,
+  "docs": "https://docs.zapier.com/mcp/home",
+  "notes": "Un clic. Cada llamada exitosa consume 2 tareas del plan de Zapier. Útil como comodín para apps sin servidor MCP.",
+  "oauth_meta": {
+   "dcr": true,
+   "cimd": false,
+   "authorization_server": "https://mcp.zapier.com"
+  }
+ },
+ {
+  "id": "box",
+  "name": "Box",
+  "vendor": "Box",
+  "category": "Archivos",
+  "description_es": "Buscar, leer y consultar con IA archivos y carpetas de Box.",
+  "transport": "http",
+  "url": "https://mcp.box.com",
+  "auth": "oauth-manual",
+  "fields": [
+   {
+    "key": "BOX_CLIENT_ID",
+    "label_es": "Client ID que genera el administrador de Box al configurar la integración 'Box MCP server'",
+    "help_url": "https://developer.box.com/guides/box-mcp/remote/",
+    "secret": false
+   },
+   {
+    "key": "BOX_CLIENT_SECRET",
+    "label_es": "Client secret de esa integración",
+    "help_url": "https://developer.box.com/guides/box-mcp/remote/",
+    "secret": true
+   }
+  ],
+  "official": true,
+  "docs": "https://developer.box.com/guides/box-mcp/setup",
+  "notes": "No es de un clic: requiere un administrador de Box (en cuentas individuales la persona es su propio admin).",
+  "oauth_meta": {
+   "dcr": false,
+   "cimd": false,
+   "authorization_server": "https://api.box.com/"
+  }
+ },
+ {
+  "id": "dropbox",
+  "name": "Dropbox",
+  "vendor": "Dropbox",
+  "category": "Archivos",
+  "description_es": "Buscar, leer, crear, mover, copiar, compartir y restaurar archivos de Dropbox.",
+  "transport": "http",
+  "url": "https://mcp.dropbox.com/mcp",
+  "auth": "oauth-manual",
+  "fields": [
+   {
+    "key": "DROPBOX_CLIENT_ID",
+    "label_es": "App key de una app de Dropbox (Scoped access, con la dirección de retorno de Faro)",
+    "help_url": "https://www.dropbox.com/developers/apps",
+    "secret": false
+   },
+   {
+    "key": "DROPBOX_CLIENT_SECRET",
+    "label_es": "App secret de esa app de Dropbox",
+    "help_url": "https://www.dropbox.com/developers/apps",
+    "secret": true
+   }
+  ],
+  "official": true,
+  "docs": "https://help.dropbox.com/integrations/connect-dropbox-mcp-server",
+  "notes": "Dropbox desactivó el registro dinámico público (DCR devuelve 403 registration_not_supported salvo para socios preaprobados). Requiere crear una app propia en Dropbox App Console (Scoped access) con la redirect URI de Faro.",
+  "oauth_meta": {
+   "dcr": false,
+   "cimd": false,
+   "authorization_server": "https://www.dropbox.com"
+  }
+ },
+ {
+  "id": "github",
+  "name": "GitHub",
+  "vendor": "GitHub",
+  "category": "Desarrollo",
+  "description_es": "Leer y gestionar repositorios, issues, pull requests, Actions y código en GitHub.",
+  "transport": "http",
+  "url": "https://api.githubcopilot.com/mcp/",
+  "auth": "api-key",
+  "headers": {
+   "Authorization": "Bearer {{GITHUB_TOKEN}}"
+  },
+  "fields": [
+   {
+    "key": "GITHUB_TOKEN",
+    "label_es": "Token de acceso personal de GitHub (fine-grained recomendado)",
+    "help_url": "https://github.com/settings/personal-access-tokens/new",
+    "secret": true
+   }
+  ],
+  "official": true,
+  "docs": "https://github.com/github/github-mcp-server",
+  "notes": "Para solo lectura usar la URL .../mcp/readonly. Faro podría registrar su propia GitHub App para ofrecer OAuth de un clic. El paquete npm @modelcontextprotocol/server-github está deprecado.",
+  "oauth_meta": {
+   "dcr": false,
+   "cimd": false,
+   "authorization_server": "https://github.com/login/oauth"
+  }
+ },
+ {
+  "id": "gitlab",
+  "name": "GitLab",
+  "vendor": "GitLab",
+  "category": "Desarrollo",
+  "description_es": "Buscar y gestionar issues, merge requests, pipelines y código en GitLab.",
+  "transport": "http",
+  "url": "https://gitlab.com/api/v4/mcp",
+  "auth": "oauth-dcr",
+  "official": true,
+  "docs": "https://docs.gitlab.com/user/model_context_protocol/mcp_server/",
+  "notes": "Un clic en GitLab.com. En GitLab autogestionado la URL es https://<tu-host>/api/v4/mcp. Algunas herramientas requieren GitLab Duo Agent Platform o Ultimate, y el grupo raíz debe permitir acceso MCP.",
+  "oauth_meta": {
+   "dcr": true,
+   "cimd": false,
+   "authorization_server": "https://gitlab.com",
+   "scopes": [
+    "mcp"
+   ]
+  }
+ },
+ {
+  "id": "cloudflare",
+  "name": "Cloudflare",
+  "vendor": "Cloudflare",
+  "category": "Desarrollo",
+  "description_es": "Consultar y operar la API de Cloudflare (DNS, Workers, R2, seguridad) mediante búsqueda y ejecución de código.",
+  "transport": "http",
+  "url": "https://mcp.cloudflare.com/mcp",
+  "auth": "oauth-dcr",
+  "official": true,
+  "docs": "https://developers.cloudflare.com/agents/model-context-protocol/cloudflare/servers-for-cloudflare/",
+  "notes": "Un clic. Hay servidores específicos adicionales (docs.mcp.cloudflare.com, browser.mcp.cloudflare.com, etc.). Muy potente: conviene pedir confirmación para execute.",
+  "oauth_meta": {
+   "dcr": true,
+   "cimd": true,
+   "authorization_server": "https://mcp.cloudflare.com"
+  }
+ },
+ {
+  "id": "vercel",
+  "name": "Vercel",
+  "vendor": "Vercel",
+  "category": "Desarrollo",
+  "description_es": "Ver proyectos, despliegues y logs, buscar en la documentación y consultar analíticas de Vercel.",
+  "transport": "http",
+  "url": "https://mcp.vercel.com",
+  "auth": "oauth-dcr",
+  "official": true,
+  "docs": "https://vercel.com/docs/agent-resources/vercel-mcp",
+  "notes": "RESTRINGIDO: aunque anuncia DCR, Vercel solo acepta clientes aprobados (Claude, ChatGPT, Cursor, VS Code...). Faro debe enviar el formulario de revisión de clientes antes de ofrecerlo.",
+  "oauth_meta": {
+   "dcr": true,
+   "cimd": true,
+   "authorization_server": "https://vercel.com"
+  }
+ },
+ {
+  "id": "netlify",
+  "name": "Netlify",
+  "vendor": "Netlify",
+  "category": "Desarrollo",
+  "description_es": "Crear, desplegar y administrar sitios, variables de entorno y formularios de Netlify.",
+  "transport": "http",
+  "url": "https://netlify-mcp.netlify.app/mcp",
+  "auth": "oauth-dcr",
+  "official": true,
+  "docs": "https://docs.netlify.com/build/build-with-ai/agent-setup-guides/agent-setup-overview/",
+  "notes": "Un clic.",
+  "oauth_meta": {
+   "dcr": true,
+   "cimd": false,
+   "authorization_server": "https://netlify-mcp.netlify.app/"
+  }
+ },
+ {
+  "id": "supabase",
+  "name": "Supabase",
+  "vendor": "Supabase",
+  "category": "Desarrollo",
+  "description_es": "Consultar y administrar bases de datos, tablas, funciones edge y proyectos de Supabase.",
+  "transport": "http",
+  "url": "https://mcp.supabase.com/mcp?read_only=true",
+  "auth": "oauth-dcr",
+  "official": true,
+  "docs": "https://supabase.com/docs/guides/ai-tools/mcp",
+  "notes": "Un clic. Se propone read_only=true por defecto; añadir project_ref para limitar a un proyecto. La doc advierte riesgo de inyección de prompts.",
+  "oauth_meta": {
+   "dcr": true,
+   "cimd": false,
+   "authorization_server": "https://api.supabase.com"
+  }
+ },
+ {
+  "id": "sentry",
+  "name": "Sentry",
+  "vendor": "Sentry",
+  "category": "Desarrollo",
+  "description_es": "Buscar errores, issues y eventos de Sentry y analizarlos.",
+  "transport": "http",
+  "url": "https://mcp.sentry.dev/mcp",
+  "auth": "oauth-dcr",
+  "official": true,
+  "docs": "https://mcp.sentry.dev",
+  "notes": "Un clic.",
+  "oauth_meta": {
+   "dcr": true,
+   "cimd": true,
+   "authorization_server": "https://mcp.sentry.dev"
+  }
+ },
+ {
+  "id": "hugging-face",
+  "name": "Hugging Face",
+  "vendor": "Hugging Face",
+  "category": "Desarrollo",
+  "description_es": "Buscar modelos, datasets, Spaces, papers y documentación del Hub de Hugging Face.",
+  "transport": "http",
+  "url": "https://huggingface.co/mcp",
+  "auth": "oauth-dcr",
+  "official": true,
+  "docs": "https://huggingface.co/docs/hub/agents-mcp",
+  "notes": "Funciona anónimo; con login (OAuth) se habilitan herramientas configurables en huggingface.co/settings/mcp (Jobs, Sandboxes, Spaces).",
+  "oauth_meta": {
+   "dcr": true,
+   "cimd": true,
+   "authorization_server": "https://huggingface.co"
+  }
+ },
+ {
+  "id": "figma",
+  "name": "Figma",
+  "vendor": "Figma",
+  "category": "Diseño",
+  "description_es": "Leer diseños, variables y capturas de archivos de Figma para generar código o diagramas.",
+  "transport": "http",
+  "url": "http://127.0.0.1:3845/mcp",
+  "auth": "none",
+  "official": true,
+  "docs": "https://developers.figma.com/docs/figma-mcp-server/local-server-installation/",
+  "notes": "Requiere la app de escritorio de Figma y un asiento Dev o Full en plan de pago. El remoto (mcp.figma.com/mcp) no es de un clic para Faro hasta entrar en el catálogo (hay lista de espera)."
+ },
+ {
+  "id": "canva",
+  "name": "Canva",
+  "vendor": "Canva",
+  "category": "Diseño",
+  "description_es": "Buscar, crear, autocompletar y exportar diseños de Canva.",
+  "transport": "http",
+  "url": "https://mcp.canva.com/mcp",
+  "auth": "oauth-dcr",
+  "official": true,
+  "docs": "https://www.canva.com/help/mcp-agent-setup/",
+  "notes": "Un clic.",
+  "oauth_meta": {
+   "dcr": true,
+   "cimd": true,
+   "authorization_server": "https://mcp.canva.com"
+  }
+ },
+ {
+  "id": "hubspot",
+  "name": "HubSpot",
+  "vendor": "HubSpot",
+  "category": "Ventas y CRM",
+  "description_es": "Consultar y actualizar contactos, empresas, negocios y actividades del CRM de HubSpot.",
+  "transport": "http",
+  "url": "https://mcp.hubspot.com",
+  "auth": "oauth-manual",
+  "fields": [
+   {
+    "key": "HUBSPOT_CLIENT_ID",
+    "label_es": "Client ID de una app de usuario creada en la Developer Platform de HubSpot",
+    "help_url": "https://developers.hubspot.com/mcp",
+    "secret": false
+   },
+   {
+    "key": "HUBSPOT_CLIENT_SECRET",
+    "label_es": "Client secret de esa app",
+    "help_url": "https://developers.hubspot.com/mcp",
+    "secret": true
+   }
+  ],
+  "official": true,
+  "docs": "https://developers.hubspot.com/ai-tools/mcp",
+  "notes": "Escritura en objetos CRM (contactos, negocios, actividades); usuarios, campañas y páginas solo lectura. El paquete npm @hubspot/mcp-server es para desarrolladores de apps, no para datos del CRM.",
+  "oauth_meta": {
+   "dcr": false,
+   "cimd": false,
+   "authorization_server": "https://mcp.hubspot.com"
+  }
+ },
+ {
+  "id": "salesforce",
+  "name": "Salesforce",
+  "vendor": "Salesforce",
+  "category": "Ventas y CRM",
+  "description_es": "Consultar registros y objetos de Salesforce (cuentas, oportunidades, casos) con los permisos del usuario.",
+  "transport": "http",
+  "url": "https://api.salesforce.com/platform/mcp/v1/platform/sobject-reads",
+  "auth": "oauth-manual",
+  "fields": [
+   {
+    "key": "SF_CLIENT_ID",
+    "label_es": "Consumer key de una External Client App con scopes mcp_api y refresh_token (PKCE)",
+    "help_url": "https://developer.salesforce.com/docs/platform/hosted-mcp-servers/guide/",
+    "secret": false
+   },
+   {
+    "key": "SF_CLIENT_SECRET",
+    "label_es": "Consumer secret de esa app",
+    "help_url": "https://developer.salesforce.com/docs/platform/hosted-mcp-servers/guide/",
+    "secret": true
+   }
+  ],
+  "official": true,
+  "docs": "https://developer.salesforce.com/docs/platform/hosted-mcp-servers/guide/",
+  "notes": "Parcial. Edición Enterprise o superior (o Developer Edition); el admin habilita cada servidor en Setup → API Catalog → MCP Servers. Sandboxes usan /v1/sandbox/. Hay otros servidores (p. ej. sobject-all con escritura). El paquete npm @salesforce/mcp (DX) está deprecado.",
+  "oauth_meta": {
+   "dcr": false,
+   "cimd": false,
+   "authorization_server": "https://login.salesforce.com"
+  }
+ },
+ {
+  "id": "intercom",
+  "name": "Intercom",
+  "vendor": "Intercom",
+  "category": "Soporte",
+  "description_es": "Buscar conversaciones, contactos y artículos de Intercom, añadir notas internas y editar artículos del Help Center.",
+  "transport": "http",
+  "url": "https://mcp.intercom.com/mcp",
+  "auth": "oauth-dcr",
+  "official": true,
+  "docs": "https://developers.intercom.com/docs/guides/mcp",
+  "notes": "Un clic. Para espacios alojados en la UE usar https://mcp.eu.intercom.com/mcp (también con DCR). Los endpoints SSE están deprecados.",
+  "oauth_meta": {
+   "dcr": true,
+   "cimd": false,
+   "authorization_server": "https://mcp.intercom.com",
+   "scopes": [
+    "mcp",
+    "operator"
+   ]
+  }
+ },
+ {
+  "id": "zendesk",
+  "name": "Zendesk",
+  "vendor": "Zendesk",
+  "category": "Soporte",
+  "description_es": "Consultar y actualizar tickets y artículos de tu cuenta de Zendesk.",
+  "transport": "http",
+  "url": "https://mcp.zendesk.com/mcp",
+  "auth": "oauth-manual",
+  "official": true,
+  "docs": "https://support.zendesk.com",
+  "notes": "No destacar todavía. Sería de un clic si Faro publica un Client ID Metadata Document (CIMD). Alternativa comunitaria local: reminia/zendesk-mcp-server (subdominio + email + API token, se ejecuta clonando el repo).",
+  "oauth_meta": {
+   "dcr": false,
+   "cimd": true,
+   "authorization_server": "https://mcp.zendesk.com/mcp/oauth",
+   "scopes": [
+    "read",
+    "write"
+   ]
+  }
+ },
+ {
+  "id": "stripe",
+  "name": "Stripe",
+  "vendor": "Stripe",
+  "category": "Pagos y finanzas",
+  "description_es": "Consultar clientes, pagos, suscripciones y facturas de Stripe, crear enlaces de pago y buscar en su documentación.",
+  "transport": "http",
+  "url": "https://mcp.stripe.com",
+  "auth": "oauth-dcr",
+  "official": true,
+  "docs": "https://docs.stripe.com/mcp",
+  "notes": "Un clic. Desde diciembre de 2026 dejará de aceptar claves secretas completas o restringidas sin etiqueta Agent. Acciones sensibles (reembolsos, envíos de dinero) requieren confirmación humana en el Dashboard. Recomendado empezar en sandbox.",
+  "oauth_meta": {
+   "dcr": true,
+   "cimd": false,
+   "authorization_server": "https://access.stripe.com/mcp",
+   "scopes": [
+    "mcp"
+   ]
+  }
+ },
+ {
+  "id": "paypal",
+  "name": "PayPal",
+  "vendor": "PayPal",
+  "category": "Pagos y finanzas",
+  "description_es": "Crear y consultar facturas, órdenes, pagos, disputas y suscripciones de PayPal.",
+  "transport": "http",
+  "url": "https://mcp.paypal.com/mcp",
+  "auth": "oauth-dcr",
+  "official": true,
+  "docs": "https://developer.paypal.com/ai-tools/mcp-server",
+  "notes": "Un clic. Sandbox: https://mcp.sandbox.paypal.com/mcp (también DCR). Alternativa local: npx -y @paypal/mcp --tools=all con PAYPAL_ACCESS_TOKEN y PAYPAL_ENVIRONMENT.",
+  "oauth_meta": {
+   "dcr": true,
+   "cimd": false,
+   "authorization_server": "https://mcp.paypal.com"
+  }
+ },
+ {
+  "id": "square",
+  "name": "Square",
+  "vendor": "Square (Block)",
+  "category": "Pagos y finanzas",
+  "description_es": "Consultar pagos, pedidos, catálogo, clientes e inventario de Square.",
+  "transport": "http",
+  "url": "https://mcp.squareup.com/mcp",
+  "auth": "oauth-dcr",
+  "official": true,
+  "docs": "https://developer.squareup.com/docs/mcp",
+  "notes": "Un clic. Alternativa local: npx square-mcp-server start con ACCESS_TOKEN, SANDBOX=true y DISALLOW_WRITES=true para solo lectura (paquete sin actualizar desde 2025-04).",
+  "oauth_meta": {
+   "dcr": true,
+   "cimd": false,
+   "authorization_server": "https://mcp.squareup.com"
+  }
+ },
+ {
+  "id": "mercado-pago",
+  "name": "Mercado Pago",
+  "vendor": "Mercado Pago",
+  "category": "Pagos y finanzas",
+  "description_es": "Buscar en la documentación de Mercado Pago, gestionar aplicaciones y webhooks y crear usuarios de prueba para integraciones.",
+  "transport": "http",
+  "url": "https://mcp.mercadopago.com/mcp",
+  "auth": "oauth-dcr",
+  "official": true,
+  "docs": "https://www.mercadopago.com.ar/developers/es/docs/mcp-server/overview",
+  "notes": "Un clic. Útil para personas que integran cobros en Latinoamérica; no muestra el saldo ni movimientos personales.",
+  "oauth_meta": {
+   "dcr": true,
+   "cimd": false,
+   "authorization_server": "https://mcp.mercadopago.com/mcp"
+  }
+ },
+ {
+  "id": "shopify",
+  "name": "Shopify",
+  "vendor": "Shopify",
+  "category": "Comercio",
+  "description_es": "Gestionar productos, inventario, pedidos, clientes, descuentos y analíticas de tu tienda Shopify.",
+  "transport": "http",
+  "url": "https://setup.shopify.com/mcp",
+  "auth": "oauth-manual",
+  "official": true,
+  "docs": "https://claude.com/marketplace/connectors/shopify",
+  "notes": "Sería de un clic si Faro publica un Client ID Metadata Document (CIMD); con DCR puro no conecta. Para desarrolladores existe aparte el Dev MCP local: npx -y @shopify/dev-mcp@latest (sin autenticación, no accede a la tienda).",
+  "oauth_meta": {
+   "dcr": false,
+   "cimd": true,
+   "authorization_server": "https://setup.shopify.com/auth"
+  }
+ },
+ {
+  "id": "home-assistant",
+  "name": "Home Assistant",
+  "vendor": "Home Assistant (Open Home Foundation)",
+  "category": "Hogar",
+  "description_es": "Consultar el estado y controlar luces, enchufes, clima y otros dispositivos expuestos a Assist en tu Home Assistant.",
+  "transport": "http",
+  "url": "{{HA_URL}}/api/mcp",
+  "auth": "api-key",
+  "headers": {
+   "Authorization": "Bearer {{HA_TOKEN}}"
+  },
+  "fields": [
+   {
+    "key": "HA_URL",
+    "label_es": "Dirección de tu Home Assistant (p. ej. http://homeassistant.local:8123)",
+    "help_url": "https://www.home-assistant.io/integrations/mcp_server/",
+    "secret": false,
+    "default": "http://homeassistant.local:8123"
+   },
+   {
+    "key": "HA_TOKEN",
+    "label_es": "Token de acceso de larga duración (Perfil → Seguridad)",
+    "help_url": "https://www.home-assistant.io/docs/authentication/#your-account-profile",
+    "secret": true
+   }
+  ],
+  "official": true,
+  "docs": "https://www.home-assistant.io/integrations/mcp_server/",
+  "notes": "Hay que añadir la integración 'Model Context Protocol Server' en HA. Solo controla entidades expuestas a Assist. Alternativa comunitaria más completa: uvx ha-mcp (PyPI 9.0.0, homeassistant-ai/ha-mcp, con annotations)."
+ },
+ {
+  "id": "spotify",
+  "name": "Spotify",
+  "vendor": "Spotify (comunitario)",
+  "category": "Música y medios",
+  "description_es": "Reproducir, pausar y saltar canciones, buscar música y gestionar la cola y listas de Spotify.",
+  "transport": "stdio",
+  "auth": "oauth-manual",
+  "command": "uvx",
+  "args": [
+   "--python",
+   "3.12",
+   "--from",
+   "git+https://github.com/varunneal/spotify-mcp@a854b00b5cd917cb155ee1fa68c77d9cab360998",
+   "--with",
+   "pydantic==2.10.6",
+   "spotify-mcp"
+  ],
+  "env": {
+   "SPOTIFY_CLIENT_ID": "{{SPOTIFY_CLIENT_ID}}",
+   "SPOTIFY_CLIENT_SECRET": "{{SPOTIFY_CLIENT_SECRET}}",
+   "SPOTIFY_REDIRECT_URI": "http://127.0.0.1:8080/callback"
+  },
+  "fields": [
+   {
+    "key": "SPOTIFY_CLIENT_ID",
+    "label_es": "Client ID de una app en el panel de desarrolladores de Spotify (redirect URI http://127.0.0.1:8080/callback)",
+    "help_url": "https://developer.spotify.com/dashboard",
+    "secret": false
+   },
+   {
+    "key": "SPOTIFY_CLIENT_SECRET",
+    "label_es": "Client secret de esa app",
+    "help_url": "https://developer.spotify.com/dashboard",
+    "secret": true
+   }
+  ],
+  "official": false,
+  "docs": "https://github.com/varunneal/spotify-mcp",
+  "notes": "Requiere uv y Spotify Premium (según README). Instala desde git sin versión fija: fijar un commit en Faro. El paquete PyPI 'spotify-mcp' (0.1.0, 2024) está desactualizado respecto al repo."
+ },
+ {
+  "id": "exa",
+  "name": "Exa (búsqueda web)",
+  "vendor": "Exa",
+  "category": "Búsqueda",
+  "description_es": "Buscar en la web y leer páginas completas para responder con fuentes actuales.",
+  "transport": "http",
+  "url": "https://mcp.exa.ai/mcp",
+  "auth": "none",
+  "official": true,
+  "docs": "https://exa.ai/docs/get-started/exa-mcp",
+  "notes": "Funciona sin cuenta (límite gratuito). Para más cuota: OAuth (DCR disponible) o header x-api-key.",
+  "oauth_meta": {
+   "dcr": true,
+   "cimd": true,
+   "authorization_server": "https://auth.exa.ai"
+  }
+ },
+ {
+  "id": "brave-search",
+  "name": "Brave Search",
+  "vendor": "Brave",
+  "category": "Búsqueda",
+  "description_es": "Buscar en la web, noticias, imágenes, videos y lugares locales con el índice de Brave.",
+  "transport": "stdio",
+  "auth": "api-key",
+  "command": "npx",
+  "args": [
+   "-y",
+   "@brave/brave-search-mcp-server@2.1.4"
+  ],
+  "env": {
+   "BRAVE_API_KEY": "{{BRAVE_API_KEY}}"
+  },
+  "fields": [
+   {
+    "key": "BRAVE_API_KEY",
+    "label_es": "Clave de la API de Brave Search",
+    "help_url": "https://brave.com/search/api/",
+    "secret": true
+   }
+  ],
+  "official": true,
+  "docs": "https://github.com/brave/brave-search-mcp-server",
+  "notes": "Requiere Node. El plan gratuito de la API de Brave tiene cuota mensual limitada."
+ },
+ {
+  "id": "fetch",
+  "name": "Leer páginas web (Fetch)",
+  "vendor": "Model Context Protocol (referencia)",
+  "category": "Búsqueda",
+  "description_es": "Descargar una página web y convertirla a texto legible para que el agente la lea.",
+  "transport": "stdio",
+  "auth": "none",
+  "command": "uvx",
+  "args": [
+   "mcp-server-fetch@2026.10.24"
+  ],
+  "official": true,
+  "docs": "https://github.com/modelcontextprotocol/servers/tree/main/src/fetch",
+  "notes": "Requiere uv. Puede acceder a direcciones locales de la red; considerar bloquear IPs privadas."
+ }
+]

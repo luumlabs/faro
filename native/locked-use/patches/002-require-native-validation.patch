@@ -1,0 +1,45 @@
+--- a/Sources/FaroLockService/BrokerMain.swift
++++ b/Sources/FaroLockService/BrokerMain.swift
+@@ -19,11 +19,14 @@
+             let configuration = try LockedUseBrokerConfiguration.loadInstalled()
+             let validation = CommandLine.arguments[1] == "--serve-validation"
+             let team = try LockedUseSigningIdentity.current().teamIdentifier!
+-            // Administrator enrollment enables the backend; all installed code
+-            // still has to pass the same-team strict signature verification.
+-            _ = try LockedUseComponentValidation.current(team: team)
++            // Enrollment is not evidence that lock/unlock recovery works.
++            // Only the explicit root-owned validation profile can collect that
++            // evidence. Production requires this OS build and all code hashes.
++            let evidence = try LockedUseComponentValidation.current(team: team)
++            let validated = configuration.matchesValidation(osBuild: evidence.osBuild,
++                brokerHash: evidence.brokerHash, guardianHash: evidence.guardianHash, pluginHash: evidence.pluginHash)
+             let server = try BrokerServer(approvals: approvals, enabled: configuration.enabled,
+-                backendValidated: true, validationMode: validation)
++                backendValidated: validation || validated, validationMode: validation)
+             try server.start()
+             withExtendedLifetime(server) { dispatchMain() }
+         } catch {
+--- a/Sources/FaroLockedUseKit/LockedUseDiagnostics.swift
++++ b/Sources/FaroLockedUseKit/LockedUseDiagnostics.swift
+@@ -110,9 +110,10 @@
+         var guardianPermissions: [String: Bool] = [:]
+         if let configuration, let team = try? LockedUseSigningIdentity.current().teamIdentifier,
+            let evidence = try? LockedUseComponentValidation.current(team: team) {
+-            _ = evidence
++            let validated = configuration.matchesValidation(osBuild: evidence.osBuild,
++                brokerHash: evidence.brokerHash, guardianHash: evidence.guardianHash, pluginHash: evidence.pluginHash)
+             guardianPermissions = installedGuardianPermissions()
+-            available = configuration.enabled && policyIntact && approved
++            available = configuration.enabled && validated && policyIntact && approved
+                 && AXIsProcessTrusted() && CGPreflightScreenCaptureAccess()
+                 && guardianPermissions["accessibility"] == true && guardianPermissions["inputMonitoring"] == true
+         }
+@@ -129,7 +130,7 @@
+             guardianInputMonitoring: guardianPermissions["inputMonitoring"],
+             otherAuthorizationPlugins: others,
+             blockers: available ? [] : [
+-                "Run ocu locked-use enable and complete permissions for Faro and Faro Guardian. Installation, client approval, signed components and authentication policy must be intact."
++                "Complete Faro protected-access setup and native validation on this Mac. Installation, client approval, permissions, OS/code evidence and authentication policy must be intact."
+             ]
+         )
+     }

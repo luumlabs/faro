@@ -1,0 +1,139 @@
+--- a/Sources/FaroLockedUseKit/LockedUseStateMachine.swift
++++ b/Sources/FaroLockedUseKit/LockedUseStateMachine.swift
+@@ -96,6 +96,9 @@
+     public static let idleTimeout: TimeInterval = 30
+     public static let permitLifetime: TimeInterval = 5
+     public static let unlockTimeout: TimeInterval = 8
++    // Guard preparation has its own eight-second limit. An on-time pair of
++    // guards still needs time for loginwindow to authorize and observe the unlock.
++    private static let productionStartupTimeout: TimeInterval = 16
+     public static let validationUnlockTimeout: TimeInterval = 20
+     private let startupTimeout: TimeInterval
+     public var startupDeadline: TimeInterval? {
+@@ -105,7 +108,7 @@
+     public static let maximumLease: TimeInterval = 300
+ 
+     public init(validationWait: Bool = false) {
+-        startupTimeout = validationWait ? Self.validationUnlockTimeout : Self.unlockTimeout
++        startupTimeout = validationWait ? Self.validationUnlockTimeout : Self.productionStartupTimeout
+     }
+ 
+     public mutating func restoreForRelock(owner: Owner, fullyReleased: Bool) {
+--- a/Sources/FaroLockedUseKit/LockedUseBrokerCoordinator.swift
++++ b/Sources/FaroLockedUseKit/LockedUseBrokerCoordinator.swift
+@@ -103,9 +103,11 @@
+         case .beginUnshieldedDiagnostic, .endUnshieldedDiagnostic:
+             throw Failure.denied
+         case .status:
+-            // Only the owner may acknowledge a manual unlock, using a native
+-            // session observation matching its kernel connection identity.
+-            if (isOwner(context) || context.role == .observer && sameSession(context)), phase == .awaitingManualUnlock, let session = message.session {
++            // A late loginwindow transition under cover is still part of
++            // recovery. A manual unlock can only be observed after both guards
++            // acknowledge the return to the native lock screen.
++            if (isOwner(context) || context.role == .observer && sameSession(context)),
++               phase == .awaitingManualUnlock, isFullyReleased, let session = message.session {
+                 try check(session: session, context: context)
+                 try apply(machine.observe(session: session, now: now))
+             }
+@@ -182,7 +184,7 @@
+             if phase == .relocking, agentDrained, unlockWorkDrained, !everGranted || observedUnlocked, let owner {
+                 try machine.confirmQuiescence(owner: owner)
+             }
+-            try apply(machine.observe(session: session, now: now))
++            if phase != .awaitingManualUnlock { try apply(machine.observe(session: session, now: now)) }
+             return reply(message, context: context)
+         case .guardianReleased:
+             guard isGuardian(context), message.leaseID == leaseID, releaseSent,
+@@ -222,7 +224,7 @@
+                 if phase == .relocking, agentDrained, !everGranted || observedUnlocked, let owner {
+                     try machine.confirmQuiescence(owner: owner)
+                 }
+-                try apply(machine.observe(session: session, now: now))
++                if phase != .awaitingManualUnlock { try apply(machine.observe(session: session, now: now)) }
+             }
+             return reply(message, context: context)
+         case .watchdogReleased:
+--- a/Tests/FaroLockedUseKitTests/LockedUseTests.swift
++++ b/Tests/FaroLockedUseKitTests/LockedUseTests.swift
+@@ -18,15 +18,28 @@
+         XCTAssertEqual(try machine.guardsPrepared(guards, now: 100.1, deferPermitUntilClaim: true), [.requestUnlock])
+         XCTAssertNil(machine.permit)
+         XCTAssertThrowsError(try machine.consumePermit(id: UUID(), owner: owner, now: 100.2))
+-        for second in 1...6 { _ = try machine.heartbeat(guards, now: 100 + Double(second)) }
+-        let effects = try machine.authorizationRequested(now: 106.1)
++        for second in 1...11 { _ = try machine.heartbeat(guards, now: 100 + Double(second)) }
++        let effects = try machine.authorizationRequested(now: 111.1)
+         guard case let .issuePermit(permit) = effects.first else { return XCTFail("permit missing") }
+-        XCTAssertEqual(permit.deadline, 108, accuracy: 0.001)
+-        XCTAssertThrowsError(try machine.authorizationRequested(now: 106.2))
+-        // A late claim must not extend the original eight-second startup cap.
+-        _ = try machine.heartbeat(guards, now: 107)
+-        XCTAssertTrue(try machine.tick(now: 108).contains(.cancelUnlock))
++        XCTAssertEqual(permit.deadline, 116, accuracy: 0.001)
++        XCTAssertThrowsError(try machine.authorizationRequested(now: 111.2))
++        // A late claim must not extend the original startup cap.
++        for second in 12...15 { _ = try machine.heartbeat(guards, now: 100 + Double(second)) }
++        XCTAssertTrue(try machine.tick(now: 116).contains(.cancelUnlock))
+         XCTAssertEqual(machine.stopReason, .unlockTimeout)
++    }
++
++    func testOnTimeGuardsLeaveTimeForLoginwindowToComplete() throws {
++        var machine = LockedUseStateMachine()
++        _ = try machine.begin(owner: owner, session: session(.locked), prerequisites: ready, now: 100)
++        _ = try machine.guardsPrepared(guards, now: 107.4, deferPermitUntilClaim: true)
++        _ = try machine.authorizationRequested(now: 107.7)
++        let permit = try XCTUnwrap(machine.permit)
++        try machine.consumePermit(id: permit.id, owner: owner, now: 107.8)
++        XCTAssertEqual(try machine.tick(now: 108), [])
++        _ = try machine.heartbeat(guards, now: 108.6)
++        XCTAssertEqual(try machine.observe(session: session(.unlocked), now: 109.6), [.revokePermit])
++        XCTAssertEqual(machine.phase, .active)
+     }
+ 
+     func testCancelledProtectedWaitingCannotIssueALatePermit() throws {
+--- a/Tests/FaroLockedUseKitTests/LockedUseRecoveryTests.swift
++++ b/Tests/FaroLockedUseKitTests/LockedUseRecoveryTests.swift
+@@ -63,10 +63,17 @@
+         let released = try broker.handle(.init(operation: .guardianReport, leaseID: lease, session: locked, guards: guards, unlockWorkPending: false), context: guardian, now: 1.6)
+         XCTAssertEqual(released.phase, .awaitingManualUnlock)
+         XCTAssertTrue(released.effects.contains("releaseGuards"))
++        let observer = context(.observer, 5)
++        _ = try broker.handle(.init(operation: .status, session: unlocked), context: observer, now: 1.61)
++        XCTAssertEqual(broker.phase, .awaitingManualUnlock)
++        _ = try broker.handle(.init(operation: .guardianReport, leaseID: lease, session: unlocked, guards: guards),
++                              context: guardian, now: 1.62)
++        XCTAssertEqual(broker.phase, .awaitingManualUnlock)
+         _ = try broker.handle(.init(operation: .guardianReleased, leaseID: lease), context: guardian, now: 1.7)
++        _ = try broker.handle(.init(operation: .status, session: unlocked), context: observer, now: 1.71)
++        XCTAssertEqual(broker.phase, .awaitingManualUnlock)
+         _ = try broker.handle(.init(operation: .watchdogReleased, leaseID: lease), context: watchdog, now: 1.8)
+         XCTAssertTrue(broker.isFullyReleased)
+-        let observer = context(.observer, 5)
+         _ = try broker.handle(.init(operation: .status, session: unlocked), context: observer, now: 1.9)
+         XCTAssertEqual(broker.phase, .idle)
+     }
+--- a/Sources/FaroLockedUseKit/LockedUseDiagnostics.swift
++++ b/Sources/FaroLockedUseKit/LockedUseDiagnostics.swift
+@@ -191,7 +191,7 @@
+         try LockedUseActionScope.validate()
+         return
+     case .locked:
+-        throw ComputerUseError.stateUnavailable("The Mac is locked and this GUI request has no active Locked Use lease. Enable and validate Locked Use in the signed app, or unlock normally; run `ocu locked-use status --json` for diagnostics.")
++        throw ComputerUseError.stateUnavailable("The Mac is locked and this GUI request has no active Locked Use lease. Set up Protected access in Faro settings, or unlock the Mac normally.")
+     case .unavailable:
+         throw ComputerUseError.stateUnavailable("No completed GUI session for the current console user is available. Computer Use cannot operate a login, switched-user, or unknown session.")
+     }
+--- a/Tests/FaroLockedUseKitTests/LockedUseComponentVersionTests.swift
++++ b/Tests/FaroLockedUseKitTests/LockedUseComponentVersionTests.swift
+@@ -5,8 +5,8 @@
+ final class LockedUseComponentVersionTests: XCTestCase {
+     func testOldDevelopmentInstallationSuggestsExplicitReinstall() {
+         let advice = LockedUseDiagnostics.versionAdvice(installed: "0.0.1", bundled: "1.1.0")
+-        XCTAssertTrue(advice?.contains("ocu locked-use disable") == true)
+-        XCTAssertTrue(advice?.contains("ocu locked-use enable") == true)
++        XCTAssertTrue(advice?.contains("Remove and set up protected access again") == true)
++        XCTAssertTrue(advice?.contains("Faro settings") == true)
+     }
+     func testMatchingOrUnknownVersionsDoNotSuggestReplacingComponents() {
+         XCTAssertNil(LockedUseDiagnostics.versionAdvice(installed: "1.1.0", bundled: "1.1.0"))

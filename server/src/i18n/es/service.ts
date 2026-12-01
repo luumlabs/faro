@@ -1,0 +1,18 @@
+export default {
+  proveedorDesconocidoId: 'Proveedor desconocido: {id}',
+  modeloLocal: 'Modelo local',
+  labelSeConectaIniciando: '{label} se conecta iniciando sesión, no con una llave.',
+  laUrlDelServidorNoEsValida: 'La URL del servidor no es válida',
+  laUrlDelServidorDebeEmpezar: 'La URL del servidor debe empezar con http:// o https://',
+  cambiasteElServidorDeLabel: 'Cambiaste el servidor de {label}: vuelve a escribir la API key para usarla con {host}.',
+  labelNoTieneApiKey: '{label} no tiene API key configurada. Agrégala en Ajustes → Modelos.',
+  esteProveedorSeConecta: 'Este proveedor se conecta iniciando sesión.',
+  direccionDeProveedorNoValida: 'Dirección de proveedor no válida.',
+  usaUnaDireccionHttpsSin: 'Usa una dirección HTTPS sin credenciales ni parámetros para un proveedor remoto.',
+  introduceUnaClaveNuevaPara: 'Introduce una clave nueva para cambiar el servidor.',
+  introduceLaClaveDelProveedor: 'Introduce la clave del proveedor.',
+  noSePudoComprobarLaConexion: 'No se pudo comprobar la conexión. Revisa la dirección e inténtalo de nuevo.',
+  elProveedorNoDevolvioModelos: 'El proveedor no devolvió modelos disponibles. Revisa el acceso de tu cuenta.',
+  elProveedorRechazoLaClave: 'El proveedor rechazó la clave. Revisa la clave y sus permisos.',
+  elProveedorNoRespondio: 'El proveedor no respondió correctamente. La conexión anterior se conserva.',
+}

@@ -1,0 +1,552 @@
+/*
+ * Las tarjetas: lo único de Faro que lleva botones, porque es lo único que espera su mano (un permiso, una pregunta).
+ * Las mismas en la Bitácora y dentro de la conversación: una hoja levantada sobre el papel, y la de un permiso con la
+ * luz de la lámpara en su esquina, para que no se confunda con nada de lo que Faro hace por su cuenta.
+ */
+.ask {
+  padding: 20px 22px 18px;
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border-radius: var(--r-l);
+  box-shadow: var(--glass-edge), var(--lift-1);
+}
+.ask + .ask {
+  margin-top: 12px;
+}
+.ask-what {
+  font: var(--t-lead);
+  text-wrap: pretty;
+}
+.ask-why {
+  margin-top: 6px;
+  font: var(--t-small);
+  color: var(--ink-soft);
+}
+.ask-answers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+.ask-answers .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+/* Bajo los botones de «Te toca»: una línea para decírselo con sus palabras; se envía y devuelve el control. */
+.ask-say {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin-top: 12px;
+}
+.ask-say input {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 0 6px;
+  font: var(--t-body);
+  color: var(--ink);
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--line-strong);
+  border-radius: 0;
+  outline: none;
+}
+.ask-say input:focus {
+  border-bottom-color: var(--lamp);
+}
+.ask-say input::placeholder {
+  color: var(--ink-faint);
+}
+.ask-say .link {
+  margin-top: 0;
+  flex: none;
+}
+.ask-say .link:disabled {
+  opacity: 0.45;
+}
+/* La casilla de un código de verificación: sus cifras se leen una a una, a la misma anchura. */
+.ask-code input {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.08em;
+}
+.ask-code input::placeholder {
+  letter-spacing: normal;
+}
+.btn {
+  padding: 9px 16px 10px;
+  font: 500 0.875rem/1.1 var(--sans);
+  color: var(--ink);
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  transition:
+    background var(--quick) var(--spring),
+    box-shadow var(--quick) var(--spring),
+    color var(--quick) var(--spring),
+    transform var(--tap) var(--spring);
+}
+.btn:hover {
+  background: var(--line);
+}
+.btn:active {
+  transform: scale(0.965);
+}
+.btn.primary {
+  color: var(--paper);
+  background: var(--ink);
+  box-shadow: none;
+}
+.btn.primary:hover {
+  background: color-mix(in srgb, var(--ink) 88%, var(--paper));
+  transform: translateY(-0.5px);
+}
+.btn.primary:active {
+  transform: scale(0.965);
+}
+.btn.quiet {
+  color: var(--ink-soft);
+  box-shadow: none;
+}
+.btn.quiet:hover {
+  color: var(--ink);
+}
+/* Lo que lleva a Faro (hablarle, seguir con él): su sol. */
+.btn.sun {
+  color: var(--on-beam);
+  background: var(--beam);
+  box-shadow: 0 1px 2px rgb(var(--shade) / 0.12), 0 8px 18px -10px color-mix(in srgb, var(--beam) 70%, transparent);
+}
+.btn.sun:hover {
+  background: color-mix(in srgb, var(--beam) 90%, var(--ink));
+  transform: translateY(-0.5px);
+}
+.btn.sun:active {
+  transform: scale(0.965);
+}
+.btn.picked {
+  color: var(--lamp-ink);
+  background: var(--lamp-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lamp) 55%, transparent);
+}
+
+/* Las tarjetas (un permiso, una pregunta): dentro de la Bitácora y dentro de la conversación. */
+.ask.busy {
+  opacity: 0.6;
+  pointer-events: none;
+  transition: opacity var(--calm) var(--ease);
+}
+.ask-who {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 8px;
+  font: var(--t-label);
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+  color: var(--lamp-ink);
+}
+/* Un permiso lleva la luz de la lámpara: su filo en oro y un resplandor en la esquina por la que se empieza a leer. */
+.permit {
+  position: relative;
+  background:
+    radial-gradient(90% 80% at 0% 0%, color-mix(in srgb, var(--lamp-soft) 70%, transparent), transparent 55%),
+    var(--glass-strong);
+  box-shadow:
+    var(--glass-edge),
+    inset 0 0 0 1px color-mix(in srgb, var(--lamp) 22%, transparent),
+    var(--lift-1);
+}
+/* Lo que paga, solo en su línea; debajo, a quién y dónde, en voz más baja. */
+.permit-amount {
+  display: block;
+  font-size: 1.5rem;
+  letter-spacing: -0.01em;
+}
+.permit-where {
+  display: block;
+  margin-top: 3px;
+  font: 400 0.9375rem/1.4 var(--sans);
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+.ask-rows {
+  display: grid;
+  gap: 5px;
+  margin: 12px 0 0;
+  font: var(--t-small);
+}
+.ask-row {
+  display: grid;
+  grid-template-columns: 7.5rem 1fr;
+  gap: 12px;
+}
+.ask-row dt {
+  color: var(--ink-faint);
+}
+.ask-row dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.ask-row dd.mono {
+  font: 0.8125rem/1.5 var(--mono);
+}
+.ask-letter {
+  margin-top: 12px;
+  padding: 12px 14px;
+  font: var(--t-body);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--paper);
+  border-radius: var(--r-s);
+  box-shadow: inset 0 0 0 1px var(--line);
+  /* Entero o cortado con «Ver entero»: nunca un trozo escondido tras un desplazamiento que no se ve. */
+}
+/*
+ * Un agente que Faro propone: su emblema dibujado junto a su nombre y su línea, lo que podrá usar, y —si se abre— cómo
+ * trabajará. Sin marco propio: es la misma tarjeta de una pregunta.
+ */
+.ask-agent {
+  margin-top: 14px;
+}
+.ask-agent-who {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.ask-agent-who .mk {
+  --mk-size: 2.5rem;
+  height: 2.5rem;
+  vertical-align: middle;
+}
+.ask-agent-name {
+  font: var(--t-body);
+  font-weight: 600;
+}
+.ask-agent-line {
+  font: var(--t-small);
+  color: var(--ink-faint);
+  text-wrap: pretty;
+}
+.ask-agent-can {
+  margin-top: 10px;
+  font: var(--t-small);
+  color: var(--ink-soft);
+  text-wrap: pretty;
+}
+.ask-agent-more {
+  margin-top: 8px;
+}
+.ask-agent-more summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: var(--t-small);
+  color: var(--ink-soft);
+  cursor: pointer;
+  list-style: none;
+}
+/* «Sus instrucciones», con el dedo: 44 pt de alto sin que la tarjeta crezca. */
+@media (pointer: coarse) {
+  .ask-agent-more summary {
+    position: relative;
+  }
+  .ask-agent-more summary::before {
+    content: '';
+    position: absolute;
+    inset: -12px 0;
+  }
+}
+.ask-agent-more summary::-webkit-details-marker {
+  display: none;
+}
+.ask-agent-more summary:hover {
+  color: var(--ink);
+}
+.ask-agent-more .chev {
+  transition: transform var(--calm) var(--ease);
+}
+.ask-agent-more[open] .chev {
+  transform: rotate(90deg);
+}
+.ask-agent-more p {
+  margin-top: 6px;
+  font: var(--t-small);
+  color: var(--ink-soft);
+  white-space: pre-wrap;
+}
+.ask-note {
+  margin-top: 12px;
+  padding: 7px 11px 8px;
+  font: var(--t-small);
+  color: var(--lamp-ink);
+  background: color-mix(in srgb, var(--lamp-soft) 62%, transparent);
+  border-radius: 10px;
+}
+.ask-proof {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font: var(--t-small);
+  color: var(--ink-faint);
+  margin-left: auto;
+}
+.ask-error {
+  margin-top: 10px;
+  font: var(--t-small);
+  color: var(--warn);
+}
+/* «Enviar tal cual» at the end of the sentence that says her words were held: a word of that line, in ink, not a new line. */
+.ask-error .link {
+  margin-top: 0;
+}
+.link {
+  margin-top: 8px;
+  font: var(--t-small);
+  color: var(--ink-soft);
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+.link:hover {
+  color: var(--ink);
+}
+.permit-always {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  font: var(--t-small);
+}
+.permit-always .faint {
+  margin-top: 4px;
+  color: var(--ink-faint);
+}
+.permit-cap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  color: var(--ink-soft);
+}
+.permit-cap input,
+.ask-write input,
+.dev-form input {
+  /* Un campo de una línea es una línea de tinta, como su nombre en la bienvenida. */
+  padding: 6px 0 7px;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: 0 1px 0 var(--line-strong);
+  outline: 0;
+  cursor: text;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.permit-cap input {
+  width: 7rem;
+}
+.permit-cap input:focus,
+.ask-write input:focus,
+.dev-form input:focus {
+  box-shadow: 0 1.5px 0 var(--lamp);
+}
+.ask-write {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+.ask-write input {
+  flex: 1 1 12rem;
+}
+/* What can be done about a line that says something is not working (Bitácora, Ajustes), on its own line: the one
+   thing to press and, in the Bitácora, «Ahora no» beside it. */
+.health-acts {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 10px;
+  margin-bottom: 4px;
+}
+.health-do {
+  display: flex;
+  margin-top: 10px;
+  margin-bottom: 4px;
+}
+.health-acts .health-do {
+  margin: 0;
+}
+.btn:disabled {
+  opacity: 0.5;
+}
+
+/* Lo que le queda al permiso: dicho en el tono de la tarjeta, sin alarma. */
+.ask-left {
+  margin-left: auto;
+  color: var(--lamp-ink);
+  letter-spacing: 0.04em;
+}
+.faint {
+  color: var(--ink-faint);
+}
+.permit-site {
+  font-weight: 500;
+  color: var(--ink);
+}
+.vault-changes {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+}
+.vault-change {
+  padding: 13px 15px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--paper) 60%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 9%, transparent);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .vault-change {
+    background: rgba(0, 0, 0, 0.22);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09);
+  }
+}
+:root[data-theme='dark'] .vault-change {
+  background: rgba(0, 0, 0, 0.22);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09);
+}
+.vault-item {
+  font: var(--t-body);
+  font-weight: 560;
+}
+.vault-change .ask-rows {
+  margin-top: 8px;
+}
+
+/* Avisos flotantes: burbujas Liquid Glass difuso que entran y se desvanecen con fluidez en cualquier modo. */
+.notices {
+  position: fixed;
+  z-index: 65;
+  left: 50%;
+  top: calc(var(--top, 52px) + 8px);
+  transform: translateX(-50%);
+  display: grid;
+  gap: 8px;
+  width: min(92vw, 30rem);
+  pointer-events: none;
+}
+.notices > * {
+  pointer-events: auto;
+}
+.notice {
+  padding: 12px 16px 13px;
+  font: var(--t-small);
+  text-align: left;
+  color: var(--ink);
+  background: linear-gradient(
+    158deg,
+    color-mix(in srgb, var(--paper-raised) 82%, transparent),
+    color-mix(in srgb, var(--paper) 72%, transparent)
+  );
+  -webkit-backdrop-filter: blur(36px) saturate(1.7);
+  backdrop-filter: blur(36px) saturate(1.7);
+  border-radius: 18px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.78),
+    inset 0 -1px 0 rgba(17, 17, 16, 0.04),
+    0 0 0 1px rgba(17, 17, 16, 0.1),
+    0 18px 46px -18px rgb(var(--shade) / 0.3);
+  animation: notice-in 420ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  transition: transform var(--tap) var(--spring);
+}
+.notice:active {
+  transform: scale(0.985);
+}
+.notice.is-leaving {
+  pointer-events: none;
+  animation: notice-out 320ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .notice {
+    background: linear-gradient(
+      158deg,
+      color-mix(in srgb, var(--paper-raised) 76%, transparent),
+      color-mix(in srgb, var(--paper) 66%, transparent)
+    );
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.16),
+      inset 0 -1px 0 rgba(0, 0, 0, 0.36),
+      0 0 0 1px rgba(242, 240, 235, 0.15),
+      0 22px 54px -18px rgba(0, 0, 0, 0.76);
+  }
+}
+:root[data-theme='dark'] .notice {
+  background: linear-gradient(
+    158deg,
+    color-mix(in srgb, var(--paper-raised) 76%, transparent),
+    color-mix(in srgb, var(--paper) 66%, transparent)
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.36),
+    0 0 0 1px rgba(242, 240, 235, 0.15),
+    0 22px 54px -18px rgba(0, 0, 0, 0.76);
+}
+.notice b {
+  font-weight: 560;
+  color: var(--ink);
+}
+.notice-memory::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 9px;
+  border-radius: 50%;
+  background: var(--beam);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--beam) 18%, transparent);
+  vertical-align: 1px;
+}
+.notice.bad b {
+  color: var(--warn);
+}
+@keyframes notice-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -14px, 0) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+@keyframes notice-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, -10px, 0) scale(0.96);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .notice,
+  .notice.is-leaving {
+    animation: none;
+  }
+}
+:root[data-still] .notice,
+:root[data-still] .notice.is-leaving {
+  animation: none;
+}
+
+/* Un aviso que llega mientras mira Faro: su título y, debajo, una frase. Se toca para ir a lo que señala. */
+.notice-told {
+  display: grid;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+.notice-told span {
+  color: var(--ink-soft);
+}

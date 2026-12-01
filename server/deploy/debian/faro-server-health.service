@@ -1,0 +1,6 @@
+[Unit]
+Description=Restart the Faro base when it stops answering
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/faro-server/faro-server-health

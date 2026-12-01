@@ -1,0 +1,99 @@
+--- a/Plugin/TaskVerifier.swift
++++ b/Plugin/TaskVerifier.swift
+@@ -4,7 +4,7 @@
+ import LightweightCodeRequirements
+ 
+ /// Kernel-backed live verification avoids CMS/keychain work in the lock-screen
+-/// helper. IDs alone are insufficient: require Developer ID validation and
++/// helper. IDs alone are insufficient: require the build's Apple signing category and
+ /// live hardened/signature flags, then reject injection entitlements.
+ @_cdecl("faro_verify_broker_task")
+ public func verifyBrokerTask(_ bytes: UnsafeRawPointer?, _ teamBytes: UnsafePointer<CChar>?) -> Int32 {
+@@ -15,11 +15,16 @@
+     var token = audit_token_t()
+     withUnsafeMutableBytes(of: &token) { $0.copyMemory(from: UnsafeRawBufferPointer(start: bytes, count: 32)) }
+     guard let task = SecTaskCreateWithAuditToken(nil, token) else { return -3 }
++    #if FARO_APPLE_DEVELOPMENT
++    let category: ValidationCategory.Value = .development
++    #else
++    let category: ValidationCategory.Value = .developerID
++    #endif
+     do {
+         let requirement = try ProcessCodeRequirement.allOf {
+             SigningIdentifier("com.faro.locked-use.broker")
+             TeamIdentifier(team)
+-            ValidationCategory(.developerID)
++            ValidationCategory(category)
+             ProcessCodeSigningFlags.isSuperset(of: [.isDynamicallyValid, .isSigned, .isHardenedRuntimeEnforced, .isLibraryValidationRequired])
+         }
+         guard try SecTaskValidateForRequirement(task: task, requirement: requirement) else { return 0 }
+--- a/Plugin/RemotePlugin.m
++++ b/Plugin/RemotePlugin.m
+@@ -16,7 +16,7 @@
+ #include <bsm/libbsm.h>
+ 
+ #ifndef Faro_SIGNING_TEAM
+-#error "Remote mechanism requires a fixed Developer ID signing team"
++#error "Remote mechanism requires a fixed Apple signing team"
+ #endif
+ 
+ extern int32_t faro_verify_broker_task(const void *auditToken, const char *team);
+@@ -58,44 +58,9 @@
+     int32_t taskStatus = faro_verify_broker_task(peer.audit_token, Faro_SIGNING_TEAM);
+     os_log_t taskLogger = os_log_create("com.faro.locked-use", "AuthorizationMechanism");
+     os_log_with_type(taskLogger, OS_LOG_TYPE_DEFAULT, "brokerTaskVerification status=%{public}d", taskStatus);
+-    // Older systems retain the legacy verifier. A modern failure never falls
+-    // back to a weaker identifier-only or on-disk check.
+-    if (taskStatus != -1) return taskStatus == 1;
+-    NSData *audit = [NSData dataWithBytes:peer.audit_token length:sizeof(peer.audit_token)];
+-    NSDictionary *attributes = @{(__bridge NSString *)kSecGuestAttributeAudit: audit};
+-    SecCodeRef guest = NULL;
+-    SecRequirementRef requirement = NULL;
+-    SecStaticCodeRef staticCode = NULL;
+-    CFDictionaryRef info = NULL;
+-    CFStringRef text = CFSTR("identifier \"com.faro.locked-use.broker\" and anchor apple generic and certificate leaf[subject.OU] = \"" Faro_SIGNING_TEAM "\"");
+-    os_log_t logger = os_log_create("com.faro.locked-use", "AuthorizationMechanism");
+-    OSStatus guestStatus = SecCodeCopyGuestWithAttributes(NULL, (__bridge CFDictionaryRef)attributes, kSecCSDefaultFlags, &guest);
+-    OSStatus requirementStatus = errAuthorizationInternal, validityStatus = errAuthorizationInternal;
+-    OSStatus staticStatus = errAuthorizationInternal, infoStatus = errAuthorizationInternal;
+-    if (guestStatus == errSecSuccess) requirementStatus = SecRequirementCreateWithString(text, kSecCSDefaultFlags, &requirement);
+-    if (requirementStatus == errSecSuccess) validityStatus = SecCodeCheckValidity(guest, kSecCSDefaultFlags, requirement);
+-    if (validityStatus == errSecSuccess) staticStatus = SecCodeCopyStaticCode(guest, kSecCSDefaultFlags, &staticCode);
+-    if (staticStatus == errSecSuccess) infoStatus = SecCodeCopySigningInformation(staticCode, kSecCSSigningInformation, &info);
+-    os_log_with_type(logger, OS_LOG_TYPE_DEFAULT, "brokerVerification guest=%{public}d requirement=%{public}d validity=%{public}d static=%{public}d info=%{public}d",
+-        (int)guestStatus, (int)requirementStatus, (int)validityStatus, (int)staticStatus, (int)infoStatus);
+-    bool valid = infoStatus == errSecSuccess;
+-    if (valid) {
+-        NSDictionary *metadata = (__bridge NSDictionary *)info;
+-        unsigned int flags = [metadata[(__bridge NSString *)kSecCodeInfoFlags] unsignedIntValue];
+-        NSDictionary *entitlements = metadata[(__bridge NSString *)kSecCodeInfoEntitlementsDict];
+-        valid = (flags & kSecCodeSignatureRuntime) != 0;
+-        for (NSString *key in @[@"get-task-allow", @"com.apple.security.get-task-allow",
+-            @"com.apple.security.cs.disable-library-validation", @"com.apple.security.cs.allow-dyld-environment-variables",
+-            @"com.apple.security.cs.allow-unsigned-executable-memory"]) {
+-            if ([entitlements[key] boolValue]) valid = false;
+-        }
+-        valid = valid && SecCodeCheckValidity(guest, kSecCSDefaultFlags, requirement) == errSecSuccess;
+-    }
+-    if (info) CFRelease(info);
+-    if (staticCode) CFRelease(staticCode);
+-    if (requirement) CFRelease(requirement);
+-    if (guest) CFRelease(guest);
+-    return valid;
++    // Keep authorization in the kernel's live code requirement path. The
++    // installer requires the OS that supports it, with no weaker fallback.
++    return taskStatus == 1;
+ }
+ 
+ static NSDictionary *exchange(int fd, NSString *operation, NSDictionary *extra, double deadline) {
+--- a/Sources/FaroLockInstaller/InstallerMain.swift
++++ b/Sources/FaroLockInstaller/InstallerMain.swift
+@@ -19,7 +19,7 @@
+ struct InstallerMain {
+     static func main() {
+         do {
+-            guard geteuid() == 0 else { throw InstallError.untrusted }
++            guard #available(macOS 14.4, *), geteuid() == 0 else { throw InstallError.untrusted }
+             // The administrator staging shell is deliberately private. System
+             // client traversal must not inherit that shell's umask 077.
+             _ = umask(0o022)

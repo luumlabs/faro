@@ -1,0 +1,22 @@
+#!/bin/sh
+set -eu
+export PATH="/opt/faro/bin:$PATH"
+export FARO_TSNET_BIN="${FARO_TSNET_BIN:-/opt/faro/bin/faro-tsnet}"
+if [ "${1:-}" = serve ]; then
+  messages=${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}
+  if [ -z "${FARO_SYSTEM_LANGUAGES:-}" ]; then
+    case "${messages%%.*}" in
+      C|POSIX) FARO_SYSTEM_LANGUAGES= ;;
+      *)
+        # gettext orders languages with colons. Faro accepts comma-separated tags.
+        FARO_SYSTEM_LANGUAGES=$(printf '%s\n' "${LANGUAGE:+$LANGUAGE:}$messages" | LC_ALL=C sed 's/[.@][^:]*//g; s/:/,/g')
+        ;;
+    esac
+  fi
+  FARO_SYSTEM_LOCALE=${FARO_SYSTEM_LOCALE:-${LC_ALL:-${LC_TIME:-${LANG:-}}}}
+  export FARO_SYSTEM_LANGUAGES FARO_SYSTEM_LOCALE
+fi
+if [ "$#" -eq 2 ] && [ "$1" = claude ] && [ "$2" = login ]; then
+  exec "/opt/faro/bin/claude-login.command"
+fi
+exec /opt/faro/bin/node /opt/faro/server/dist/faro-server.js "$@"

@@ -1,0 +1,5 @@
+# This guest image is built with server/deploy/desktop as its context.
+**
+!bridge.py
+!desktop_session.py
+!session.sh

@@ -1,0 +1,12 @@
+#!/bin/sh
+set -eu
+[ "$1" = configure ] || exit 0
+profile=/etc/apparmor.d/faro-base
+source=/usr/share/faro-base/faro-base.apparmor
+# Debian releases with older parsers do not implement the userns rule.
+[ -f /etc/apparmor.d/abi/4.0 ] && command -v apparmor_parser >/dev/null || exit 0
+if [ ! -e "$profile" ] && [ ! -L "$profile" ]; then
+    ln -s "$source" "$profile"
+fi
+[ -r /sys/kernel/security/apparmor/profiles ] || exit 0
+apparmor_parser -r "$profile"

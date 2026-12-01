@@ -1,0 +1,23 @@
+[Unit]
+Description=Faro personal base
+# A base that is running but no longer answers is restarted (faro-server-health.timer comes and goes with it).
+Wants=faro-server-health.timer
+
+[Service]
+ExecStart=/usr/bin/faro-server serve
+# A successful start means local clients can already reach the owner API.
+ExecStartPost=/bin/sh -c 'while kill -0 "$$MAINPID" 2>/dev/null; do \
+    /usr/bin/faro-server health 2>/dev/null && exit 0; \
+    sleep 0.25; \
+    done; exit 1'
+# Opening the database checks it and copies it before a migration, which takes minutes on a big one or a slow disk:
+# the time the Mac gives it (desktop/src/server.ts), not systemd's 90 seconds, which would kill it and start it over.
+TimeoutStartSec=10min
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=30s
+UMask=0077
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

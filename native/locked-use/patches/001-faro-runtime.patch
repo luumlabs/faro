@@ -1,0 +1,161 @@
+--- a/Sources/FaroLockedUseKit/LockedUseConnection.swift
++++ b/Sources/FaroLockedUseKit/LockedUseConnection.swift
+@@ -5,10 +5,11 @@
+ 
+ /// One authenticated Broker connection per app-agent client. Only GUI requests
+ /// acquire a lease; inventory, diagnostics and protocol discovery do not unlock.
+-final class LockedUseConnection: @unchecked Sendable {
++public final class LockedUseConnection: @unchecked Sendable {
+     private let mutex = NSLock()
+     private let logger = Logger(subsystem: "com.faro.locked-use", category: "AgentRecovery")
+     private let clientSocket: Int32
++    private let onStop: @Sendable () -> Void
+     private var broker: LockedUseIPCClient?
+     private var lease: UUID?
+     private var guardian: Process?
+@@ -26,13 +27,26 @@
+         _exit(70)
+     }
+ 
+-    init(clientSocket: Int32) {
++    public init(clientSocket: Int32, onStop: @escaping @Sendable () -> Void = {}) {
++        self.onStop = onStop
+         self.clientSocket = dup(clientSocket)
+         if self.clientSocket >= 0 { _ = fcntl(self.clientSocket, F_SETFD, FD_CLOEXEC) }
+     }
+     deinit { if clientSocket >= 0 { Darwin.close(clientSocket) } }
+ 
+     func perform<T>(_ body: () throws -> T) throws -> T {
++        try beginAction()
++        defer { endAction() }
++        mutex.lock(); let scoped = lease != nil; mutex.unlock()
++        if scoped {
++            return try LockedUseActionScope.withValidator({ [self] in try validateAction() }, body: body)
++        }
++        return try body()
++    }
++
++    /// Faro's native engine is async. Keep the in-flight action fence until its
++    /// actual result/cancellation, not merely until an RPC was dispatched.
++    public func beginAction() throws {
+         let session = LockedUseSession.current()
+         mutex.lock(); let needsRecovery = stopped && lease == nil; mutex.unlock()
+         if session.state == .unlocked, needsRecovery || FileManager.default.fileExists(atPath: LockedUseIPCEndpoint.observer.path) {
+@@ -41,17 +55,18 @@
+         if session.state == .locked { try acquire(session: session) }
+         mutex.lock()
+         guard !stopped && !clientDisconnected else { mutex.unlock(); throw ComputerUseError.stateUnavailable("Locked Use stopped. Unlock the Mac normally before starting another session.") }
+-        let scoped = lease != nil
+         inFlight = true
+         mutex.unlock()
+-        defer {
+-            mutex.lock(); inFlight = false; let drain = stopped; mutex.unlock()
+-            if drain { acknowledgeDrain() }
+-        }
+-        if scoped {
+-            return try LockedUseActionScope.withValidator({ [self] in try validateAction() }, body: body)
+-        }
+-        return try body()
++    }
++
++    public func endAction() {
++        mutex.lock(); inFlight = false; let drain = stopped; mutex.unlock()
++        if drain { acknowledgeDrain() }
++    }
++
++    public var isLeased: Bool {
++        mutex.lock(); defer { mutex.unlock() }
++        return lease != nil
+     }
+ 
+     private func acquire(session: LockedUseSession, recoveryProbe: Bool = false) throws {
+@@ -109,7 +124,7 @@
+         } catch { end(); throw error }
+     }
+ 
+-    private func validateAction() throws {
++    public func validateAction() throws {
+         mutex.lock(); let connection = broker; let lease = lease; let denied = stopped || clientDisconnected; mutex.unlock()
+         guard !denied, let connection, let lease else {
+             throw ComputerUseError.stateUnavailable("Locked Use lease is no longer active.")
+@@ -148,7 +163,7 @@
+     /// A fresh CLI connection still has to report an actual normal unlock.
+     /// Wall-clock waiting or merely creating a new client cannot reset the
+     /// Broker's failed locked episode.
+-    func observeManualUnlock() throws -> Bool {
++    public func observeManualUnlock() throws -> Bool {
+         let session = LockedUseSession.current()
+         guard session.state == .unlocked else { return false }
+         let observer = try LockedUseIPCClient(endpoint: .observer, brokerRequirement: LockedUseSigningIdentity.brokerRequirement())
+@@ -160,7 +175,7 @@
+         return reply.phase == .idle && reply.guardsReleased == true
+     }
+ 
+-    func protectionReleased() throws -> Bool {
++    public func protectionReleased() throws -> Bool {
+         let observer = try LockedUseIPCClient(endpoint: .observer, brokerRequirement: LockedUseSigningIdentity.brokerRequirement())
+         defer { observer.close() }
+         let reply = try observer.request(.init(operation: .status, session: .current()))
+@@ -184,7 +199,7 @@
+         }
+     }
+ 
+-    func end(disconnecting: Bool = false) {
++    public func end(disconnecting: Bool = false) {
+         mutex.lock()
+         stopped = lease != nil
+         clientDisconnected = clientDisconnected || disconnecting
+@@ -230,7 +245,9 @@
+     }
+ 
+     private func receive(_ reply: LockedUseIPCReply) {
+-        mutex.lock(); defer { mutex.unlock() }
++        mutex.lock()
++        let notifyStop = !stopped && (reply.effects.contains("stopActions") || reply.phase == .relocking)
++        defer { mutex.unlock(); if notifyStop { onStop() } }
+         if reply.effects.contains("stopActions") || reply.phase == .relocking {
+             stopped = true
+             recoveryDeadline.arm(after: 5)
+--- a/Sources/FaroLockedUseKit/LockedUseActionScope.swift
++++ b/Sources/FaroLockedUseKit/LockedUseActionScope.swift
+@@ -31,7 +31,7 @@
+         return storage.validator != nil
+     }
+ 
+-    static func validate() throws {
++    public static func validate() throws {
+         storage.lock.lock(); let validator = storage.validator; storage.lock.unlock()
+         if let validator { try validator() }
+         else if FileManager.default.fileExists(atPath: LockedUseIPCEndpoint.observer.path) {
+--- a/Sources/FaroLockInstaller/InstallerMain.swift
++++ b/Sources/FaroLockInstaller/InstallerMain.swift
+@@ -204,6 +204,7 @@
+         guard let identifier = Bundle(url: client)?.bundleIdentifier,
+               ["com.faro.desktop", "com.faro.desktop.dev"].contains(identifier) else { throw InstallError.untrusted }
+         _ = try verify(client, id: identifier, team: team)
++        _ = try verify(client.appendingPathComponent("Contents/Resources/bin/macctl"), id: "com.faro.macctl", team: team)
+         guard !FileManager.default.fileExists(atPath: root.path), !FileManager.default.fileExists(atPath: plugin.path),
+               !FileManager.default.fileExists(atPath: daemon.path),
+               !FileManager.default.fileExists(atPath: plugin.deletingLastPathComponent().appendingPathComponent("FaroLockedUseAuthorizationPlugin.bundle").path) else { throw InstallError.existingInstallation }
+@@ -220,7 +221,8 @@
+         try write(plan, name: "authorization-plan.json")
+         let approvals = try LockedUseClientApprovals(approvals: [
+             .init(userID: uid, role: .client, signingIdentifier: identifier, teamIdentifier: team),
+-            .init(userID: uid, role: .agent, signingIdentifier: identifier, teamIdentifier: team),
++            .init(userID: uid, role: .agent, signingIdentifier: "com.faro.macctl", teamIdentifier: team),
++            .init(userID: uid, role: .client, signingIdentifier: "com.faro.macctl", teamIdentifier: team),
+             .init(userID: uid, role: .guardian, signingIdentifier: "com.faro.locked-use.guardian", teamIdentifier: team)
+         ])
+         try write(approvals, name: "clients.json")
+--- a/Tests/FaroLockedUseKitTests/LockedUseIncidentReplayTests.swift
++++ b/Tests/FaroLockedUseKitTests/LockedUseIncidentReplayTests.swift
+@@ -45,7 +45,8 @@
+             XCTAssertTrue(stop.effects.contains("stopActions"))
+             XCTAssertEqual(policy.stop(.stopRequested, now: 31.5), [.requestRelock])
+             _ = try report(locked, 31.6, stopped: true)
+-            XCTAssertEqual(try poll(locked, 31.65), [])
++            let afterLock = try poll(locked, 31.65)
++            XCTAssertEqual(afterLock, [])
+             _ = try send(.init(operation: .quiesced, leaseID: lease), agent, 31.7)
+             XCTAssertEqual(broker.phase, .idle)
+             XCTAssertFalse(broker.isFullyReleased)

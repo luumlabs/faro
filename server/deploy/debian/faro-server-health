@@ -1,0 +1,25 @@
+#!/bin/sh
+# Run every minute by faro-server-health.timer. A base that is running but no longer answers never exits, so
+# Restart=on-failure alone never brings it back: after three checks in a row find it so, it is restarted, as the Mac's
+# supervisor does (scripts/faro-supervisor.sh). A base that is starting, stopping or stopped on purpose is left alone.
+set -u
+unit=faro-server.service
+count=${XDG_RUNTIME_DIR:-/tmp}/faro-server-health.failures
+if [ "$(systemctl --user show --property=ActiveState --value "$unit")" != active ]; then
+  rm -f "$count"
+  exit 0
+fi
+if faro-server health >/dev/null 2>&1; then
+  rm -f "$count"
+  exit 0
+fi
+failures=$(cat "$count" 2>/dev/null || true)
+case $failures in ''|*[!0-9]*) failures=0 ;; esac
+failures=$((failures + 1))
+if [ "$failures" -lt 3 ]; then
+  printf '%s\n' "$failures" > "$count"
+  exit 0
+fi
+rm -f "$count"
+echo "Faro did not answer three checks in a row: restarting it." >&2
+exec systemctl --user restart "$unit"

@@ -1,0 +1,203 @@
+/*
+ * Faro, cuaderno de luz. Papel cálido y tinta, acuarela con borde de agua y la mano del icono; de noche, papel de
+ * carbón y la misma tinta en hueso. Tres luces y solo tres, cada una con un oficio que no comparte:
+ *   el sol del faro (terracota) — Faro mismo: su presencia, lo que está haciendo, lo que se pulsa para seguir;
+ *   la lámpara (oro)            — lo que espera su mano: un permiso, una pregunta, un control que tiene ella;
+ *   el carmín                   — lo que no salió. Nunca se usa para otra cosa, así un fallo no se confunde con trabajo.
+ *
+ * Todo es mate: sin brillos ni cristal. La profundidad es la del papel: una hoja apoyada sobre otra deja una sombra
+ * blanda y corta (`--lift-*`); de noche la sombra no se ve y la hoja se separa por un filo de luz.
+ */
+:root {
+  color-scheme: light dark;
+
+  --paper: #f7f3eb;
+  --paper-raised: #fffdf8;
+  --paper-sunk: #eee8dc;
+  /* La lámina clara donde se imprime una cosa de fondo blanco (una foto de producto). */
+  --paper-print: var(--paper-raised);
+  --ink: #1b1a17;
+  /* Terracota en la linterna: el sol del icono. */
+  --beam: #b8502d;
+  --beam-soft: rgba(184, 80, 45, 0.11);
+  /* El sol cuando es letra pequeña sobre el papel (5.4:1). */
+  --beam-ink: #a14425;
+  /* Sobre el sol va papel, no tinta. */
+  --on-beam: #fffaf3;
+  /* Tres tintas, las tres legibles sobre el papel: 15.7:1, 8.5:1 y 5:1. */
+  --ink-soft: #4a463f;
+  --ink-faint: #6e685e;
+  --line: rgba(27, 26, 23, 0.095);
+  --line-strong: rgba(27, 26, 23, 0.18);
+  /* La sombra de lo que flota (rgb(var(--shade) / α)) y el velo bajo una hoja. */
+  --shade: 46 38 24;
+  --veil: color-mix(in srgb, var(--paper-sunk) 72%, transparent);
+
+  /* Las aguadas: pigmento con agua. Nunca planas: se usan dentro de <Wash>, con borde de agua. */
+  --wash-sea: #9fb3b6;
+  --wash-light: #e9cd88;
+  --wash-sand: #dccfb8;
+  --wash-rose: #d9ae98;
+  --glow-sea: var(--wash-sea);
+  --glow-light: var(--wash-light);
+  --glow-sand: var(--wash-sand);
+  --glow-rose: var(--wash-rose);
+  --glow-strength: 1;
+
+  /* La lámpara: oro sobrio. Lo que espera su mano. */
+  --lamp: #c28d1c;
+  --lamp-ink: #7b5a0c;
+  --lamp-soft: rgba(226, 178, 62, 0.17);
+  --ok: #3f6b53;
+  --ok-soft: rgba(63, 107, 83, 0.12);
+  /* Carmín: lo que no salió. */
+  --warn: #a5303d;
+  --warn-soft: rgba(165, 48, 61, 0.09);
+
+  --serif: ui-serif, 'New York', 'Iowan Old Style', 'Palatino Linotype', 'Noto Serif', Georgia, serif;
+  --sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+  --mono: ui-monospace, 'SF Mono', Menlo, 'Cascadia Mono', monospace;
+
+  --t-display: 400 clamp(2.125rem, 1.55rem + 1.9vw, 2.875rem) / 1.08 var(--serif);
+  --t-title: 400 1.75rem/1.18 var(--serif);
+  --t-head: 500 1.1875rem/1.28 var(--serif);
+  --t-lead: 400 1.125rem/1.5 var(--serif);
+  /* La voz de Faro: sus frases, en serif y con aire. */
+  --t-voice: 400 1.0625rem/1.62 var(--serif);
+  --t-body: 400 1rem/1.55 var(--sans);
+  --t-small: 400 0.8125rem/1.45 var(--sans);
+  --t-label: 600 0.6875rem/1.2 var(--sans);
+  --t-piece: 600 1.1875em/1.25 var(--serif);
+  --track: 0.085em;
+  --brush: linear-gradient(90deg, transparent, #000 12%, #000 80%, transparent);
+  --light-blend: multiply;
+  --retire: 0.38;
+  --reader-w: clamp(400px, 38vw, 560px);
+
+  --measure: 44rem;
+  --gutter: clamp(1.125rem, 4vw, 2.5rem);
+  --r-xs: 8px;
+  --r-s: 12px;
+  --r-m: 18px;
+  --r-l: 26px;
+  --r-xl: 34px;
+
+  /* Una hoja sobre otra: la sombra corta del papel. */
+  --lift-1: 0 1px 1px rgb(var(--shade) / 0.04), 0 8px 22px -14px rgb(var(--shade) / 0.22);
+  --lift-2: 0 1px 2px rgb(var(--shade) / 0.05), 0 18px 44px -22px rgb(var(--shade) / 0.34);
+  --lift-3: 0 2px 6px rgb(var(--shade) / 0.06), 0 34px 80px -30px rgb(var(--shade) / 0.46);
+  /* El filo de una hoja: de día casi nada; de noche es lo que la separa del fondo. */
+  --edge: inset 0 0 0 1px var(--line);
+  --edge-top: inset 0 1px 0 rgb(255 255 255 / 0.7);
+  /* El cristal de lo que flota sobre la hoja (las tarjetas que piden su sí, «Te toca», las hojas que se abren encima):
+     papel translúcido que desenfoca lo de detrás, con un filo de luz arriba. Uno solo para el día y la noche. */
+  --glass: color-mix(in srgb, var(--paper-raised) 72%, transparent);
+  --glass-strong: color-mix(in srgb, var(--paper-raised) 86%, transparent);
+  --glass-blur: blur(28px) saturate(1.6);
+  --glass-edge: inset 0 1px 0 rgb(255 255 255 / 0.75), inset 0 0 0 1px var(--line);
+
+  --ease: cubic-bezier(0.22, 0.61, 0.24, 1);
+  --ease-out: cubic-bezier(0.16, 0.84, 0.3, 1);
+  --spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --tap: 115ms;
+  --slow: 580ms;
+  --calm: 520ms;
+  --fluid: 280ms;
+  --quick: 170ms;
+
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+}
+
+/* La noche: papel casi negro y neutro, el mismo de la ventana de la Mac y del arranque del iPhone (sin destello al
+   abrir); tinta blanca con un punto de calidez. Lo cálido es de la luz del faro, no del papel. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --paper: #0b0c0d;
+    --paper-raised: #141517;
+    --paper-sunk: #191a1d;
+    --paper-print: #f2f0ea;
+    --ink: #ecebe7;
+    --beam: #ee9a6b;
+    --beam-soft: rgba(238, 154, 107, 0.13);
+    --beam-ink: #f0a279;
+    --on-beam: #1a130d;
+    --ink-soft: #b4b3af;
+    --ink-faint: #858480;
+    --line: rgba(236, 235, 231, 0.09);
+    --line-strong: rgba(236, 235, 231, 0.17);
+    --shade: 0 0 0;
+    --veil: color-mix(in srgb, #070708 70%, transparent);
+    --wash-sea: #2f4954;
+    --wash-light: #5e4c27;
+    --wash-sand: #35332f;
+    --wash-rose: #4b3b38;
+    --glow-sea: #7fa0a3;
+    --glow-light: #dcbb66;
+    --glow-sand: #9c968a;
+    --glow-rose: #ad8e84;
+    --glow-strength: 1.15;
+    --lamp: #c9aa66;
+    --lamp-ink: #dcc68f;
+    --lamp-soft: rgba(220, 198, 143, 0.1);
+    --ok: #92bc9e;
+    --ok-soft: rgba(146, 188, 158, 0.13);
+    --warn: #f0898c;
+    --warn-soft: rgba(240, 137, 140, 0.12);
+    --light-blend: screen;
+    --lift-1: 0 1px 1px rgb(0 0 0 / 0.3), 0 10px 26px -14px rgb(0 0 0 / 0.6);
+    --lift-2: 0 1px 2px rgb(0 0 0 / 0.34), 0 22px 50px -22px rgb(0 0 0 / 0.75);
+    --lift-3: 0 2px 6px rgb(0 0 0 / 0.4), 0 40px 90px -30px rgb(0 0 0 / 0.85);
+    --edge-top: inset 0 1px 0 rgb(255 255 255 / 0.06);
+    --glass-edge: inset 0 1px 0 rgb(255 255 255 / 0.1), inset 0 -1px 0 rgb(0 0 0 / 0.28), inset 0 0 0 1px rgb(236 235 231 / 0.09);
+  }
+}
+:root[data-theme='dark'] {
+  --paper: #0b0c0d;
+  --paper-raised: #141517;
+  --paper-sunk: #191a1d;
+  --paper-print: #f2f0ea;
+  --ink: #ecebe7;
+  --beam: #ee9a6b;
+  --beam-soft: rgba(238, 154, 107, 0.13);
+  --beam-ink: #f0a279;
+  --on-beam: #1a130d;
+  --ink-soft: #b4b3af;
+  --ink-faint: #858480;
+  --line: rgba(236, 235, 231, 0.09);
+  --line-strong: rgba(236, 235, 231, 0.17);
+  --shade: 0 0 0;
+  --veil: color-mix(in srgb, #070708 70%, transparent);
+  --wash-sea: #2f4954;
+  --wash-light: #5e4c27;
+  --wash-sand: #35332f;
+  --wash-rose: #4b3b38;
+  --glow-sea: #7fa0a3;
+  --glow-light: #dcbb66;
+  --glow-sand: #9c968a;
+  --glow-rose: #ad8e84;
+  --glow-strength: 1.15;
+  --lamp: #c9aa66;
+  --lamp-ink: #dcc68f;
+  --lamp-soft: rgba(220, 198, 143, 0.1);
+  --ok: #92bc9e;
+  --ok-soft: rgba(146, 188, 158, 0.13);
+  --warn: #f0898c;
+  --warn-soft: rgba(240, 137, 140, 0.12);
+  --light-blend: screen;
+  --lift-1: 0 1px 1px rgb(0 0 0 / 0.3), 0 10px 26px -14px rgb(0 0 0 / 0.6);
+  --lift-2: 0 1px 2px rgb(0 0 0 / 0.34), 0 22px 50px -22px rgb(0 0 0 / 0.75);
+  --lift-3: 0 2px 6px rgb(0 0 0 / 0.4), 0 40px 90px -30px rgb(0 0 0 / 0.85);
+  --edge-top: inset 0 1px 0 rgb(255 255 255 / 0.06);
+  --glass-edge: inset 0 1px 0 rgb(255 255 255 / 0.1), inset 0 -1px 0 rgb(0 0 0 / 0.28), inset 0 0 0 1px rgb(236 235 231 / 0.09);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --slow: 1ms;
+    --calm: 1ms;
+    --quick: 1ms;
+  }
+}

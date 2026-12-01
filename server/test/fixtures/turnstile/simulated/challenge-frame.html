@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Verify you are human</title>
+<style>html,body{margin:0;height:100%;background:#fff;font:14px -apple-system,system-ui}label{display:flex;gap:10px;align-items:center;padding:18px}input{width:22px;height:22px}</style>
+</head><body>
+<!-- A deterministic stand-in for the Turnstile widget's cross-origin iframe: same shape (OOPIF, checkbox, postMessage
+     back to the parent), none of Cloudflare's code. The real provider is only exercised by the official keys and by a
+     human on the opt-in live run. -->
+<label><input id="box" type="checkbox" aria-label="Verify you are human"> Verify you are human</label>
+<script>
+  const box = document.getElementById('box');
+  box.addEventListener('change', () => {
+    // A real widget posts a single-use token to the parent; so does this one. The token is opaque and short-lived.
+    const token = 'sim-' + Math.random().toString(36).slice(2, 12);
+    parent.postMessage({ faroSimTurnstile: true, event: 'success', token }, '*');
+  });
+  if (new URLSearchParams(location.search).get('fail') === '1') {
+    parent.postMessage({ faroSimTurnstile: true, event: 'error', code: '300010' }, '*');
+  }
+</script>
+</body></html>

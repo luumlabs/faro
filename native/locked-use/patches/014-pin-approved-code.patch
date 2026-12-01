@@ -1,0 +1,196 @@
+--- a/Sources/FaroLockedUseKit/LockedUseClientApprovals.swift
++++ b/Sources/FaroLockedUseKit/LockedUseClientApprovals.swift
+@@ -4,21 +4,23 @@
+ import FaroLockedUseNative
+ 
+ /// Administrator-controlled approval records. These records authorize a
+-/// signing identity; they never declare the unlock backend validated or enable
++/// signed code hash and identity; they never declare the unlock backend validated or enable
+ /// a lease. No password, username, path, or environment override is stored.
+ public struct LockedUseClientApprovals: Codable, Sendable {
+-    public enum Role: String, Codable, Sendable { case client, agent, guardian }
++    public enum Role: String, Codable, Sendable { case client, agent, guardian, observer }
+     public struct Approval: Codable, Equatable, Sendable {
+         public let id: UUID
+         public let userID: UInt32
+         public let role: Role
+         public let signingIdentifier: String
+         public let teamIdentifier: String
++        public let codeDirectoryHash: Data
+ 
+         public init(id: UUID = UUID(), userID: UInt32, role: Role,
+-                    signingIdentifier: String, teamIdentifier: String) throws {
++                    signingIdentifier: String, teamIdentifier: String, codeDirectoryHash: Data) throws {
+             self.id = id; self.userID = userID; self.role = role
+             self.signingIdentifier = signingIdentifier; self.teamIdentifier = teamIdentifier
++            self.codeDirectoryHash = codeDirectoryHash
+             try validate()
+         }
+ 
+@@ -32,7 +34,7 @@
+             func alphanumeric(_ byte: UInt8) -> Bool {
+                 (48...57).contains(byte) || (65...90).contains(byte) || (97...122).contains(byte)
+             }
+-            guard userID > 0, userID < UInt32.max,
++            guard userID > 0, userID < UInt32.max, codeDirectoryHash.count == 20,
+                   (2...255).contains(signingIdentifier.utf8.count),
+                   signingIdentifier.utf8.first.map(alphanumeric) == true,
+                   signingIdentifier.utf8.allSatisfy({ alphanumeric($0) || $0 == 45 || $0 == 46 }),
+@@ -47,7 +49,7 @@
+     public let approvals: [Approval]
+ 
+     public init(approvals: [Approval]) throws {
+-        self.schemaVersion = 1
++        self.schemaVersion = 2
+         self.approvals = approvals
+         try validate()
+     }
+@@ -64,7 +66,8 @@
+             if let peer = try? LockedUsePeerIdentity.verified(socket: descriptor, requirement: record.requirement()),
+                peer.userID == record.userID, peer.auditSessionID > 0,
+                peer.hardenedRuntime, !peer.permitsCodeInjection,
+-               peer.signingIdentifier == record.signingIdentifier, peer.teamIdentifier == record.teamIdentifier {
++               peer.signingIdentifier == record.signingIdentifier, peer.teamIdentifier == record.teamIdentifier,
++               peer.codeDirectoryHash == record.codeDirectoryHash {
+                 return peer
+             }
+         }
+@@ -72,7 +75,7 @@
+     }
+ 
+     private func validate() throws {
+-        guard schemaVersion == 1, approvals.count <= 64,
++        guard schemaVersion == 2, approvals.count <= 64,
+               Set(approvals.map(\.id)).count == approvals.count else { throw Failure.invalidRecord }
+         var identities = Set<String>()
+         for approval in approvals {
+--- a/Sources/FaroLockService/BrokerMain.swift
++++ b/Sources/FaroLockService/BrokerMain.swift
+@@ -240,7 +240,7 @@
+         switch endpoint {
+         case .agent: return try approvals.verifiedPeer(socket: fd, role: .agent)
+         case .guardian: return try approvals.verifiedPeer(socket: fd, role: .guardian)
+-        case .observer: return try approvals.verifiedPeer(socket: fd, role: .client)
++        case .observer: return try approvals.verifiedPeer(socket: fd, role: .observer)
+         case .admin:
+             guard let team = try LockedUseSigningIdentity.current().teamIdentifier else { throw BrokerError.message("signer unavailable") }
+             let requirement = "identifier \"com.faro.locked-use.installer\" and anchor apple generic and certificate leaf[subject.OU] = \"\(team)\""
+--- a/Sources/FaroLockInstaller/InstallerMain.swift
++++ b/Sources/FaroLockInstaller/InstallerMain.swift
+@@ -69,6 +69,12 @@
+         return info
+     }
+ 
++    private static func codeDirectoryHash(_ url: URL, id: String, team: String) throws -> Data {
++        let information = try verify(url, id: id, team: team)
++        guard let hash = information[kSecCodeInfoUnique as String] as? Data, hash.count == 20 else { throw InstallError.untrusted }
++        return hash
++    }
++
+     /// Every source has already been copied into an administrator-owned staging
+     /// directory before execution. Refuse symlinks and writable ancestry so a
+     /// source replacement cannot race code validation and installation.
+@@ -209,13 +215,13 @@
+         let broker = source.appendingPathComponent("FaroLockService")
+         _ = try verify(broker, id: service, team: team)
+         _ = try verify(source.appendingPathComponent("FaroLockInstaller"), id: "com.faro.locked-use.installer", team: team)
+-        _ = try verify(source.appendingPathComponent(guardianName), id: "com.faro.locked-use.guardian", team: team)
++        let guardianHash = try codeDirectoryHash(source.appendingPathComponent(guardianName), id: "com.faro.locked-use.guardian", team: team)
+         _ = try verify(source.appendingPathComponent(pluginName), id: "com.faro.locked-use.authorization", team: team)
+         let client = source.appendingPathComponent("Client.app")
+         guard let identifier = Bundle(url: client)?.bundleIdentifier,
+               ["com.faro.desktop", "com.faro.desktop.dev"].contains(identifier) else { throw InstallError.untrusted }
+-        _ = try verify(client, id: identifier, team: team)
+-        _ = try verify(client.appendingPathComponent("Contents/Resources/bin/macctl"), id: "com.faro.macctl", team: team)
++        let clientHash = try codeDirectoryHash(client, id: identifier, team: team)
++        let helperHash = try codeDirectoryHash(client.appendingPathComponent("Contents/Resources/bin/macctl"), id: "com.faro.macctl", team: team)
+         guard !FileManager.default.fileExists(atPath: root.path), !FileManager.default.fileExists(atPath: plugin.path),
+               !FileManager.default.fileExists(atPath: daemon.path),
+               !FileManager.default.fileExists(atPath: plugin.deletingLastPathComponent().appendingPathComponent("FaroLockedUseAuthorizationPlugin.bundle").path) else { throw InstallError.existingInstallation }
+@@ -231,10 +237,10 @@
+         try makeDirectory(root.appendingPathComponent("run", isDirectory: true))
+         try write(plan, name: "authorization-plan.json")
+         let approvals = try LockedUseClientApprovals(approvals: [
+-            .init(userID: uid, role: .client, signingIdentifier: identifier, teamIdentifier: team),
+-            .init(userID: uid, role: .agent, signingIdentifier: "com.faro.macctl", teamIdentifier: team),
+-            .init(userID: uid, role: .client, signingIdentifier: "com.faro.macctl", teamIdentifier: team),
+-            .init(userID: uid, role: .guardian, signingIdentifier: "com.faro.locked-use.guardian", teamIdentifier: team)
++            .init(userID: uid, role: .client, signingIdentifier: identifier, teamIdentifier: team, codeDirectoryHash: clientHash),
++            .init(userID: uid, role: .agent, signingIdentifier: "com.faro.macctl", teamIdentifier: team, codeDirectoryHash: helperHash),
++            .init(userID: uid, role: .observer, signingIdentifier: "com.faro.macctl", teamIdentifier: team, codeDirectoryHash: helperHash),
++            .init(userID: uid, role: .guardian, signingIdentifier: "com.faro.locked-use.guardian", teamIdentifier: team, codeDirectoryHash: guardianHash)
+         ])
+         try write(approvals, name: "clients.json")
+         try write(LockedUseBrokerConfiguration(enabled: true), name: "configuration.json")
+--- a/Sources/FaroGuardian/GuardianMain.swift
++++ b/Sources/FaroGuardian/GuardianMain.swift
+@@ -118,16 +118,23 @@
+                 guard denied else { throw GuardianError.message("Wrong signing identifier was accepted") }
+                 guard let team = identity.teamIdentifier else { throw GuardianError.message("Developer ID team is missing") }
+                 let approval = try LockedUseClientApprovals.Approval(userID: identity.userID, role: .guardian,
+-                    signingIdentifier: identity.signingIdentifier, teamIdentifier: team)
++                    signingIdentifier: identity.signingIdentifier, teamIdentifier: team, codeDirectoryHash: identity.codeDirectoryHash)
+                 let records = try LockedUseClientApprovals(approvals: [approval])
+                 _ = try records.verifiedPeer(socket: descriptors[0], role: .guardian)
+                 var wrongRoleDenied = false
+                 do { _ = try records.verifiedPeer(socket: descriptors[0], role: .client) }
+                 catch { wrongRoleDenied = true }
+                 guard wrongRoleDenied else { throw GuardianError.message("Unapproved role was accepted") }
++                let wrongHash = try LockedUseClientApprovals.Approval(userID: identity.userID, role: .guardian,
++                    signingIdentifier: identity.signingIdentifier, teamIdentifier: team, codeDirectoryHash: Data(repeating: 0, count: 20))
++                let wrongRecords = try LockedUseClientApprovals(approvals: [wrongHash])
++                var wrongHashDenied = false
++                do { _ = try wrongRecords.verifiedPeer(socket: descriptors[0], role: .guardian) }
++                catch { wrongHashDenied = true }
++                guard wrongHashDenied else { throw GuardianError.message("Unapproved code hash was accepted") }
+                 emit("peerSelfTest", details: ["verified": true, "wrongSignerRejected": denied,
+                     "identifier": identity.signingIdentifier, "auditSessionMatches": true,
+-                    "approvedRoleVerified": true, "wrongRoleRejected": wrongRoleDenied])
++                    "approvedRoleVerified": true, "wrongRoleRejected": wrongRoleDenied, "wrongCodeHashRejected": wrongHashDenied])
+             case ["--permission-status"]:
+                 emit("permissionStatus", details: ["accessibility": AXIsProcessTrusted(),
+                     "inputMonitoring": CGPreflightListenEventAccess()])
+--- a/Tests/FaroLockedUseKitTests/LockedUseApprovalTests.swift
++++ b/Tests/FaroLockedUseKitTests/LockedUseApprovalTests.swift
+@@ -5,6 +5,12 @@
+ @testable import FaroLockedUseKit
+ 
+ final class LockedUseApprovalTests: XCTestCase {
++    private let approvedHash = Data(repeating: 7, count: 20)
++
++    func testApprovalRequiresCodeDirectoryHash() throws {
++        XCTAssertThrowsError(try LockedUseClientApprovals.Approval(userID: 501, role: .client,
++            signingIdentifier: "com.faro.desktop", teamIdentifier: "ABCDE12345", codeDirectoryHash: Data()))
++    }
+     func testExtendedACLWriteGrantIsRejectedEvenWithPrivateModeBits() throws {
+         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("ocu-approval-test-\(UUID())")
+         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+@@ -27,23 +33,23 @@
+     func testRecordsCannotInjectCodeSigningRequirement() throws {
+         for identifier in ["client\" or true", "../client", "client\\n", "client\n", "", "client/agent"] {
+             XCTAssertThrowsError(try LockedUseClientApprovals.Approval(userID: 501, role: .client,
+-                signingIdentifier: identifier, teamIdentifier: "ABCDE12345"))
++                signingIdentifier: identifier, teamIdentifier: "ABCDE12345", codeDirectoryHash: approvedHash))
+         }
+         XCTAssertThrowsError(try LockedUseClientApprovals.Approval(userID: 0, role: .client,
+-            signingIdentifier: "dev.ocu.client", teamIdentifier: "ABCDE12345"))
++            signingIdentifier: "dev.ocu.client", teamIdentifier: "ABCDE12345", codeDirectoryHash: approvedHash))
+         XCTAssertThrowsError(try LockedUseClientApprovals.Approval(userID: 501, role: .client,
+-            signingIdentifier: "dev.ocu.client", teamIdentifier: "ADHOC"))
++            signingIdentifier: "dev.ocu.client", teamIdentifier: "ADHOC", codeDirectoryHash: approvedHash))
+     }
+ 
+     func testDecodedRecordsAreValidatedAgainAndDuplicatesRejected() throws {
+         let record = try LockedUseClientApprovals.Approval(userID: 501, role: .client,
+-            signingIdentifier: "dev.ocu.client", teamIdentifier: "ABCDE12345")
++            signingIdentifier: "dev.ocu.client", teamIdentifier: "ABCDE12345", codeDirectoryHash: approvedHash)
+         XCTAssertThrowsError(try LockedUseClientApprovals(approvals: [record, record]))
+         let valid = try LockedUseClientApprovals(approvals: [record])
+         var object = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(valid)) as? [String: Any])
+         object["schemaVersion"] = 999
+         XCTAssertThrowsError(try LockedUseClientApprovals.decodeValidated(JSONSerialization.data(withJSONObject: object)))
+-        object["schemaVersion"] = 1
++        object["schemaVersion"] = 2
+         var records = try XCTUnwrap(object["approvals"] as? [[String: Any]])
+         records[0]["signingIdentifier"] = "anything\" or true"
+         object["approvals"] = records

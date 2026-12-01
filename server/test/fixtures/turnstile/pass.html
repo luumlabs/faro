@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Turnstile: clave oficial que siempre pasa</title>
+<style>body{font:16px -apple-system,system-ui;margin:24px;max-width:640px}iframe{border:1px solid #ddd;border-radius:8px}#out{margin-top:16px;font-weight:600}</style>
+</head><body>
+<h1>Turnstile: clave oficial que siempre pasa</h1>
+<p>Sitekey oficial de prueba: <code>1x00000000000000000000AA</code> (solo localhost/127.0.0.1). Debe terminar en veredicto clear.</p>
+<div class="cf-turnstile" data-sitekey="1x00000000000000000000AA" data-theme="light" data-size="normal"></div>
+<p id="out" role="status" aria-live="polite">Sin resolver todavía.</p>
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+<script>
+  window.__faroTurnstile = { mode: "pass", sitekey: "1x00000000000000000000AA", solved: false, token: null, error: null };
+  window.onTurnstileSuccess = (token) => { window.__faroTurnstile.solved = true; window.__faroTurnstile.token = String(token).slice(0, 24); document.getElementById('out').textContent = 'Resuelto por un humano (token recibido).'; };
+  window.onTurnstileError = (code) => { window.__faroTurnstile.error = String(code); document.getElementById('out').textContent = 'El sitio rechazó el reto (código ' + code + ').'; };
+  // The widget's callbacks, without any evasion: the page only records what Cloudflare says.
+  window.addEventListener('message', (event) => {
+    if (!/^https:\/\/challenges\.cloudflare\.com$/.test(event.origin)) return;
+    const data = event.data || {};
+    if (data.event === 'success' && data.token) window.onTurnstileSuccess(data.token);
+    if (data.event === 'error' || data.event === 'fail') window.onTurnstileError(data.code || 'unknown');
+  });
+</script>
+</body></html>

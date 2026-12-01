@@ -1,0 +1,443 @@
+/*
+ * Finanzas, los meses y los días (Months.tsx, Days.tsx): columnas de aguada de tinta con su filo exacto y la raya de
+ * lo que entró; un calendario con una mancha de tinta aguada por día. Todo pintado con el temblor en el trazado (arte
+ * de Faro §3.3), sin un solo filtro; lo único en tinta maciza es lo que ella eligió. La luz del faro la pone la capa
+ * de explorar (explore.css). Todo con el prefijo `fz-`.
+ */
+
+/* ── La lectura de encima: etiqueta, cifra y detalle; guarda su alto, así nada salta bajo el dedo ── */
+.fz-reading {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  min-height: calc(0.6875rem * 1.2 + 2px + 1.125rem * 1.5);
+  margin-bottom: 8px;
+}
+.fz-reading-label {
+  font: var(--t-label);
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fz-reading-line {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  min-width: 0;
+}
+.fz-reading-num {
+  flex: none;
+  font: var(--t-lead);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.fz-reading-num small {
+  font-size: 0.72em;
+  color: var(--ink-soft);
+}
+.fz-reading-more {
+  min-width: 0;
+  font: var(--t-small);
+  color: var(--ink-soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Sin cifra (un día que no ha llegado, uno que no se guarda), la frase ocupa el sitio de la cifra. */
+.fz-reading-more.alone {
+  font: var(--t-lead);
+  color: var(--ink-soft);
+}
+.fz-reading-parts {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 4px 18px;
+  min-width: 0;
+  overflow: hidden;
+  font: var(--t-small);
+  color: var(--ink-soft);
+}
+.fz-reading-part {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.fz-reading-part .mk {
+  --mk-size: 1.125rem;
+}
+.fz-reading-part .fz-num {
+  color: var(--ink);
+}
+/* En la Mac la lectura de un día lleva debajo sus mayores: su renglón está guardado aunque no se vea. */
+.fz-days-reading.wide {
+  min-height: calc(0.6875rem * 1.2 + 2px + 1.125rem * 1.5 + 4px + 1.4rem);
+}
+
+/* ── Los meses ── */
+.fz-months-wrap {
+  margin: 4px 0 22px;
+}
+.fz-months {
+  position: relative;
+  margin: 0;
+}
+.fz-months-art {
+  display: block;
+  overflow: visible;
+}
+/* El agua de tinta de lo ordenado: el cuerpo con su filo y el pigmento que se posó dentro. */
+.fz-mwash-body {
+  fill: var(--ink);
+  fill-opacity: 0.22;
+  stroke: var(--ink);
+  stroke-opacity: 0.32;
+  stroke-width: 0.8;
+}
+.fz-mwash-pool {
+  fill: var(--ink);
+  fill-opacity: 0.12;
+}
+/* Con algo elegido, lo demás se retira a la arena, con su filo (pasa de 3:1). */
+.fz-months[data-focus] .fz-mwash-body {
+  fill: var(--wash-sand);
+  fill-opacity: 0.55;
+  stroke: color-mix(in srgb, var(--wash-sand) 62%, var(--ink));
+  stroke-opacity: 0.7;
+}
+.fz-months[data-focus] .fz-mwash-pool {
+  fill: var(--wash-sand);
+  fill-opacity: 0.3;
+}
+/* «Sin ordenar», encima, en aguada de mar con su filo. */
+.fz-msea-body {
+  fill: var(--wash-sea);
+  fill-opacity: 0.55;
+  stroke: color-mix(in srgb, var(--wash-sea) 62%, var(--ink));
+  stroke-opacity: 0.8;
+  stroke-width: 0.75;
+}
+.fz-msea-pool {
+  fill: var(--wash-sea);
+  fill-opacity: 0.3;
+}
+.fz-mwash,
+.fz-msea {
+  transition: opacity var(--calm) var(--ease);
+}
+/* Lo elegido: tinta maciza desde la base, que baja desde donde estaba en la columna. */
+.fz-mink {
+  fill: var(--ink);
+  fill-opacity: 0.78;
+  animation: fz-sink var(--calm) var(--ease) both;
+}
+@keyframes fz-sink {
+  from {
+    transform: translateY(var(--rise, 0px));
+    opacity: 0.4;
+  }
+}
+/* El valor exacto: un filo de tinta a la altura de lo que salió. */
+.fz-medge {
+  fill: none;
+  stroke: var(--ink);
+  stroke-opacity: 0.86;
+  stroke-width: 1.25;
+  stroke-linecap: round;
+}
+/* La pleamar: lo que entró, una raya de pincel algo más ancha que la columna (su degradado, en el SVG). */
+.fz-mangle {
+  fill: none;
+  stroke: var(--ink-soft);
+  stroke-width: 1.1;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.fz-mcol {
+  transition: opacity var(--calm) var(--ease);
+}
+/* El mes que empieza a medias no se compara como uno entero. */
+.fz-mcol[data-start] {
+  opacity: 0.5;
+}
+/* Lo que la lente no mira, cuando la luz no lo dice ya con su velo. */
+.fz-mcol[data-off] {
+  opacity: var(--retire);
+}
+.fz-mcol[data-start][data-off] {
+  opacity: calc(0.5 * var(--retire));
+}
+.fz-months-light {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  mix-blend-mode: var(--light-blend);
+}
+/* La primera vez en la sesión, las columnas crecen desde la base, una tras otra; después, nunca más. */
+.fz-months[data-enter] .fz-mcol {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: fz-grow var(--slow) var(--ease-out) both;
+  animation-delay: min(calc(var(--i, 0) * 60ms), 420ms);
+}
+@keyframes fz-grow {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+/* Los meses, botones: cada uno cubre su banda entera, y su nombre va debajo de la columna. */
+.fz-mons {
+  position: absolute;
+  inset: 0;
+}
+.fz-mon {
+  position: absolute;
+  top: 0;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: calc(var(--fz-base) + 1px) 0 0;
+  font: var(--t-small);
+  line-height: 15px;
+  color: var(--ink-faint);
+  background: none;
+  transition: color var(--calm) var(--ease);
+}
+.fz-mon-word {
+  white-space: nowrap;
+}
+/* Su pincelada, donde la pone la luz: debajo del nombre, a media tinta. */
+.fz-mon::after {
+  content: '';
+  position: absolute;
+  top: calc(var(--fz-base) + 17.75px);
+  left: 50%;
+  width: min(44px, max(14px, 70%));
+  height: 2.5px;
+  border-radius: 1.25px;
+  background: var(--ink);
+  opacity: 0;
+  transform: translateX(-50%) scaleX(0.3);
+  transform-origin: left center;
+  transition:
+    opacity var(--calm) var(--ease),
+    transform var(--slow) var(--ease-out);
+  -webkit-mask-image: var(--brush);
+  mask-image: var(--brush);
+}
+.fz-months:not([data-held]) .fz-mon[aria-pressed='true']::after {
+  opacity: 0.55;
+  transform: translateX(-50%);
+}
+.fz-mon[aria-pressed='true'],
+.fz-mon[data-now] {
+  color: var(--ink);
+}
+@media (hover: hover) {
+  .fz-mon:hover {
+    color: var(--ink-soft);
+  }
+  .fz-mon[aria-pressed='true']:hover,
+  .fz-mon[data-now]:hover {
+    color: var(--ink);
+  }
+}
+
+/* ── Los días ── */
+.fz-days-wrap {
+  margin: 0 0 18px;
+}
+.fz-days {
+  position: relative;
+  margin: 0;
+}
+.fz-days-art {
+  display: block;
+  overflow: visible;
+}
+.fz-days-light {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  mix-blend-mode: var(--light-blend);
+}
+/* La mancha: tinta aguada con su filo al .55 (unos 3,9:1 de día); de noche --ink es clara: luz, no sombra. */
+.fz-blot-body {
+  fill: var(--ink);
+  fill-opacity: 0.3;
+  stroke: var(--ink);
+  stroke-opacity: 0.55;
+  stroke-width: 0.9;
+  transition: stroke-opacity var(--calm) var(--ease);
+}
+.fz-blot-pool {
+  fill: var(--ink);
+  fill-opacity: 0.16;
+}
+.fz-blot[data-picked] .fz-blot-body {
+  stroke-opacity: 0.9;
+}
+.fz-days[data-enter] .fz-blot {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: fz-blot var(--calm) var(--ease-out) both;
+  animation-delay: min(calc(var(--i, 0) * 14ms), 360ms);
+}
+@keyframes fz-blot {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+/* La luz de explorar sobre un día: la linterna sobre su mancha, sin pelos de máquina (el aro del teclado sí). */
+.fz-days .ex-pin {
+  display: none;
+}
+/* En el calendario un clic arrastrado (o dos dedos) no marca ningún tramo: no pinta la banda de uno sobre columnas
+   enteras ni sus dos filos, que dejaban las fechas tenues por debajo de 4,5:1. La lectura sigue en el día que se leía. */
+.fz-days .ex-band,
+.fz-days .ex-edges {
+  display: none;
+}
+
+/* La tabla: los nombres de los días arriba, alineados con las fechas; cada día, un botón del tamaño de su celda (nunca
+   menos de 42 pt). En el teléfono, el número del día como siempre; con cifras (data-sums), la fecha pequeña en su
+   esquina, y los nombres con ella. */
+.fz-cal {
+  position: absolute;
+  left: 0;
+  top: 0;
+  table-layout: fixed;
+  border-collapse: collapse;
+  border-spacing: 0;
+}
+.fz-cal th {
+  padding: 0 0 0 6px;
+  font: var(--t-label);
+  letter-spacing: var(--track);
+  text-align: left;
+  vertical-align: middle;
+  color: var(--ink-faint);
+}
+.fz-cal td {
+  padding: 0;
+}
+.fz-day {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: var(--fz-cell);
+  padding: 0;
+  border-radius: 6px;
+  background: none;
+  text-align: left;
+}
+.fz-day-n {
+  position: absolute;
+  left: 6px;
+  top: 3px;
+  font: var(--t-small);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-faint);
+}
+.fz-cal[data-sums] th {
+  padding-left: 7px;
+}
+/* Con cifras, la fecha: pequeña y tenue en la esquina de su celda, como en un calendario de papel. Mientras su día se
+   lee, la luz de su mancha llega hasta ella y, tenue, no se leería: va en tinta, como la del día elegido, y se enciende
+   y se apaga al paso de la luz (la del día elegido, al momento). */
+.fz-cal[data-sums] .fz-day-n {
+  left: 7px;
+  top: 5px;
+  font: 500 0.6875rem/1 var(--sans);
+  transition: color var(--calm) var(--ease);
+}
+.fz-cal[data-sums] .fz-day-n[data-lit] {
+  color: var(--ink);
+  transition-duration: var(--quick);
+}
+.fz-day[data-state='today'] .fz-day-n {
+  font-weight: 600;
+  color: var(--ink);
+}
+.fz-day[data-state='future'] .fz-day-n,
+.fz-day[data-state='uncovered'] .fz-day-n {
+  opacity: 0.45;
+}
+.fz-day[aria-pressed='true'] .fz-day-n {
+  color: var(--ink);
+}
+.fz-cal[data-sums] .fz-day[aria-pressed='true'] .fz-day-n {
+  transition: none;
+}
+/* Lo que salió: dinero, en tinta, debajo de su mancha y centrado con ella, con la letra (de 12 a 9 px) con la que la
+   cifra más ancha del mes cabe entera, con 2 px de papel a cada lado (dayFigures en Days.tsx). Solo una unidad que no
+   es moneda, con un nombre largo, puede no caber ni así: se corta con sus puntos y la dice entera la lectura. */
+.fz-day-sum {
+  position: absolute;
+  left: var(--fz-blot-x);
+  top: var(--fz-sum-y);
+  max-width: calc(var(--fz-cell-w) - 4px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  font: 500 var(--fz-sum-size, 0.75rem) / 16px var(--sans);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.fz-day[data-state='future'] {
+  cursor: default;
+}
+
+/* En el iPad en Slide Over y los teléfonos más estrechos, el calendario y los meses ganan el margen: celdas y bandas de
+   unos 42 pt. */
+@media (max-width: 359px) {
+  .fz-days-box {
+    margin-inline: -8px;
+  }
+  .fz-months-box {
+    margin-inline: -8px;
+  }
+  .fz-cal th {
+    padding-left: 4px;
+  }
+  .fz-day-n {
+    left: 4px;
+  }
+}
+
+/* Las cifras de los meses van en su propia capa, por encima de la luz y de su velo. */
+.fz-months-figs {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+.fz-months-figs text {
+  transition: opacity var(--calm) var(--ease);
+}
+.fz-months-figs text[data-start] {
+  opacity: 0.6;
+}
+.fz-months-figs text[data-off] {
+  opacity: 0.6;
+}
+/* Un tramo de meses sustituye en la lente al mes que la luz tenía elegido: su pincelada no se queda debajo. */
+.fz-months .ex-ink:has(.ex-edges) .ex-picked {
+  display: none;
+}
+/* El número de un día se lee aunque su mancha pase por debajo. */
+.fz-day-n {
+  text-shadow:
+    0 0 2px var(--paper),
+    0 0 2px var(--paper);
+}

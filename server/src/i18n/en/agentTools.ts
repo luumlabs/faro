@@ -1,0 +1,16 @@
+export default {
+  preguntarleAAgentClip: 'Ask {agent}: {clip}',
+  lePidioANameSlice: 'Asked {name}: {slice}',
+  encargarleAToClip: 'Assign {to}: “{clip}”',
+  escribirleVClip: 'Write{v}: {clip}',
+  verEncargos: 'See tasks',
+  cancelarElEncargoTitle: 'Cancel the task {title}',
+  informarDelEncargoV: 'Report on the task: {v}',
+  leerElArtefactoId: 'Read the artifact {id}',
+  pasarleLaConversacionATo: 'Hand the conversation to {to}',
+  lePasoLaConversacionAName: 'Handed the conversation to {name}',
+  dejarQueNameVV2: 'Let {name} {v} {v2}?',
+  crearElTableroClip: 'Create the board “{clip}”',
+  publicarEnElTableroClip: 'Post on the board: {clip}',
+  leerElTableroBoard: 'Read the board {board}',
+}

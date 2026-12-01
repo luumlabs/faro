@@ -1,0 +1,14 @@
+--- a/Sources/FaroGuardian/ShieldAppearance.swift
++++ b/Sources/FaroGuardian/ShieldAppearance.swift
+@@ -34,8 +34,9 @@
+         logo.image = Bundle.main.url(forResource: "FaroShieldLogo", withExtension: "png").flatMap { NSImage(contentsOf: $0) }
+         logo.imageScaling = .scaleAxesIndependently
+         badge.addSubview(logo)
+-        let title = NSTextField(labelWithString: "Faro is Using Your Mac")
+-        let subtitle = NSTextField(labelWithString: "Press any key or click to unlock")
++        let labels = LockedUseShieldStatus.message.components(separatedBy: "\n")
++        let title = NSTextField(labelWithString: labels[0])
++        let subtitle = NSTextField(labelWithString: labels[1])
+         title.font = .systemFont(ofSize: 20, weight: .semibold)
+         subtitle.font = .systemFont(ofSize: 15, weight: .medium)
+         diagnostic.font = .systemFont(ofSize: 12)

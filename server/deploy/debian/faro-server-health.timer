@@ -1,0 +1,9 @@
+[Unit]
+Description=Check every minute that the Faro base answers
+# Started with the base (its Wants=), stopped and restarted with it: a base stopped on purpose is left alone.
+PartOf=faro-server.service
+
+[Timer]
+OnActiveSec=1min
+OnUnitActiveSec=1min
+AccuracySec=10s

@@ -1,0 +1,741 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 60;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		2FAD9763203C412B000D30F8 /* config.xml in Resources */ = {isa = PBXBuildFile; fileRef = 2FAD9762203C412B000D30F8 /* config.xml */; };
+		4D22ABE92AF431CB00220026 /* CapApp-SPM in Frameworks */ = {isa = PBXBuildFile; productRef = 4D22ABE82AF431CB00220026 /* CapApp-SPM */; };
+		50379B232058CBB4000EE86E /* capacitor.config.json in Resources */ = {isa = PBXBuildFile; fileRef = 50379B222058CBB4000EE86E /* capacitor.config.json */; };
+		504EC3081FED79650016851F /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 504EC3071FED79650016851F /* AppDelegate.swift */; };
+		504EC30D1FED79650016851F /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 504EC30B1FED79650016851F /* Main.storyboard */; };
+		504EC30F1FED79650016851F /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 504EC30E1FED79650016851F /* Assets.xcassets */; };
+		504EC3121FED79650016851F /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 504EC3101FED79650016851F /* LaunchScreen.storyboard */; };
+		50B271D11FEDC1A000F3C39B /* public in Resources */ = {isa = PBXBuildFile; fileRef = 50B271D01FEDC1A000F3C39B /* public */; };
+		9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6822FE993A50072D4E8 /* SceneDelegate.swift */; };
+		FA0E7A1C2F000000000000A1 /* FaroNotices.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA0E7A1C2F000000000000B1 /* FaroNotices.swift */; };
+		FA2F11E50000000000000A01 /* FaroFiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA2F11E50000000000000B01 /* FaroFiles.swift */; };
+		FA2700010000000000000A01 /* FaroStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA2700010000000000000B01 /* FaroStore.swift */; };
+		FA2700020000000000000A01 /* FaroStorePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA2700020000000000000B01 /* FaroStorePlugin.swift */; };
+		FA0E7A1C2F000000000000A2 /* FaroNoticeShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA0E7A1C2F000000000000B2 /* FaroNoticeShared.swift */; };
+		FA0E7A1C2F000000000000A3 /* NotificationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA0E7A1C2F000000000000B3 /* NotificationService.swift */; };
+		FA0E7A1C2F000000000000A4 /* FaroNoticeShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA0E7A1C2F000000000000B2 /* FaroNoticeShared.swift */; };
+		FA1E18000000000000000F01 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = FA1E18000000000000000A01 /* InfoPlist.strings */; };
+		FA1E18000000000000000F02 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = FA1E18000000000000000A02 /* Localizable.strings */; };
+		FA1E18000000000000000F03 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = FA1E18000000000000000A03 /* PrivacyInfo.xcprivacy */; };
+		FA5730000000000000000004 = {
+			isa = PBXBuildFile;
+			fileRef = FA5730000000000000000002 /* StoreTests.swift */;
+		};
+		FA5730000000000000000005 = {
+			isa = PBXBuildFile;
+			fileRef = FA5730000000000000000003 /* Faro.storekit */;
+		};
+		FA5730000000000000000012 /* StoreInterfaceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA5730000000000000000011 /* StoreInterfaceTests.swift */; };
+		FA5730000000000000000014 /* LinuxBaseTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA5730000000000000000013 /* LinuxBaseTests.swift */; };
+		FA5730000000000000000016 /* ScheduleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA5730000000000000000015 /* ScheduleTests.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		2FAD9762203C412B000D30F8 /* config.xml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = config.xml; sourceTree = "<group>"; };
+		50379B222058CBB4000EE86E /* capacitor.config.json */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.json; path = capacitor.config.json; sourceTree = "<group>"; };
+		504EC3041FED79650016851F /* App.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = App.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		504EC3071FED79650016851F /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
+		504EC30C1FED79650016851F /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/Main.storyboard; sourceTree = "<group>"; };
+		504EC30E1FED79650016851F /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		504EC3111FED79650016851F /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/LaunchScreen.storyboard; sourceTree = "<group>"; };
+		504EC3131FED79650016851F /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		50B271D01FEDC1A000F3C39B /* public */ = {isa = PBXFileReference; lastKnownFileType = folder; path = public; sourceTree = "<group>"; };
+		9582B6822FE993A50072D4E8 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
+		958DCC722DB07C7200EA8C5F /* debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = debug.xcconfig; path = ../debug.xcconfig; sourceTree = SOURCE_ROOT; };
+		FA0E7A1C2F000000000000B1 /* FaroNotices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaroNotices.swift; sourceTree = "<group>"; };
+		FA2F11E50000000000000B01 /* FaroFiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaroFiles.swift; sourceTree = "<group>"; };
+		FA2700010000000000000B01 /* FaroStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaroStore.swift; sourceTree = "<group>"; };
+		FA2700020000000000000B01 /* FaroStorePlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaroStorePlugin.swift; sourceTree = "<group>"; };
+		FA1E18000000000000000A03 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		FA0E7A1C2F000000000000B2 /* FaroNoticeShared.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaroNoticeShared.swift; sourceTree = "<group>"; };
+		FA0E7A1C2F000000000000B3 /* NotificationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationService.swift; sourceTree = "<group>"; };
+		FA0E7A1C2F000000000000B4 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		FA0E7A1C2F000000000000B5 /* FaroNoticesService.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = FaroNoticesService.entitlements; sourceTree = "<group>"; };
+		FA0E7A1C2F000000000000B6 /* App.push.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.push.entitlements; sourceTree = "<group>"; };
+		FA0E7A1C2F000000000000B7 /* FaroNoticesService.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = FaroNoticesService.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		FA1E18000000000000000E01 /* es */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = es; path = es.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		FA1E18000000000000000E02 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		FA1E18000000000000000E03 /* es */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = es; path = es.lproj/Localizable.strings; sourceTree = "<group>"; };
+		FA1E18000000000000000E04 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
+		FA5730000000000000000002 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = StoreTests.swift;
+			sourceTree = "<group>";
+		};
+		FA5730000000000000000003 = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.json;
+			path = Faro.storekit;
+			sourceTree = "<group>";
+		};
+		FA5730000000000000000007 = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.cfbundle;
+			includeInIndex = 0;
+			path = StoreTests.xctest;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		FA5730000000000000000011 /* StoreInterfaceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreInterfaceTests.swift; sourceTree = "<group>"; };
+		FA5730000000000000000013 /* LinuxBaseTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinuxBaseTests.swift; sourceTree = "<group>"; };
+		FA5730000000000000000015 /* ScheduleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduleTests.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		504EC3011FED79650016851F /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				4D22ABE92AF431CB00220026 /* CapApp-SPM in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FA0E7A1C2F000000000000D3 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FA573000000000000000000A = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		504EC2FB1FED79650016851F = {
+			isa = PBXGroup;
+			children = (
+				958DCC722DB07C7200EA8C5F /* debug.xcconfig */,
+				504EC3061FED79650016851F /* App */,
+				FA5730000000000000000001 /* StoreTests */,
+				FA0E7A1C2F000000000000C1 /* Shared */,
+				FA0E7A1C2F000000000000C2 /* FaroNoticesService */,
+				504EC3051FED79650016851F /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		504EC3051FED79650016851F /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				504EC3041FED79650016851F /* App.app */,
+				FA5730000000000000000007 /* StoreTests.xctest */,
+				FA0E7A1C2F000000000000B7 /* FaroNoticesService.appex */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		504EC3061FED79650016851F /* App */ = {
+			isa = PBXGroup;
+			children = (
+				9582B6822FE993A50072D4E8 /* SceneDelegate.swift */,
+				50379B222058CBB4000EE86E /* capacitor.config.json */,
+				504EC3071FED79650016851F /* AppDelegate.swift */,
+				FA0E7A1C2F000000000000B1 /* FaroNotices.swift */,
+				FA2F11E50000000000000B01 /* FaroFiles.swift */,
+				FA2700010000000000000B01 /* FaroStore.swift */,
+				FA2700020000000000000B01 /* FaroStorePlugin.swift */,
+				FA0E7A1C2F000000000000B6 /* App.push.entitlements */,
+				504EC30B1FED79650016851F /* Main.storyboard */,
+				504EC30E1FED79650016851F /* Assets.xcassets */,
+				504EC3101FED79650016851F /* LaunchScreen.storyboard */,
+				504EC3131FED79650016851F /* Info.plist */,
+				FA1E18000000000000000A03 /* PrivacyInfo.xcprivacy */,
+				FA1E18000000000000000A01 /* InfoPlist.strings */,
+				FA1E18000000000000000A02 /* Localizable.strings */,
+				2FAD9762203C412B000D30F8 /* config.xml */,
+				50B271D01FEDC1A000F3C39B /* public */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		FA0E7A1C2F000000000000C1 /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				FA0E7A1C2F000000000000B2 /* FaroNoticeShared.swift */,
+			);
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		FA0E7A1C2F000000000000C2 /* FaroNoticesService */ = {
+			isa = PBXGroup;
+			children = (
+				FA0E7A1C2F000000000000B3 /* NotificationService.swift */,
+				FA0E7A1C2F000000000000B4 /* Info.plist */,
+				FA0E7A1C2F000000000000B5 /* FaroNoticesService.entitlements */,
+			);
+			path = FaroNoticesService;
+			sourceTree = "<group>";
+		};
+		FA5730000000000000000001 = {
+			isa = PBXGroup;
+			children = (
+				FA5730000000000000000002 /* StoreTests.swift */,
+				FA5730000000000000000011 /* StoreInterfaceTests.swift */,
+				FA5730000000000000000013 /* LinuxBaseTests.swift */,
+				FA5730000000000000000015 /* ScheduleTests.swift */,
+				FA5730000000000000000003 /* Faro.storekit */,
+			);
+			path = StoreTests;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXTargetDependency section */
+		FA573000000000000000000F = {
+			isa = PBXTargetDependency;
+			target = 504EC3031FED79650016851F /* App */;
+			targetProxy = FA5730000000000000000010;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin PBXContainerItemProxy section */
+		FA5730000000000000000010 = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 504EC2FC1FED79650016851F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 504EC3031FED79650016851F;
+			remoteInfo = App;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXNativeTarget section */
+		504EC3031FED79650016851F /* App */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 504EC3161FED79650016851F /* Build configuration list for PBXNativeTarget "App" */;
+			buildPhases = (
+				504EC3001FED79650016851F /* Sources */,
+				504EC3011FED79650016851F /* Frameworks */,
+				504EC3021FED79650016851F /* Resources */,
+				FA0E7A1C2F000000000000D5 /* Embed push extension (FARO_PUSH=YES) */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = App;
+			packageProductDependencies = (
+				4D22ABE82AF431CB00220026 /* CapApp-SPM */,
+			);
+			productName = App;
+			productReference = 504EC3041FED79650016851F /* App.app */;
+			productType = "com.apple.product-type.application";
+		};
+		FA0E7A1C2F000000000000D1 /* FaroNoticesService */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = FA0E7A1C2F000000000000E3 /* Build configuration list for PBXNativeTarget "FaroNoticesService" */;
+			buildPhases = (
+				FA0E7A1C2F000000000000D2 /* Sources */,
+				FA0E7A1C2F000000000000D3 /* Frameworks */,
+				FA0E7A1C2F000000000000D4 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = FaroNoticesService;
+			productName = FaroNoticesService;
+			productReference = FA0E7A1C2F000000000000B7 /* FaroNoticesService.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		FA5730000000000000000008 = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = FA573000000000000000000C;
+			buildPhases = (FA5730000000000000000009, FA573000000000000000000A, FA573000000000000000000B,);
+			buildRules = ();
+			dependencies = (FA573000000000000000000F,);
+			name = StoreTests;
+			productName = StoreTests;
+			productReference = FA5730000000000000000007;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		504EC2FC1FED79650016851F /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				LastSwiftUpdateCheck = 0920;
+				LastUpgradeCheck = 0920;
+				TargetAttributes = {
+					504EC3031FED79650016851F = {
+						CreatedOnToolsVersion = 9.2;
+						LastSwiftMigration = 1100;
+						ProvisioningStyle = Automatic;
+					};
+					FA0E7A1C2F000000000000D1 = {
+						CreatedOnToolsVersion = 16.0;
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = 504EC2FF1FED79650016851F /* Build configuration list for PBXProject "App" */;
+			compatibilityVersion = "Xcode 8.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				es,
+				Base,
+			);
+			mainGroup = 504EC2FB1FED79650016851F;
+			packageReferences = (
+				D4C12C0A2AAA248700AAC8A2 /* XCLocalSwiftPackageReference "CapApp-SPM" */,
+			);
+			productRefGroup = 504EC3051FED79650016851F /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				504EC3031FED79650016851F /* App */,
+				FA5730000000000000000008 /* StoreTests */,
+				FA0E7A1C2F000000000000D1 /* FaroNoticesService */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		504EC3021FED79650016851F /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				504EC3121FED79650016851F /* LaunchScreen.storyboard in Resources */,
+				50B271D11FEDC1A000F3C39B /* public in Resources */,
+				504EC30F1FED79650016851F /* Assets.xcassets in Resources */,
+				50379B232058CBB4000EE86E /* capacitor.config.json in Resources */,
+				504EC30D1FED79650016851F /* Main.storyboard in Resources */,
+				2FAD9763203C412B000D30F8 /* config.xml in Resources */,
+				FA1E18000000000000000F01 /* InfoPlist.strings in Resources */,
+				FA1E18000000000000000F02 /* Localizable.strings in Resources */,
+				FA1E18000000000000000F03 /* PrivacyInfo.xcprivacy in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FA0E7A1C2F000000000000D4 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FA573000000000000000000B = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (FA5730000000000000000005,);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		FA0E7A1C2F000000000000D5 /* Embed push extension (FARO_PUSH=YES) */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Embed push extension (FARO_PUSH=YES)";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "# Only with push (a paid account): mobile/scripts/build-ios-push.sh builds FaroNoticesService first.\n# The free build has no extension and no push entitlements.\nif [ \"${FARO_PUSH}\" != \"YES\" ]; then exit 0; fi\nAPPEX=\"${FARO_APPEX_DIR:-${BUILT_PRODUCTS_DIR}}/FaroNoticesService.appex\"\nif [ ! -d \"$APPEX\" ]; then echo \"error: falta FaroNoticesService.appex: usa mobile/scripts/build-ios-push.sh\"; exit 1; fi\nmkdir -p \"${TARGET_BUILD_DIR}/${PLUGINS_FOLDER_PATH}\"\nrm -rf \"${TARGET_BUILD_DIR}/${PLUGINS_FOLDER_PATH}/FaroNoticesService.appex\"\ncp -R \"$APPEX\" \"${TARGET_BUILD_DIR}/${PLUGINS_FOLDER_PATH}/\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		504EC3001FED79650016851F /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
+				9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */,
+				FA0E7A1C2F000000000000A1 /* FaroNotices.swift in Sources */,
+				FA0E7A1C2F000000000000A2 /* FaroNoticeShared.swift in Sources */,
+				FA2F11E50000000000000A01 /* FaroFiles.swift in Sources */,
+				FA2700010000000000000A01 /* FaroStore.swift in Sources */,
+				FA2700020000000000000A01 /* FaroStorePlugin.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FA0E7A1C2F000000000000D2 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				FA0E7A1C2F000000000000A3 /* NotificationService.swift in Sources */,
+				FA0E7A1C2F000000000000A4 /* FaroNoticeShared.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FA5730000000000000000009 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (FA5730000000000000000004, FA5730000000000000000012, FA5730000000000000000014, FA5730000000000000000016,);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXVariantGroup section */
+		504EC30B1FED79650016851F /* Main.storyboard */ = {
+			isa = PBXVariantGroup;
+			children = (
+				504EC30C1FED79650016851F /* Base */,
+			);
+			name = Main.storyboard;
+			sourceTree = "<group>";
+		};
+		504EC3101FED79650016851F /* LaunchScreen.storyboard */ = {
+			isa = PBXVariantGroup;
+			children = (
+				504EC3111FED79650016851F /* Base */,
+			);
+			name = LaunchScreen.storyboard;
+			sourceTree = "<group>";
+		};
+		FA1E18000000000000000A01 /* InfoPlist.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				FA1E18000000000000000E01 /* es */,
+				FA1E18000000000000000E02 /* en */,
+			);
+			name = InfoPlist.strings;
+			sourceTree = "<group>";
+		};
+		FA1E18000000000000000A02 /* Localizable.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				FA1E18000000000000000E03 /* es */,
+				FA1E18000000000000000E04 /* en */,
+			);
+			name = Localizable.strings;
+			sourceTree = "<group>";
+		};
+/* End PBXVariantGroup section */
+
+/* Begin XCBuildConfiguration section */
+		504EC3141FED79650016851F /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 958DCC722DB07C7200EA8C5F /* debug.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				FARO_APS_ENVIRONMENT = development;
+				FARO_DISPLAY_NAME = Faro;
+				FARO_DISTRIBUTION = github;
+				FARO_KEYCHAIN_GROUP = "$(FARO_KEYCHAIN_GROUP_$(FARO_PUSH))";
+				FARO_KEYCHAIN_GROUP_YES = "$(AppIdentifierPrefix)com.faro.shared";
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.1;
+				MTL_ENABLE_DEBUG_INFO = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		504EC3151FED79650016851F /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				FARO_APS_ENVIRONMENT = development;
+				FARO_DISPLAY_NAME = Faro;
+				FARO_DISTRIBUTION = github;
+				FARO_KEYCHAIN_GROUP = "$(FARO_KEYCHAIN_GROUP_$(FARO_PUSH))";
+				FARO_KEYCHAIN_GROUP_YES = "$(AppIdentifierPrefix)com.faro.shared";
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.1;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		504EC3171FED79650016851F /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 958DCC722DB07C7200EA8C5F /* debug.xcconfig */;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIconFaro;
+				CODE_SIGN_ENTITLEMENTS = "$(FARO_APP_ENTITLEMENTS_$(FARO_PUSH))";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = "";
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = x86_64;
+				FARO_APP_ENTITLEMENTS_YES = App/App.push.entitlements;
+				INFOPLIST_FILE = App/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.1;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				OTHER_SWIFT_FLAGS = "$(inherited) \"-D\" \"COCOAPODS\" \"-DDEBUG\"";
+				PRODUCT_BUNDLE_IDENTIFIER = com.faro.mobile;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		504EC3181FED79650016851F /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIconFaro;
+				CODE_SIGN_ENTITLEMENTS = "$(FARO_APP_ENTITLEMENTS_$(FARO_PUSH))";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = "";
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = x86_64;
+				FARO_APP_ENTITLEMENTS_YES = App/App.push.entitlements;
+				INFOPLIST_FILE = App/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.1;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.faro.mobile;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		FA0E7A1C2F000000000000E1 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = FaroNoticesService/FaroNoticesService.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = x86_64;
+				FARO_ID_SUFFIX = .notices;
+				INFOPLIST_FILE = FaroNoticesService/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.1;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.faro.mobile.notices;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		FA0E7A1C2F000000000000E2 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = FaroNoticesService/FaroNoticesService.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = x86_64;
+				FARO_ID_SUFFIX = .notices;
+				INFOPLIST_FILE = FaroNoticesService/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.1;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.faro.mobile.notices;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		FA573000000000000000000D = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+			    BUNDLE_LOADER = "$(TEST_HOST)";
+			    GENERATE_INFOPLIST_FILE = YES;
+			    IPHONEOS_DEPLOYMENT_TARGET = 18.1;
+			    PRODUCT_BUNDLE_IDENTIFIER = com.faro.mobile.storetests;
+			    PRODUCT_NAME = "$(TARGET_NAME)";
+			    SWIFT_VERSION = 5.0;
+			    TARGETED_DEVICE_FAMILY = "1,2";
+			    TEST_HOST = "$(BUILT_PRODUCTS_DIR)/App.app/App";
+			};
+			name = Debug;
+		};
+		FA573000000000000000000E = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+			    BUNDLE_LOADER = "$(TEST_HOST)";
+			    GENERATE_INFOPLIST_FILE = YES;
+			    IPHONEOS_DEPLOYMENT_TARGET = 18.1;
+			    PRODUCT_BUNDLE_IDENTIFIER = com.faro.mobile.storetests;
+			    PRODUCT_NAME = "$(TARGET_NAME)";
+			    SWIFT_VERSION = 5.0;
+			    TARGETED_DEVICE_FAMILY = "1,2";
+			    TEST_HOST = "$(BUILT_PRODUCTS_DIR)/App.app/App";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		504EC2FF1FED79650016851F /* Build configuration list for PBXProject "App" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				504EC3141FED79650016851F /* Debug */,
+				504EC3151FED79650016851F /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		504EC3161FED79650016851F /* Build configuration list for PBXNativeTarget "App" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				504EC3171FED79650016851F /* Debug */,
+				504EC3181FED79650016851F /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		FA0E7A1C2F000000000000E3 /* Build configuration list for PBXNativeTarget "FaroNoticesService" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FA0E7A1C2F000000000000E1 /* Debug */,
+				FA0E7A1C2F000000000000E2 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		FA573000000000000000000C = {
+			isa = XCConfigurationList;
+			buildConfigurations = (FA573000000000000000000D, FA573000000000000000000E,);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		D4C12C0A2AAA248700AAC8A2 /* XCLocalSwiftPackageReference "CapApp-SPM" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = "CapApp-SPM";
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		4D22ABE82AF431CB00220026 /* CapApp-SPM */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = D4C12C0A2AAA248700AAC8A2 /* XCLocalSwiftPackageReference "CapApp-SPM" */;
+			productName = "CapApp-SPM";
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 504EC2FC1FED79650016851F /* Project object */;
+}

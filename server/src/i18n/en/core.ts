@@ -1,0 +1,16 @@
+export default {
+  guardarEnTuMemoriaCliptitle: 'Save to your memory “{clipTitle}”',
+  fichaDeName: '{name}’s card',
+  olvidarUnRecuerdo: 'Forget a memory',
+  anotarEnSuCuadernoCliptitle: 'Note in its notebook “{clipTitle}”',
+  programarCliptitle: 'Schedule “{clipTitle}”',
+  programoTitle: 'Scheduled “{title}”',
+  verTareasProgramadas: 'See scheduled tasks',
+  cancelarTasktitle: 'Cancel {taskTitle}',
+  publicarElResumenDelDia: 'Publish the daily summary: {headline}',
+  avisarTitle: 'Notify: {title}',
+  crearElAgenteTrim: 'Create the agent “{trim}”?',
+  memoriaPropia: 'doesn’t see yours',
+  memoriaSoloPerfil: 'only your profile',
+  creoAlAgenteName: 'Created the agent {name}',
+}

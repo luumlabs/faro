@@ -1,0 +1,18 @@
+export default {
+  buscarQueryEnContactos: 'Search “{query}” in Contacts',
+  leerUnCorreo: 'Read an email',
+  buscarQueryEnNotas: 'Search “{query}” in Notes',
+  leerUnaNota: 'Read a note',
+  crearNotaShort: 'Create note “{short}”',
+  verTusAtajos: 'See your shortcuts',
+  ejecutarElAtajoName: 'Run the shortcut “{name}”',
+  enviarMensajeADisplay: 'Send a message to {display}',
+  borradorParaWho: 'Draft for {who}: “{subject}”',
+  enviarCorreoAWho: 'Send an email to {who}: “{subject}”',
+  correoSinConfirmar: 'Mail did not answer in time: the email may have been sent. Check Sent (mail_search) before repeating it.',
+  borradorSinConfirmar: 'Mail did not answer in time: the draft may have been opened. Check Mail (Drafts) before repeating it.',
+  notaSinConfirmar: 'Notes did not answer in time: the note may have been created. Check with notes_search before repeating it.',
+  atajoSinConfirmar: 'The shortcut did not finish in time: some of its steps may already have run. Check its effect before repeating it.',
+  recordatorioSinConfirmar: 'Reminders did not answer in time: the reminder may have been created. Check Reminders before repeating it.',
+  mensajeSinConfirmar: 'Messages did not answer in time: the message may have been sent. Check with messages_recent before repeating it.',
+}

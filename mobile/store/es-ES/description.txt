@@ -1,0 +1,9 @@
+Faro Mobile necesita una base propia encendida. Puedes usar una Mac con Apple silicon o un PC o servidor Linux con Faro Server instalado. Tus conversaciones se guardan en esa base y Faro trabaja desde allí. Tu iPhone o iPad se conecta por tu red privada.
+
+Escanea el código de tu base para retomar el mismo chat desde el móvil, ver en la Bitácora qué hizo Faro y responder cuando algo necesite tu atención.
+
+Puedes instalar la app, preparar la base y comprobar que conecta antes de iniciar la prueba. Cuando estés listo, elige empezar tus siete días gratis. Tienes la semana completa para probar Faro con tu propio equipo.
+
+Al acabar la semana, un único pago te permite seguir usando el chat, la Bitácora y las demás funciones del cliente de la App Store de por vida. Tu compra apoya el desarrollo de Faro. Verás el precio en tu moneda antes de decidir. La prueba termina sin cobro automático y tus conversaciones se conservan en tu base. Si ya lo compraste en otro iPhone o iPad, puedes restaurar la compra con la misma cuenta de Apple.
+
+La edición de código abierto también se puede compilar e instalar gratis desde GitHub.

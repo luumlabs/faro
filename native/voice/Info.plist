@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleIdentifier</key><string>com.faro.voice</string>
+  <key>CFBundleName</key><string>Faro Voz</string>
+  <key>NSSpeechRecognitionUsageDescription</key><string>Faro convierte tus notas de voz en texto aquí mismo, en tu Mac.</string>
+  <key>NSMicrophoneUsageDescription</key><string>Faro escucha tus notas de voz cuando mantienes pulsado el micrófono.</string>
+</dict></plist>

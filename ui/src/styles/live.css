@@ -1,0 +1,856 @@
+/*
+ * En vivo: lo que Faro hace en su navegador o en la Mac, visto desde la conversación (chat/Live.tsx, chat/Handoff.tsx),
+ * y los formularios privados que viven en el hilo (chat/Private.tsx).
+ *
+ * Nada de esto es un panel: es una imagen quieta sobre el papel, con un borde de un pelo, y unas pocas palabras.
+ */
+
+/* ── Bajo la línea de lo que hace: la imagen de su navegador (o de la app), sola, del ancho de la columna ── */
+.work-open {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  min-width: 0;
+  width: 100%;
+}
+/* Ocupa la columna entera (en el teléfono, la pantalla menos los márgenes) y nunca se sale de ella. */
+.live-turn {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  margin: 4px 0 6px;
+  animation: appear var(--calm) var(--ease) both;
+}
+/* Cuando Faro deja de usar su navegador o la app, la imagen se pliega despacio sobre sí misma y se va: lo de abajo
+   sube con ella, sin salto (el hilo guarda su sitio: chat/follow.ts). Solo mientras se pliega se recorta: entera,
+   su cabecera sigue pudiendo pegarse arriba. */
+.live-fold {
+  display: grid;
+  grid-template-rows: 1fr;
+  width: 100%;
+  min-width: 0;
+  transition:
+    grid-template-rows var(--calm) var(--ease),
+    opacity var(--calm) var(--ease);
+}
+.live-fold.away {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  pointer-events: none;
+}
+.live-fold.away > .live-turn {
+  min-height: 0;
+  margin-block: 0;
+  overflow: hidden;
+}
+/* Dentro del turno la imagen ya está: al tomar el control no vuelve a aparecer, se queda. */
+.live-turn .live {
+  margin-top: 0;
+  animation: none;
+}
+/* Sobre el papel del hilo (no el de una tarjeta), la cabecera se pega con el color del papel, y tapa también la
+   franja que queda entre ella y el borde de arriba del hilo: la página no asoma por encima de su nombre. */
+.live-turn .live-head.stuck {
+  margin: 0;
+  padding: 4px 0 6px;
+  background: var(--paper);
+}
+/* …y la línea de lo que hace, que está justo encima cuando nada se ha movido, se pinta sobre esa franja. */
+.work > .work-line {
+  position: relative;
+  z-index: 3;
+}
+.live-turn .live-head.stuck::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  height: 28px;
+  background: var(--paper);
+}
+/* Lo único que se pulsa bajo la imagen: tomar el control, o devolverlo. */
+.live-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  min-width: 0;
+}
+.live-acts-say {
+  min-width: 0;
+  font: var(--t-small);
+  color: var(--ink-soft);
+  text-wrap: pretty;
+}
+.live-turn .ask-error {
+  margin-top: 0;
+}
+/* De quién es la página: una línea de Faro en el borde de arriba, fuera de la imagen (la página no puede pintar
+   encima ni imitarla). El dominio propio va en tinta fuerte y nunca se corta por la derecha: lo largo se recorta por
+   la izquierda (components/site.ts) y, si aun así no cabe, parte la línea en vez de esconderse. */
+.live-site {
+  min-width: 0;
+  font: var(--t-small);
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.live-site strong {
+  font-weight: 600;
+  color: var(--ink);
+}
+/* «Ventana emergente de …», tras el sitio de la propia ventana: en la cabecera, donde nunca tapa la página. */
+.live-popup {
+  color: var(--ink-soft);
+}
+.live-popup::before {
+  content: ' · ';
+}
+/* La cabecera de la página: de quién es y, mientras ella la maneja, lo poco que puede hacerle (como la barra de un
+   navegador, encima). Entonces se queda a la vista mientras el hilo se mueve (el teclado del teléfono sube el punto
+   que tocó): pegada bajo el desvanecido de arriba del hilo, sobre el papel de la tarjeta. */
+.live-head {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.live-head.stuck {
+  position: sticky;
+  top: 28px;
+  z-index: 2;
+  margin: 0 -8px;
+  padding: 5px 8px 6px;
+  background: var(--paper-raised);
+  box-shadow: 0 1px 0 var(--line);
+}
+/* Dónde está la mano de Faro: un aro de luz sobre la imagen, nunca parte de la página. */
+/* El puntero de Faro sobre la imagen: una flecha en su luz, con la punta justo en el punto. */
+.live-hand {
+  position: absolute;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  transition:
+    left var(--calm) var(--ease),
+    top var(--calm) var(--ease);
+}
+.live-hand svg {
+  position: absolute;
+  left: -2px;
+  top: -1.5px;
+  overflow: visible;
+  fill: var(--lamp);
+  stroke: var(--paper-raised);
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 1px 1.5px rgb(0 0 0 / 0.3));
+}
+/* Donde pulsa se abre un anillo, despacio. */
+.live-hand::before {
+  content: '';
+  position: absolute;
+  left: -11px;
+  top: -11px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.5px var(--lamp);
+  opacity: 0;
+  transform: scale(0.4);
+  transition:
+    opacity var(--calm) var(--ease),
+    transform var(--calm) var(--ease);
+}
+.live-hand.down::before {
+  opacity: 0.7;
+  transform: scale(1);
+}
+
+/* ── El escenario: la página (o la ventana de la Mac), vista mientras Faro trabaja y en sus manos cuando la toma ── */
+.live {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+  min-width: 0;
+  animation: appear var(--calm) var(--ease) both;
+}
+.live-stage {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  min-height: 120px;
+  overflow: hidden;
+  border-radius: var(--r-s);
+  background: var(--paper-sunk);
+  box-shadow: 0 0 0 1px var(--line-strong);
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  transition: box-shadow var(--quick) var(--ease);
+}
+/* La imagen con su propia forma: tan ancha como la columna, nunca más alta que la pantalla, y sin estirarse más
+   allá de su tamaño. La caja que la envuelve se ciñe a ella, así la mano de Faro cae donde está en la página. */
+.live-pic {
+  position: relative;
+  display: block;
+  max-width: 100%;
+  min-width: 0;
+}
+.live-stage img {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 76svh;
+  -webkit-user-drag: none;
+  pointer-events: none;
+}
+/* En el teléfono, cuando ella la maneja, la página se dibuja al tamaño de esta caja (se lo dice al navegador). */
+.live-stage.phone {
+  height: clamp(320px, 45svh, 480px);
+}
+.ask .live-stage.phone {
+  margin: 0 -8px;
+}
+.live-stage.phone .live-pic {
+  width: 100%;
+  height: 100%;
+}
+/* …y la caja toma el sitio que el hilo tiene de verdad: lo que la envuelve (el turno en marcha, o la tarjeta de
+   «Te toca») mide lo que el hilo deja ver con el teclado abajo (--live-room, que mide chat/Live.tsx) menos su
+   desvanecido de arriba, donde se pega la cabecera de la página, y su margen de abajo, sobre la pluma; la página se
+   queda con todo lo que no ocupan sus palabras y «Devolver el control». Con el teclado arriba la página no cambia
+   de tamaño: el hilo sube el punto que tocó al sitio que queda encima del teclado (api/keyboard.ts). */
+.live-turn.fill,
+.ask.handoff.fill {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(var(--live-room, 34rem) - 28px - 36px);
+}
+.live-turn.fill > *,
+.ask.handoff.fill > * {
+  flex: none;
+}
+.live-turn.fill > .live.fill,
+.ask.handoff.fill > .live.fill {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+}
+.live.fill > * {
+  flex: none;
+}
+/* Nunca más baja que antes de llenar el sitio: en un teléfono pequeño el hilo se desplaza un poco, como siempre. */
+.live.fill > .live-stage.phone {
+  flex: 1 0 20rem;
+  height: auto;
+}
+/* La imagen llena la caja, sea cual sea el alto que le haya tocado. */
+.live.fill > .live-stage.phone .live-pic {
+  position: absolute;
+  inset: 0;
+}
+/* Lo que haya que decirle mientras la maneja va sobre el pie de la página, no debajo: una línea que aparece y se va
+   no le quita alto a la página (cada alto nuevo es otro tamaño que decirle al navegador). */
+.live.fill {
+  position: relative;
+}
+.live.fill > .live-note {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 6px;
+  z-index: 1;
+  padding: 6px 10px;
+  border-radius: var(--r-s);
+  background: var(--paper-raised);
+  box-shadow: 0 0 0 1px var(--line);
+}
+.live-stage.phone img {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  object-fit: contain;
+  object-position: top;
+}
+.live-stage.driving {
+  cursor: default;
+  touch-action: none;
+}
+/* Mientras escribe en la página: el borde toma la luz del faro (lo que teclea va allí, no a la conversación). */
+.live-stage.typing {
+  box-shadow: 0 0 0 1.5px var(--lamp);
+}
+.live-stage-wait {
+  place-self: center;
+  max-width: 24rem;
+  padding: 18px;
+  font: var(--t-small);
+  color: var(--ink-faint);
+  text-align: center;
+  text-wrap: balance;
+}
+/* El campo que recibe el teclado: está, pero no se ve; se coloca donde ella tocó. 16 px: iOS no amplía la página. */
+.live-keys {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+  caret-color: transparent;
+  font-size: 16px;
+}
+.live-note {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  align-items: baseline;
+  font: var(--t-small);
+  color: var(--ink-soft);
+  text-wrap: pretty;
+}
+.live-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+}
+.live-note .link,
+.live-tools .link,
+.ask-answers .live-switch {
+  margin-top: 0;
+}
+.live-tools .link:disabled,
+.live-note .link:disabled {
+  opacity: 0.5;
+}
+.live-tools .link[aria-pressed='true'] {
+  color: var(--ink);
+}
+.ask-answers .live-switch {
+  align-self: center;
+  margin-left: 4px;
+}
+
+/* ── Los formularios privados: tarjetas Liquid Glass del Cofre dentro del hilo ── */
+.private-card {
+  position: relative;
+  overflow: hidden;
+  padding: 20px 22px 18px;
+  border-radius: 22px;
+  background: linear-gradient(
+    158deg,
+    color-mix(in srgb, var(--paper-raised) 90%, transparent) 0%,
+    color-mix(in srgb, var(--paper) 78%, var(--lamp-soft)) 100%
+  );
+  -webkit-backdrop-filter: blur(28px) saturate(1.6);
+  backdrop-filter: blur(28px) saturate(1.6);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.86),
+    inset 0 -1px 0 rgba(17, 17, 16, 0.04),
+    0 0 0 1px color-mix(in srgb, var(--ink) 10%, transparent),
+    0 18px 40px -20px rgb(var(--shade) / 0.24);
+  animation: rise var(--calm) var(--ease-out) both;
+}
+.private-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 16px;
+  right: 16px;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--lamp) 60%, transparent) 28%,
+    color-mix(in srgb, var(--lamp) 60%, transparent) 72%,
+    transparent
+  );
+  opacity: 0.72;
+  pointer-events: none;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .private-card {
+    background: linear-gradient(
+      158deg,
+      color-mix(in srgb, var(--paper-raised) 84%, transparent) 0%,
+      color-mix(in srgb, var(--paper) 70%, transparent) 100%
+    );
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.14),
+      inset 0 -1px 0 rgba(0, 0, 0, 0.36),
+      0 0 0 1px rgba(242, 240, 235, 0.13),
+      0 22px 48px -20px rgba(0, 0, 0, 0.72);
+  }
+}
+:root[data-theme='dark'] .private-card {
+  background: linear-gradient(
+    158deg,
+    color-mix(in srgb, var(--paper-raised) 84%, transparent) 0%,
+    color-mix(in srgb, var(--paper) 70%, transparent) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.36),
+    0 0 0 1px rgba(242, 240, 235, 0.13),
+    0 22px 48px -20px rgba(0, 0, 0, 0.72);
+}
+.private-card .ask-who {
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.private-badge {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  border-radius: 8px;
+  color: var(--lamp-ink);
+  background: color-mix(in srgb, var(--lamp) 16%, transparent);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    inset 0 0 0 1px color-mix(in srgb, var(--lamp) 32%, transparent);
+}
+/* El sitio en el título de la tarjeta tampoco se corta: si es largo, parte la línea. */
+.private-card .ask-what {
+  font-weight: 520;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+.private-card .ask-why {
+  margin-top: 5px;
+  line-height: 1.45;
+}
+.private {
+  display: grid;
+  gap: 14px;
+  margin-top: 16px;
+}
+.private fieldset {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.private-field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  font: var(--t-small);
+  color: var(--ink-soft);
+}
+.private-field > span:first-child {
+  font-size: 0.78rem;
+  font-weight: 520;
+  letter-spacing: 0.01em;
+  padding-left: 2px;
+}
+.private-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.private-field input {
+  width: 100%;
+  padding: 11px 14px;
+  font: var(--t-body);
+  color: var(--ink);
+  background: color-mix(in srgb, var(--paper) 74%, transparent);
+  border: 0;
+  border-radius: 13px;
+  box-shadow:
+    inset 0 1px 2px rgba(17, 17, 16, 0.04),
+    0 0 0 1px color-mix(in srgb, var(--ink) 12%, transparent);
+  outline: 0;
+  cursor: text;
+  -webkit-user-select: text;
+  user-select: text;
+  transition:
+    background var(--quick) var(--ease),
+    box-shadow var(--quick) var(--ease);
+}
+.private-input-wrap.has-eye input {
+  padding-right: 44px;
+}
+.private-field input:hover {
+  box-shadow:
+    inset 0 1px 2px rgba(17, 17, 16, 0.04),
+    0 0 0 1px color-mix(in srgb, var(--ink) 20%, transparent);
+}
+.private-field input:focus {
+  background: var(--paper-raised);
+  box-shadow:
+    0 0 0 1.5px var(--lamp),
+    0 0 0 4px color-mix(in srgb, var(--lamp) 18%, transparent);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .private-field input {
+    background: rgba(0, 0, 0, 0.24);
+    box-shadow:
+      inset 0 1px 2px rgba(0, 0, 0, 0.35),
+      0 0 0 1px rgba(255, 255, 255, 0.11);
+  }
+  :root:not([data-theme='light']) .private-field input:hover {
+    box-shadow:
+      inset 0 1px 2px rgba(0, 0, 0, 0.35),
+      0 0 0 1px rgba(255, 255, 255, 0.2);
+  }
+  :root:not([data-theme='light']) .private-field input:focus {
+    background: rgba(0, 0, 0, 0.36);
+    box-shadow:
+      0 0 0 1.5px var(--lamp),
+      0 0 0 4px color-mix(in srgb, var(--lamp) 22%, transparent);
+  }
+}
+:root[data-theme='dark'] .private-field input {
+  background: rgba(0, 0, 0, 0.24);
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.35),
+    0 0 0 1px rgba(255, 255, 255, 0.11);
+}
+:root[data-theme='dark'] .private-field input:hover {
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.35),
+    0 0 0 1px rgba(255, 255, 255, 0.2);
+}
+:root[data-theme='dark'] .private-field input:focus {
+  background: rgba(0, 0, 0, 0.36);
+  box-shadow:
+    0 0 0 1.5px var(--lamp),
+    0 0 0 4px color-mix(in srgb, var(--lamp) 22%, transparent);
+}
+.private-eye {
+  position: absolute;
+  right: 5px;
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  color: var(--ink-faint);
+  transition:
+    color var(--quick) var(--ease),
+    background var(--quick) var(--ease);
+}
+.private-eye:hover {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+}
+.private-eye[aria-pressed='true'] {
+  color: var(--lamp-ink);
+}
+/* Los sitios de una cuenta que preparó Faro: chips nítidos y legibles (nunca truncados). */
+.private-sites {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 2px 0;
+  list-style: none;
+}
+.private-sites li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 12px;
+  align-items: center;
+  min-width: 0;
+  padding: 9px 13px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--paper) 64%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 10%, transparent);
+  font: var(--t-body);
+  font-weight: 500;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.private-sites .link {
+  margin-top: 0;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font: var(--t-small);
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+.private-sites .link:hover {
+  background: color-mix(in srgb, var(--ink) 12%, transparent);
+}
+/* «Cambiar el sitio»: discreto bajo los sitios, a la izquierda. */
+.private-field > .private-change {
+  justify-self: start;
+  margin-top: 2px;
+}
+/* Lo que propuso Faro sin que ella lo escribiera: aviso cálido y claro. */
+.private-notes {
+  display: grid;
+  gap: 6px;
+  padding: 10px 13px;
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--lamp) 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lamp) 28%, transparent);
+}
+.private-notes .ask-why,
+.private-notes .ask-note {
+  margin: 0;
+}
+/* Selector segmentado estilo Apple (Con contraseña / Con código por correo), compartido con Ajustes › Cofre. */
+.private-how {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 3px;
+  padding: 3px;
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--ink) 6.5%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 7%, transparent);
+}
+.private-word {
+  position: relative;
+  padding: 7px 11px;
+  border-radius: 10px;
+  font: var(--t-small);
+  font-weight: 480;
+  text-align: center;
+  color: var(--ink-soft);
+  transition:
+    color var(--quick) var(--ease),
+    background var(--quick) var(--ease),
+    box-shadow var(--quick) var(--ease);
+}
+.private-word:hover {
+  color: var(--ink);
+}
+.private-word[aria-checked='true'] {
+  color: var(--ink);
+  font-weight: 560;
+  background: var(--paper-raised);
+  box-shadow:
+    0 1px 3px rgba(17, 17, 16, 0.12),
+    0 0 0 0.5px color-mix(in srgb, var(--ink) 9%, transparent);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .private-how {
+    background: rgba(0, 0, 0, 0.28);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  }
+  :root:not([data-theme='light']) .private-word[aria-checked='true'] {
+    background: color-mix(in srgb, var(--paper-raised) 92%, white 8%);
+    box-shadow:
+      0 2px 8px rgba(0, 0, 0, 0.44),
+      inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  }
+}
+:root[data-theme='dark'] .private-how {
+  background: rgba(0, 0, 0, 0.28);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+:root[data-theme='dark'] .private-word[aria-checked='true'] {
+  background: color-mix(in srgb, var(--paper-raised) 92%, white 8%);
+  box-shadow:
+    0 2px 8px rgba(0, 0, 0, 0.44),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+.private .ask-answers {
+  margin-top: 4px;
+  gap: 8px;
+}
+.private-card .ask-answers .btn {
+  padding: 9px 17px 10px;
+}
+.private-card .ask-answers .btn.quiet {
+  background: color-mix(in srgb, var(--paper) 48%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 12%, transparent);
+}
+.private-card .ask-answers .btn.quiet:hover {
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+}
+.private .ask-why {
+  margin-top: 0;
+}
+.private-line .link {
+  margin-top: 0;
+}
+
+/* El dedo: lo que se toca mide al menos 44 puntos en iPhone y iPad. */
+@media (pointer: coarse) {
+  .private-card {
+    padding: 18px 18px 16px;
+  }
+  .private-word {
+    min-height: 40px;
+    display: grid;
+    place-items: center;
+    padding: 8px 10px;
+  }
+  .private-sites li {
+    min-height: 44px;
+    align-items: center;
+  }
+  .private-field > .private-change {
+    min-height: 44px;
+  }
+  .live-tools {
+    gap: 4px 22px;
+    padding: 6px 0;
+  }
+  .private-field input {
+    min-height: 44px;
+    padding: 11px 14px;
+  }
+  .private-input-wrap.has-eye input {
+    padding-right: 48px;
+  }
+  .private-eye {
+    width: 40px;
+    height: 40px;
+  }
+}
+
+:root[data-still] .live-hand,
+:root[data-still] .live-hand::before {
+  transition: none;
+}
+
+/* ── Franja discreta de control retenido (C2: navegador o Mac en sus manos) ── */
+.handoff-bar {
+  position: relative;
+  width: min(100%, var(--measure));
+  margin: 0 auto 6px;
+  padding: 0 var(--gutter);
+  animation: rise var(--calm) var(--ease-out) both;
+}
+.handoff-bar.in-bt {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+}
+/* It slides with the rest of the chat when the reader opens (articulos.css). Through `translate`, not `transform`: the
+   entrance above ends on `transform: none` and, kept by its fill, would win over the shift for good. */
+.chat .handoff-bar {
+  transition: translate var(--slow) var(--ease-out);
+}
+.chat[data-reading] .handoff-bar {
+  translate: calc(var(--reader-w) / -2) 0;
+}
+.handoff-bar-done {
+  display: flex;
+  justify-content: center;
+  padding-top: 2px;
+  padding-bottom: 4px;
+}
+.handoff-bar.in-bt.handoff-bar-done {
+  justify-content: flex-start;
+}
+.handoff-bar-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.handoff-bar-item {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 10px 14px 11px 16px;
+  background: var(--paper-raised);
+  border-radius: var(--r-m);
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 12px 28px -22px rgb(var(--shade) / 0.35);
+}
+/* La misma pincelada de luz que anuncia un permiso: la vista sigue esperando su mano. */
+.handoff-bar-item::before {
+  content: '';
+  position: absolute;
+  left: 16px;
+  top: 0;
+  width: 42px;
+  height: 3px;
+  border-radius: 3px;
+  background: var(--lamp);
+  -webkit-mask-image: var(--brush);
+  mask-image: var(--brush);
+}
+.handoff-bar-item.is-stale {
+  background: color-mix(in srgb, var(--paper-raised) 82%, var(--lamp-soft));
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--lamp) 45%, var(--line)),
+    0 14px 30px -22px rgb(var(--shade) / 0.38);
+}
+.handoff-bar-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--lamp);
+  animation: breathe 2.6s steps(8, end) infinite;
+}
+.handoff-bar-item.is-stale .handoff-bar-dot {
+  box-shadow: 0 0 0 3px var(--lamp-soft);
+}
+:root[data-away] .handoff-bar-dot {
+  animation-play-state: paused;
+}
+.handoff-bar-copy {
+  flex: 1 1 12rem;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.handoff-bar-title {
+  font: var(--t-small);
+  font-weight: 500;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+.handoff-bar-item.is-stale .handoff-bar-title {
+  color: var(--lamp-ink);
+}
+.handoff-bar-why {
+  font: var(--t-small);
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+.handoff-bar-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-left: auto;
+}
+.handoff-bar-acts .link {
+  margin-top: 0;
+}
+.handoff-return {
+  padding: 6px 13px 7px;
+  font-size: 0.8125rem;
+}
+.handoff-bar-confirm {
+  margin-top: 6px;
+}
+.handoff-bar-err {
+  margin-top: 6px;
+}
+@media (max-width: 720px) {
+  .handoff-bar-item {
+    padding: 10px 12px 11px;
+  }
+  .handoff-bar-acts {
+    width: 100%;
+    margin-left: 0;
+    justify-content: flex-end;
+  }
+}

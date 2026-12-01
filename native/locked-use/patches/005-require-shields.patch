@@ -1,0 +1,158 @@
+--- a/Sources/FaroLockedUseKit/LockedUseBrokerCoordinator.swift
++++ b/Sources/FaroLockedUseKit/LockedUseBrokerCoordinator.swift
+@@ -21,7 +21,6 @@
+     }
+     public enum Failure: Error { case denied, staleEvidence, malformed, unavailable }
+     private var accepting = true
+-    private var unshieldedDiagnostic: LockedUseUnshieldedDiagnostic?
+     private let requiresWatchdog: Bool
+     private let bootSessionID: String
+     private var recovering = false
+@@ -55,7 +54,7 @@
+     private let validationMode: Bool
+     private var recoveryProbe = false
+     private var recoveryProbePrepared = false
+-    public var phase: LockedUseStateMachine.Phase { unshieldedDiagnostic?.phase ?? machine.phase }
++    public var phase: LockedUseStateMachine.Phase { machine.phase }
+     public var stopReason: LockedUseStateMachine.StopReason? { machine.stopReason }
+     public var owner: LockedUseStateMachine.Owner? { machine.owner ?? connectionOwner }
+ 
+@@ -100,20 +99,6 @@
+                                 now: TimeInterval) throws -> LockedUseIPCReply {
+         _ = try message.validated()
+         try tick(now: now)
+-        if message.operation == .beginUnshieldedDiagnostic {
+-            guard validationMode, accepting, prerequisites.enabled, machine.phase == .idle,
+-                  isFullyReleased, unshieldedDiagnostic == nil, let session = message.session else { throw Failure.denied }
+-            unshieldedDiagnostic = try .init(owner: context, session: session, now: now)
+-            return unshieldedDiagnostic!.reply(message, context: context)
+-        }
+-        if var diagnostic = unshieldedDiagnostic {
+-            if message.operation != .disable {
+-                defer { unshieldedDiagnostic = diagnostic.finished ? nil : diagnostic }
+-                return try diagnostic.handle(message, context: context, now: now)
+-            }
+-            guard diagnostic.phase == .awaitingManualUnlock else { throw Failure.denied }
+-            unshieldedDiagnostic = nil
+-        }
+         switch message.operation {
+         case .beginUnshieldedDiagnostic, .endUnshieldedDiagnostic:
+             throw Failure.denied
+@@ -126,11 +111,11 @@
+             }
+             return reply(message, context: context)
+         case .validationPassed:
+-            guard isOwner(context), message.leaseID == leaseID, phase == .active else { throw Failure.denied }
++            guard validationMode, isOwner(context), message.leaseID == leaseID, phase == .active else { throw Failure.denied }
+             try freshGuards(now: now)
+             return reply(message, context: context)
+         case .validationManual:
+-            guard context.role == .agent, sameSession(context), isFullyReleased,
++            guard validationMode, context.role == .agent, sameSession(context), isFullyReleased,
+                   phase == .idle || phase == .awaitingManualUnlock,
+                   let session = message.session, session.state == .unlocked else { throw Failure.denied }
+             try check(session: session, context: context)
+@@ -304,14 +289,12 @@
+     /// A slow observation stops current work without permanently invalidating
+     /// an unchanged installation. New permits still require a fresh check.
+     public mutating func suspendForPolicyObservation() throws {
+-        unshieldedDiagnostic?.cancel()
+         if let owner, ![.idle, .relocking, .awaitingManualUnlock].contains(phase) {
+             try apply(machine.end(owner: owner, reason: .operationFailed))
+         }
+     }
+ 
+     public mutating func tick(now: TimeInterval) throws {
+-        try unshieldedDiagnostic?.tick(now: now)
+         try registry.expire(now: now)
+         receiptTime = now
+         try apply(machine.tick(now: now))
+@@ -322,7 +305,6 @@
+     }
+ 
+     public mutating func disconnected(_ context: Context) throws {
+-        if context.id == unshieldedDiagnostic?.owner.id { unshieldedDiagnostic?.cancel() }
+         registry.revoke(connectionID: context.id)
+         if isOwner(context), let owner { try apply(machine.end(owner: owner, reason: .disconnected)) }
+         else if isGuardian(context) || isWatchdog(context) || (context.id == pluginID && !everGranted), let owner {
+--- a/Sources/FaroGuardian/GuardianMain.swift
++++ b/Sources/FaroGuardian/GuardianMain.swift
+@@ -36,8 +36,6 @@
+                 let fixture = ExternalFixture()
+                 fixture.show()
+                 withExtendedLifetime(fixture) { app.run() }
+-            case ["--unshielded-unlock-diagnostic", "--confirm-visible-desktop-test"]:
+-                try runUnshieldedUnlockDiagnostic()
+             case ["--broker-guardian"]:
+                 let bootstrap = try readGuardianBootstrap()
+                 let app = NSApplication.shared
+--- a/Sources/FaroGuardian/LockScreenInteractor.swift
++++ b/Sources/FaroGuardian/LockScreenInteractor.swift
+@@ -13,7 +13,7 @@
+     /// Wake once, await complete AX publication and clear the selected field.
+     /// This observes readiness, not authentication. The mechanism claim starts
+     /// the short permit; the original session must separately become unlocked.
+-    static func wake(session: LockedUseSession, cancellation: UnlockCancellation, ui: LockUIObservation, clickTag: Int64? = nil, validationConfirmation: Bool = false, unshieldedReturn: Bool = false, returnTag: Int64? = nil) -> Bool {
++    static func wake(session: LockedUseSession, cancellation: UnlockCancellation, ui: LockUIObservation, clickTag: Int64? = nil, validationConfirmation: Bool = false, returnTag: Int64? = nil) -> Bool {
+         guard cancellation.allowsRequest(), session.state == .locked,
+               LockedUseSession.current() == session else { return false }
+         var activity: IOPMAssertionID = 0
+@@ -35,7 +35,7 @@
+             guard current == session else { return false }
+             attempt += 1
+             logger.notice("AXPublication attempt=\(attempt, privacy: .public)")
+-            if probe(session: session, cancellation: cancellation, logger: logger, clickTag: clickTag, validationConfirmation: validationConfirmation, confirmationAttempted: &confirmationAttempted, requestDeadline: deadline, unshieldedReturn: unshieldedReturn, returnTag: returnTag) {
++            if probe(session: session, cancellation: cancellation, logger: logger, clickTag: clickTag, validationConfirmation: validationConfirmation, confirmationAttempted: &confirmationAttempted, requestDeadline: deadline, returnTag: returnTag) {
+                 // The fallback tile can reveal the real password field only
+                 // after click delivery. Re-query, never reuse a stale element
+                 // or spend another input capability. Stay within the same limit.
+@@ -45,7 +45,7 @@
+                     Thread.sleep(forTimeInterval: 0.15)
+                     logger.notice("AXPublication followup=true")
+                     if probe(session: session, cancellation: cancellation, logger: logger,
+-                        clickTag: nil, passwordOnly: true, validationConfirmation: validationConfirmation, confirmationAttempted: &confirmationAttempted, requestDeadline: deadline, unshieldedReturn: unshieldedReturn, returnTag: returnTag) { break }
++                        clickTag: nil, passwordOnly: true, validationConfirmation: validationConfirmation, confirmationAttempted: &confirmationAttempted, requestDeadline: deadline, returnTag: returnTag) { break }
+                 }
+                 break
+             }
+@@ -56,7 +56,7 @@
+     }
+ 
+     private static func probe(session: LockedUseSession, cancellation: UnlockCancellation, logger: Logger,
+-        clickTag: Int64?, passwordOnly: Bool = false, validationConfirmation: Bool = false, confirmationAttempted: inout Bool, requestDeadline: TimeInterval, unshieldedReturn: Bool = false, returnTag: Int64? = nil) -> Bool {
++        clickTag: Int64?, passwordOnly: Bool = false, validationConfirmation: Bool = false, confirmationAttempted: inout Bool, requestDeadline: TimeInterval, returnTag: Int64? = nil) -> Bool {
+         guard cancellation.allowsRequest(), LockedUseSession.current() == session, AXIsProcessTrusted() else { return false }
+         let processes = NSWorkspace.shared.runningApplications.filter {
+             $0.localizedName == "loginwindow" || $0.bundleIdentifier == "com.apple.loginwindow"
+@@ -131,9 +131,8 @@
+             var focused: CFTypeRef?
+             let focusStatus = AXUIElementCopyAttributeValue(candidates[0], kAXFocusedAttribute as CFString, &focused)
+             logger.notice("AXProbe passwordFocused=\((focused as? Bool) == true, privacy: .public) status=\(focusStatus.rawValue, privacy: .public)")
+-            // Return requires the explicit unshielded diagnostic or a separate
+-            // inherited one-pair capability admitted by both protected taps.
+-            if unshieldedReturn || returnTag != nil, !confirmationAttempted, result == .success,
++            // Return requires a separate one-pair capability admitted by both protected taps.
++            if returnTag != nil, !confirmationAttempted, result == .success,
+                availability == .success, settable.boolValue, focusStatus == .success,
+                (focused as? Bool) == true {
+                 confirmationAttempted = true
+@@ -179,7 +178,7 @@
+             let supportsConfirm = actionStatus == .success &&
+                 (actions as? [String] ?? []).contains(kAXConfirmAction)
+             logger.notice("AXTrigger passwordConfirmSupported=\(supportsConfirm, privacy: .public) status=\(actionStatus.rawValue, privacy: .public)")
+-            if validationConfirmation, !unshieldedReturn, returnTag == nil, !confirmationAttempted, supportsConfirm, result == .success {
++            if validationConfirmation, returnTag == nil, !confirmationAttempted, supportsConfirm, result == .success {
+                 confirmationAttempted = true
+                 let confirm = cancellation.performProbe {
+                     guard LockedUseSession.current() == session, trusted() else { return AXError.cannotComplete }
+--- a/Sources/FaroLockService/BrokerMain.swift
++++ b/Sources/FaroLockService/BrokerMain.swift
+@@ -321,7 +321,7 @@
+                 let previousPhase = coordinator.phase
+                 let reply: LockedUseIPCReply
+                 do {
+-                    if [.begin, .beginRecoveryProbe, .beginUnshieldedDiagnostic, .pluginClaim, .pluginConsume].contains(request.operation) { try checkInstallationPolicy() }
++                    if [.begin, .beginRecoveryProbe, .pluginClaim, .pluginConsume].contains(request.operation) { try checkInstallationPolicy() }
+                     if connection.endpoint == .agent && [.begin, .beginRecoveryProbe, .action, .validationPassed, .validationManual].contains(request.operation) {
+                         do { try verifyOriginalClient(connection) }
+                         catch {

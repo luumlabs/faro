@@ -1,0 +1,26 @@
+// What an approval or the Bitácora says of Faro's tools about itself (tools/self.ts), and what Faro's own code asks
+// or answers her when a provider is connected by talking (tools/provider-connect.ts, services/provider-key.ts).
+export default {
+  verComoEstaFaro: 'Ver cómo está Faro',
+  dondeCodigos: 'Ajustes › Contraseñas y tarjetas › «Usar los códigos que te lleguen»',
+  dondePantallaEncendida: 'Ajustes › Esta Mac › «Dejar la pantalla siempre encendida»',
+  dondeMacBloqueada: 'Ajustes › Esta Mac › «Usar la Mac con la pantalla bloqueada»',
+  dondeDictadoEnLaMac: 'Ajustes › Cómo trabajo › «Dictado en esta Mac» (en tus otros aparatos, «Dictado en tu Mac»)',
+  cambiarElAjusteName: 'Cambiar el ajuste «{name}»',
+  cambioElAjusteName: 'Cambió el ajuste «{name}» porque se lo pediste',
+  pedirLaLlaveDeLabel: 'Pedirte en privado la llave de {label}',
+  conectoLabel: 'Conectó {label} porque se lo pediste',
+  preguntaConectar: '¿Conecto {label} con la llave que termina en …{fin}?',
+  preguntaCambiar: '¿Cambio la llave de {label} por la que termina en …{fin}?',
+  cambia_stt: 'El dictado pasará a {label}.',
+  cambia_tts: 'La voz pasará a {label}.',
+  cambia_image: 'Las imágenes pasarán a {label}.',
+  nadaCambia: 'Conectarlo no cambia nada más por sí solo.',
+  llaveLeidaEn: 'La leí en {site}.',
+  llaveSinOrigen: 'No pude comprobar en qué página la leí.',
+  llaveSustituye: 'Sustituye a la que ya tienes: todo lo que hoy va por {label} pasará a la cuenta de esta llave.',
+  decideConElBoton: 'Decídelo con el botón de abajo.',
+  llaveFueraDelChat: 'Tu llave de {label} no se queda en el chat: la quité de tu mensaje. Pégala en el formulario de aquí abajo y lo conecto.',
+  formularioYaNo: 'Ese formulario ya no está abierto. Pídele a Faro que te lo abra otra vez.',
+  faltaLaLlave: 'Falta la llave, o lo que pegaste no parece una.',
+}

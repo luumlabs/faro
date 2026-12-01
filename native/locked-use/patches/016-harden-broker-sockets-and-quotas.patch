@@ -1,0 +1,43 @@
+--- a/Sources/FaroLockService/BrokerMain.swift
++++ b/Sources/FaroLockService/BrokerMain.swift
+@@ -106,7 +106,9 @@
+                         bind(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
+                     }
+                 }
+-                guard bound == 0, chmod(endpoint.path, 0o666) == 0, listen(fd, 16) == 0 else {
++                // Root-only endpoints (.admin installer, .plugin authorizationhosthelper) stay 0600 so non-root peers cannot connect.
++                let mode: mode_t = (endpoint == .admin || endpoint == .plugin) ? 0o600 : 0o666
++                guard bound == 0, chmod(endpoint.path, mode) == 0, listen(fd, 16) == 0 else {
+                     throw BrokerError.message("endpoint already exists or cannot be secured")
+                 }
+                 let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: queue)
+@@ -175,11 +177,17 @@
+         timer.schedule(deadline: .now(), repeating: .milliseconds(Int(interval * 1000)), leeway: .milliseconds(10))
+     }
+ 
++    private static let maxConnectionsPerEndpoint = 8
++    private static let maxFramesPerRead = 64
++
+     private func accept(fd: Int32, endpoint: LockedUseIPCEndpoint) {
+         for _ in 0..<16 {
+             let client = Darwin.accept(fd, nil, nil)
+             if client < 0 { return }
+-            guard connections.count + pendingAdmissions.count < 64 else { Darwin.close(client); continue }
++            let endpointCount = connections.values.reduce(0) { $0 + ($1.endpoint == endpoint ? 1 : 0) }
++            guard connections.count + pendingAdmissions.count < 64, endpointCount < Self.maxConnectionsPerEndpoint else {
++                Darwin.close(client); continue
++            }
+             do {
+                 try LockedUseIPCSocket.configure(client)
+                 guard fcntl(client, F_SETFL, O_NONBLOCK) == 0 else { throw BrokerError.message("client socket unavailable") }
+@@ -315,7 +323,9 @@
+             if connection.endpoint == .observer { logger.notice("observerStage=verified") }
+             guard current.auditToken == connection.identity.auditToken,
+                   current.codeDirectoryHash == connection.identity.codeDirectoryHash else { throw BrokerError.message("peer changed") }
+-            for frame in try connection.decoder.append(Data(bytes.prefix(count))) {
++            let frames = try connection.decoder.append(Data(bytes.prefix(count)))
++            guard frames.count <= Self.maxFramesPerRead else { throw BrokerError.message("frame burst exceeded") }
++            for frame in frames {
+                 let request = try JSONDecoder().decode(LockedUseIPCMessage.self, from: frame).validated()
+                 // Keep the authenticated agent alive to revoke and acknowledge
+                 // drainage after its original native client has exited.

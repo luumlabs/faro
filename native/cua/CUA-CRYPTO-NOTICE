@@ -1,0 +1,22 @@
+Original assembly implementation credits from ring 0.17.14, as included in Cua Driver 0.47.10.
+
+armv8-mont-ios64.S
+Montgomery Multiplication for ARMv8, CRYPTOGAMS by <appro@openssl.org>
+
+chacha-armv8-ios64.S
+ChaCha20 for ARMv8, CRYPTOGAMS by <appro@openssl.org>
+
+ghash-neon-armv8-ios64.S
+GHASH for ARMv8, derived from ARMv4 version by <appro@openssl.org>
+
+ghashv8-armx-ios64.S
+GHASH for ARMv8, CRYPTOGAMS by <appro@openssl.org>
+
+p256-armv8-asm-ios64.S
+ECP_NISTZ256 for ARMv8, CRYPTOGAMS by <appro@openssl.org>
+
+sha256-armv8-ios64.S
+SHA256 block transform for ARMv8, CRYPTOGAMS by <appro@openssl.org>
+
+sha512-armv8-ios64.S
+SHA512 block transform for ARMv8, CRYPTOGAMS by <appro@openssl.org>

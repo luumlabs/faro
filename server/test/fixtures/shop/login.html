@@ -1,0 +1,17 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Tienda de prueba · Entrar</title></head>
+<body style="font-family: system-ui; max-width: 420px; margin: 60px auto">
+<h1>Tienda de prueba</h1>
+<form id="f">
+  <label>Correo <input id="email" name="email" type="email" autocomplete="username"></label><br><br>
+  <label>Contraseña <input id="password" name="password" type="password" autocomplete="current-password"></label><br><br>
+  <button type="submit">Entrar</button>
+</form>
+<p id="out"></p>
+<script>
+  document.getElementById('f').addEventListener('submit', (e) => {
+    e.preventDefault()
+    const email = document.getElementById('email').value
+    const pw = document.getElementById('password').value
+    document.body.innerHTML = '<h1>Bienvenido, ' + email + '</h1><p>Contraseña recibida (' + pw.length + ' caracteres, ' + (pw === 'Fixture-Pass-123!' ? 'correcta' : 'incorrecta') + ').</p><a href="checkout.html">Ir a pagar mi carrito</a>'
+  })
+</script></body></html>

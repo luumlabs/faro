@@ -1,0 +1,1203 @@
+/*
+ * Lo que Faro encontró para ella, en el chat (chat/Links.tsx, chat/Reader.tsx; docs/visual/arte-de-faro.md): las
+ * historias, las cosas y los enlaces (`ac-`) y el lector (`rd-`). Papel, aguada, tinta y la luz del faro, en ese
+ * orden. Cada cosa se enseña como lo que es: una historia con su foto grande (o su portada pintada), una cosa con su
+ * precio, y un enlace cualquiera como una línea que se abre fuera. Lo que dice Faro, en serif (su voz); lo de la
+ * página, en sans.
+ */
+
+/* ── Las historias, las cosas y los enlaces ────────────────────────────────────────────────────────────────── */
+
+.ac {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+  container-type: inline-size;
+}
+.ac-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ac-item {
+  min-width: 0;
+}
+/* Solo lo que acaba de llegar entra una tras otra; una conversación abierta otra vez ya las tiene en su sitio. */
+.ac[data-fresh] .ac-item {
+  animation: rise var(--calm) var(--ease-out) both;
+  animation-delay: calc(var(--i, 0) * 70ms);
+}
+
+/* La hoja de una historia o de una cosa: papel levantado, su filo y la sombra corta del papel. */
+.ac-card {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--paper-raised);
+  border-radius: var(--r-m);
+  box-shadow: var(--edge), var(--edge-top), var(--lift-1);
+  cursor: pointer;
+  transition:
+    box-shadow var(--fluid) var(--ease),
+    transform var(--fluid) var(--spring);
+}
+@media (hover: hover) and (pointer: fine) {
+  .ac-card:hover {
+    box-shadow: inset 0 0 0 1px var(--line-strong), var(--edge-top), var(--lift-2);
+    transform: translateY(-1px);
+  }
+  .ac-card:hover .ac-img {
+    transform: scale(1.025);
+  }
+}
+@media (pointer: coarse) {
+  .ac-card:active {
+    transform: scale(0.99);
+  }
+}
+.ac-card:focus-within {
+  box-shadow: inset 0 0 0 1px var(--line-strong), var(--edge-top), var(--lift-1);
+}
+
+/* La foto: la de una historia, ancha bajo sus palabras; la de una cosa, entera en su lámina (sin foto, su aguada). */
+.ac-photo {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--paper-sunk);
+}
+.ac-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform var(--slow) var(--ease-out);
+  animation: appear var(--calm) var(--ease) both;
+}
+.ac-photo .wash {
+  position: absolute;
+  inset: 0;
+}
+.ac-photo .wash-layer {
+  opacity: 1;
+}
+.ac-words {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+  padding: 14px 16px 15px;
+}
+/* De quién es y cuándo: una línea callada. El género («Reportaje») lo dijo Faro: va delante, en el sol del faro. */
+.ac-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 7px;
+  min-width: 0;
+  font: var(--t-small);
+  font-size: 0.75rem;
+  color: var(--ink-faint);
+}
+.ac-rubric {
+  font: var(--t-label);
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+  color: var(--beam-ink);
+}
+.ac-site {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 500;
+  color: var(--ink-soft);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ac-rubric + .ac-site::before,
+.ac-fact::before {
+  content: '·';
+  margin-right: 7px;
+  color: var(--ink-faint);
+  font-weight: 400;
+}
+.ac-fact {
+  white-space: nowrap;
+}
+.ac-brand {
+  --mk-size: 1rem;
+  flex: none;
+}
+/* Se abre fuera: un catalejo pequeño, tras lo demás. */
+.ac-out {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-left: 1px;
+  opacity: 0.7;
+}
+/* El titular, en serif. Bajo él, la pincelada de tinta de lo elegido. */
+.ac-title {
+  margin: 0;
+  min-width: 0;
+  font: 500 1.0625rem/1.26 var(--serif);
+  letter-spacing: -0.003em;
+}
+.ac-open {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+  max-width: 100%;
+  padding: 0;
+  font: inherit;
+  letter-spacing: inherit;
+  color: var(--ink);
+  text-align: start;
+  text-wrap: pretty;
+  cursor: pointer;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.ac-open:focus-visible {
+  outline: none;
+  text-decoration: underline;
+  text-decoration-color: var(--lamp);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+.ac-card[data-picked] .ac-open {
+  text-decoration: underline;
+  text-decoration-color: var(--ink);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+/* Lo que Faro cuenta de la historia (su voz, en serif), o lo que la página dice de sí misma (en sans). */
+.ac-note,
+.ac-about {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  margin: 0;
+  color: var(--ink-soft);
+  text-wrap: pretty;
+}
+.ac-note {
+  font: 400 0.9375rem/1.42 var(--serif);
+}
+.ac-about {
+  font: var(--t-small);
+}
+
+/* Elegir y preguntar: dos discos de papel sobre la foto; aparecen al acercarse o al estar eligiendo. */
+.ac-ring,
+.ac-ask {
+  position: absolute;
+  top: 8px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--paper-raised) 92%, transparent);
+  box-shadow: var(--edge), 0 2px 6px rgb(var(--shade) / 0.18);
+  opacity: 0;
+  transition:
+    opacity var(--quick) var(--ease),
+    transform var(--tap) var(--spring);
+}
+.ac-ring {
+  right: 8px;
+}
+.ac-ask {
+  right: 44px;
+}
+.ac-ring .ex-glyph,
+.ac-ask .ex-glyph {
+  width: 18px;
+  height: 18px;
+}
+.ac-ring:active,
+.ac-ask:active {
+  transform: scale(0.92);
+}
+.ac-ring[aria-pressed='true'],
+.ac[data-picking] .ac-ring,
+.ac-ring:focus-visible,
+.ac-ask:focus-visible {
+  opacity: 1;
+}
+@media (hover: hover) and (pointer: fine) {
+  .ac-card:hover .ac-ring,
+  .ac-card:hover .ac-ask {
+    opacity: 1;
+  }
+}
+@media (pointer: coarse) {
+  /* Con el dedo se elige manteniendo pulsado; el disco aparece ya elegido, o mientras se elige. */
+  .ac-ring,
+  .ac-ask {
+    width: 36px;
+    height: 36px;
+  }
+  .ac-ask {
+    display: none;
+  }
+}
+
+/* ── Las historias: abiertas sobre la hoja, una tras otra, como las cuenta quien las leyó ──────────────────────────
+   No son cajas. Cada una lleva su titular, de quién es (callado, debajo), lo que Faro dice de ella, su foto ancha bajo
+   las palabras y una línea con lo que hace un toque (leerla aquí, y cuánto) y preguntar por ella. Entre una y otra, un
+   hilo. En una lista larga solo la primera lleva la foto ancha; las demás, una pequeña a su lado. */
+.ac-articles {
+  gap: 0;
+}
+.ac-articles .ac-item + .ac-item {
+  margin-top: 20px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+.ac-card.ac-story {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  height: auto;
+  overflow: visible;
+  background: none;
+  border-radius: 0;
+  box-shadow: none;
+  transition: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .ac-card.ac-story:hover {
+    box-shadow: none;
+    transform: none;
+  }
+  .ac-card.ac-story:hover .ac-open {
+    text-decoration: underline;
+    text-decoration-color: var(--line-strong);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 4px;
+  }
+}
+@media (pointer: coarse) {
+  .ac-card.ac-story:active {
+    transform: none;
+    opacity: 0.86;
+  }
+}
+.ac-card.ac-story:focus-within {
+  box-shadow: none;
+}
+.ac-story .ac-words {
+  gap: 6px;
+  padding: 0;
+}
+.ac-story .ac-title {
+  font: 600 1.1875rem/1.25 var(--serif);
+  letter-spacing: -0.008em;
+}
+/* De quién es, bajo el titular: una línea pequeña y callada. Solo lo que Faro la llamó lleva su sol. */
+.ac-story .ac-meta {
+  margin-bottom: 2px;
+}
+/* Lo que Faro dice de ella se lee entero o casi: es la razón de traerla. Lo que la página dice de sí misma (cuando
+   Faro no dijo nada) va en la misma letra, un tono más callado. */
+.ac-story .ac-note,
+.ac-story .ac-about {
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+  font: 400 1rem/1.5 var(--serif);
+}
+.ac-story .ac-note {
+  color: var(--ink);
+}
+.ac-story .ac-about {
+  color: var(--ink-soft);
+}
+/* La foto, de lado a lado, con su alto contado: deja asomar la historia siguiente (el tope recorta, no estrecha). */
+.ac-story .ac-photo {
+  width: 100%;
+  aspect-ratio: 2 / 1;
+  max-height: 15rem;
+  border-radius: var(--r-m);
+  box-shadow: var(--edge);
+}
+.ac-articles[data-n='1'] .ac-photo {
+  aspect-ratio: 16 / 9;
+  max-height: 20rem;
+}
+@media (hover: hover) and (pointer: fine) {
+  .ac-card.ac-story:hover .ac-img {
+    transform: scale(1.015);
+  }
+}
+.ac-item[data-photo='thumb'] .ac-story {
+  grid-template-columns: minmax(0, 1fr) 5.5rem;
+}
+.ac-item[data-photo='thumb'] .ac-photo {
+  grid-column: 2;
+  grid-row: 1;
+  aspect-ratio: 1;
+  border-radius: var(--r-s);
+}
+.ac-item[data-photo='thumb'] .ac-foot {
+  grid-column: 1 / -1;
+}
+/* La línea de abajo: qué hace un toque y preguntar por ella, en la misma tinta callada; el aro de elegirla, al final. */
+.ac-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 18px;
+  min-width: 0;
+  min-height: 28px;
+}
+.ac-go,
+.ac-act {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  font: 500 0.8125rem/1.2 var(--sans);
+  color: var(--ink-soft);
+}
+.ac-go .step-art,
+.ac-go .ex-glyph,
+.ac-act .ex-glyph {
+  width: 17px;
+  height: 17px;
+}
+.ac-act {
+  padding: 5px 0;
+  border-radius: var(--r-xs);
+  transition: color var(--quick) var(--ease);
+}
+.ac-act:hover,
+.ac-act:focus-visible,
+.ac-card.ac-story:hover .ac-go {
+  color: var(--ink);
+}
+.ac-act:focus-visible {
+  outline: none;
+  text-decoration: underline;
+  text-decoration-color: var(--lamp);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+.ac-story .ac-ring {
+  position: static;
+  width: 26px;
+  height: 26px;
+  margin-left: auto;
+  background: none;
+  box-shadow: none;
+}
+/* Un tablero de historias lleva su título como un rótulo, no como un titular más: el titular es de cada historia. */
+.vis-show:has(.ac-articles) .vis-board-title {
+  padding-bottom: 6px;
+  font: var(--t-label);
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  border-bottom: none;
+}
+
+/* ── Las cosas: enteras en su lámina, nunca recortadas, tres por fila (dos en el teléfono) ── */
+.ac-products {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+/* Una cosa sola: un renglón, como una historia más, con su lámina pequeña y su precio. */
+.ac-products[data-n='1'] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.ac-products[data-n='1'] .ac-card {
+  grid-template-columns: 7.25rem minmax(0, 1fr);
+  grid-template-rows: none;
+  min-height: 6.5rem;
+}
+.ac-products[data-n='1'] .ac-photo {
+  aspect-ratio: auto;
+  margin: 6px 0 6px 6px;
+}
+.ac-products[data-n='1'] .ac-words {
+  align-content: center;
+  padding: 11px 44px 12px 14px;
+}
+.ac-products[data-n='1'] .ac-title {
+  font-size: 1.0625rem;
+}
+.ac-products[data-n='2'] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.ac-item[data-form='product'] .ac-card {
+  grid-template-rows: auto 1fr;
+}
+.ac-item[data-form='product'] .ac-photo {
+  aspect-ratio: 1;
+  margin: 6px 6px 0;
+  border-radius: calc(var(--r-m) - 6px);
+}
+.ac-card.is-product .ac-img {
+  object-fit: contain;
+}
+/* Otro fondo que no es blanco: una foto, como las demás. */
+.ac-card.is-product .ac-photo:not([data-cut]) .ac-img {
+  object-fit: cover;
+}
+/* Fondo blanco: de día se funde con el papel de la ficha y la cosa queda impresa en él. */
+.ac-photo[data-cut] {
+  background: var(--paper-print);
+}
+.ac-photo[data-cut] .ac-img {
+  mix-blend-mode: multiply;
+}
+.ac-item[data-form='product'] .ac-words {
+  padding: 10px 14px 13px;
+}
+.ac-item[data-form='product'] .ac-title {
+  font-size: 0.9375rem;
+}
+.ac-item[data-form='product'] .ac-open {
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+.ac-item[data-form='product'] .ac-meta {
+  display: none;
+}
+/* El precio: una cifra, en serif; a su lado, callada, la tienda. */
+.ac-price {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  margin: 0;
+  min-width: 0;
+}
+.ac-figure {
+  font: 500 1.125rem/1.2 var(--serif);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.ac-shop {
+  min-width: 0;
+  overflow: hidden;
+  font: var(--t-small);
+  font-size: 0.75rem;
+  color: var(--ink-faint);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── Los enlaces: no son nada que leer aquí. Una lista callada de líneas que se abren fuera ── */
+.ac-more {
+  margin: 6px 2px -4px;
+  font: var(--t-label);
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+.ac-links {
+  gap: 0;
+  padding: 2px 4px;
+  background: color-mix(in srgb, var(--paper-sunk) 56%, transparent);
+  border-radius: var(--r-m);
+}
+.ac-links .ac-item + .ac-item {
+  border-top: 1px solid var(--line);
+}
+.ac-card.ac-link {
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 11px;
+  height: auto;
+  min-height: 52px;
+  padding: 8px 10px 9px;
+  overflow: visible;
+  background: none;
+  border-radius: calc(var(--r-m) - 4px);
+  box-shadow: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .ac-card.ac-link:hover {
+    background: color-mix(in srgb, var(--paper-raised) 80%, transparent);
+    box-shadow: none;
+    transform: none;
+  }
+}
+.ac-card.ac-link:focus-within {
+  box-shadow: none;
+}
+.ac-link-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: var(--paper-raised);
+  box-shadow: var(--edge);
+}
+.ac-link-mark .step-art {
+  width: 18px;
+  height: 18px;
+}
+/* Si su página dio una foto, es su marca: pequeña, nunca una portada. */
+.ac-link-mark[data-pictured] {
+  width: 38px;
+  height: 38px;
+  overflow: hidden;
+}
+.ac-link-mark .ac-img {
+  border-radius: inherit;
+}
+.ac-link .ac-words {
+  gap: 1px;
+  padding: 0;
+}
+.ac-link .ac-title {
+  font: 500 0.9375rem/1.3 var(--sans);
+  letter-spacing: 0;
+}
+.ac-link .ac-open {
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+  word-break: break-all;
+}
+.ac-link .ac-meta {
+  flex-wrap: nowrap;
+}
+.ac-link .ac-site {
+  flex: none;
+  max-width: 60%;
+}
+.ac-link .ac-said {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ac-link .ac-ring {
+  position: static;
+  margin: 0;
+  box-shadow: var(--edge);
+}
+.ac-link .ac-out {
+  width: 16px;
+  height: 16px;
+}
+
+/* De noche: la luz baja en las fotos, y la cosa de fondo blanco en su lámina clara. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .ac-photo:not([data-cut]) .ac-img {
+    filter: brightness(0.9) saturate(0.96);
+  }
+  :root:not([data-theme='light']) .ac-photo[data-cut] .ac-img {
+    mix-blend-mode: normal;
+  }
+}
+:root[data-theme='dark'] .ac-photo:not([data-cut]) .ac-img {
+  filter: brightness(0.9) saturate(0.96);
+}
+:root[data-theme='dark'] .ac-photo[data-cut] .ac-img {
+  mix-blend-mode: normal;
+}
+
+/* Una ventana estrecha o el teléfono (el ancho es el de la columna, no el de la ventana: el lector la estrecha). */
+@container (max-width: 34rem) {
+  .ac-item[data-photo='thumb'] .ac-story {
+    grid-template-columns: minmax(0, 1fr) 4.5rem;
+  }
+  .ac-story .ac-title {
+    font-size: 1.125rem;
+  }
+  .ac-products,
+  .ac-products[data-n='2'] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ac[data-fresh] .ac-item,
+  .ac-img {
+    animation: none;
+  }
+  .ac-card,
+  .ac-img {
+    transition: none;
+  }
+}
+/* ── El lector ─────────────────────────────────────────────────────────────────────────────────────────────── */
+
+.rd {
+  --rd-p: 0;
+  --rd-light: color-mix(in srgb, var(--wash-light) 70%, var(--paper-raised));
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  color: var(--ink);
+  background: var(--paper-raised);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .rd {
+    --rd-light: color-mix(in srgb, var(--wash-light) 60%, var(--paper-raised));
+  }
+}
+:root[data-theme='dark'] .rd {
+  --rd-light: color-mix(in srgb, var(--wash-light) 60%, var(--paper-raised));
+}
+
+.rd-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+}
+.rd-veil {
+  position: absolute;
+  inset: 0;
+  background: var(--veil);
+  animation: appear var(--calm) var(--ease) both;
+}
+.rd-mid {
+  position: absolute;
+  top: max(4vh, calc(var(--safe-top) + 12px));
+  left: 0;
+  right: 0;
+  margin: 0 auto;
+  width: min(40rem, calc(100% - 2 * var(--gutter)));
+  height: min(92vh, calc(100% - 2 * max(4vh, calc(var(--safe-top) + 12px))));
+  overflow: hidden;
+  border-radius: var(--r-l);
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 26px 60px -30px rgb(var(--shade) / 0.55);
+  animation: rise var(--calm) var(--ease-out) both;
+}
+.rd-sheet {
+  position: absolute;
+  top: calc(var(--safe-top) + 12px);
+  left: 0;
+  right: 0;
+  bottom: 0;
+  overflow: hidden;
+  border-radius: var(--r-l) var(--r-l) 0 0;
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 -18px 44px -24px rgb(var(--shade) / 0.5);
+  animation: sheet-up var(--slow) var(--ease-out) both;
+  transition: translate var(--calm) var(--ease-out);
+}
+.rd-panel {
+  position: absolute;
+  top: var(--top, 0px);
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  width: var(--reader-w);
+  overflow: hidden;
+  border-top-left-radius: var(--r-l);
+  box-shadow: inset 1px 1px 0 var(--line), var(--lift-3);
+  animation: rd-in var(--calm) var(--ease-out) both;
+}
+@keyframes rd-in {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+.chat .thread-in,
+.chat .composer-in {
+  transition: transform var(--slow) var(--ease-out);
+}
+.chat[data-reading] .thread-in,
+.chat[data-reading] .composer-in,
+.chat[data-reading] .to-end {
+  transform: translateX(calc(var(--reader-w) / -2));
+}
+
+.rd-head {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  padding: 6px 10px 2px;
+  background: var(--paper-raised);
+  box-shadow: 0 1px 0 var(--line);
+}
+.rd-handle {
+  display: flex;
+  justify-content: center;
+  height: 14px;
+  overflow: hidden;
+}
+.rd-handle .ex-glyph {
+  width: 40px;
+  height: 40px;
+  margin-top: -13px;
+}
+.rd-bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 44px;
+}
+/* Junto a la cruz, como un dato del lector; en el centro parecía su título. Cabe la frase o solo «4 MIN» según el sitio
+   que le dejan sus botones (seis en un teléfono que comparte), nunca cortada. */
+.rd-left {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  padding-inline-start: 6px;
+  text-align: start;
+  white-space: nowrap;
+  font: var(--t-label);
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-faint);
+  container-type: inline-size;
+}
+.rd-left-short {
+  display: none;
+}
+@container (max-width: 100px) {
+  .rd-left-long {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .rd-left-short {
+    display: inline;
+  }
+}
+.rd-act {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  color: var(--ink);
+  transition: background var(--quick) var(--ease);
+}
+.rd-act:hover:not(:disabled) {
+  background: var(--line);
+}
+.rd-act:disabled {
+  opacity: 0.4;
+}
+@media (pointer: coarse) {
+  .rd-act {
+    width: 44px;
+    height: 44px;
+  }
+}
+.rd-progress {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: -1px;
+  height: 1.5px;
+  background: var(--ink);
+  opacity: 0.7;
+  transform-origin: left center;
+  transform: scaleX(var(--rd-p));
+  -webkit-mask-image: var(--brush);
+  mask-image: var(--brush);
+}
+.rd-size-wrap {
+  position: relative;
+}
+.rd-size {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: -44px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 6px;
+  background: var(--paper-raised);
+  border-radius: var(--r-s);
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 18px 34px -28px rgb(var(--shade) / 0.5);
+  animation: appear var(--quick) var(--ease) both;
+}
+.rd-size-n {
+  min-width: 3.6em;
+  text-align: center;
+  font: var(--t-label);
+  letter-spacing: var(--track);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-faint);
+}
+
+.rd-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  /* Lo que sube se funde bajo la cabecera: ninguna línea asoma cortada por la mitad junto a su filo. */
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 14px);
+  mask-image: linear-gradient(to bottom, transparent, #000 14px);
+}
+.rd-article {
+  --rd-pad: clamp(20px, 5vw, 34px);
+  width: min(100%, 43rem);
+  margin: 0 auto;
+  padding: 0 var(--rd-pad) calc(56px + var(--safe-bottom));
+}
+/* Una lámina del cuerpo: una foto apoyada en el papel, con su filo. */
+.rd-plate {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: var(--paper-sunk);
+  border-radius: var(--r-m);
+  box-shadow: var(--edge);
+}
+.rd-plate img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  animation: appear var(--slow) var(--ease) both;
+}
+.rd-plate .wash {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+.rd-plate .wash-layer {
+  animation: none;
+}
+/* La portada: la foto (o la aguada de esa historia) a sangre, de lado a lado de la hoja, y se funde con el papel donde empieza el título. */
+.rd-lead {
+  position: relative;
+  margin: 0 calc(-1 * var(--rd-pad)) 22px;
+}
+.rd-lead .rd-plate {
+  aspect-ratio: 16 / 9;
+  max-height: min(46vh, 24rem);
+  border-radius: 0;
+  box-shadow: none;
+}
+/* Sin foto, la portada es solo una franja de la aguada de esa historia: el título empieza arriba, no tras un hueco. */
+.rd-lead .rd-plate.painted {
+  aspect-ratio: auto;
+  height: 5.5rem;
+}
+.rd-lead::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 -1px 0;
+  height: 34%;
+  background: linear-gradient(to bottom, transparent, var(--paper-raised));
+  pointer-events: none;
+}
+.rd-caption {
+  position: relative;
+  z-index: 1;
+  margin: 10px var(--rd-pad) 0;
+  font: var(--t-small);
+  color: var(--ink-soft);
+}
+.rd-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 7px;
+  margin: 0 0 10px;
+  font: var(--t-small);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-faint);
+}
+.rd-title {
+  margin: 0;
+  font: 400 clamp(1.75rem, 1.3rem + 1.6vw, 2.25rem) / 1.14 var(--serif);
+  letter-spacing: -0.012em;
+  text-wrap: balance;
+  outline: none;
+}
+.rd-byline {
+  margin: 12px 0 0;
+  font: var(--t-small);
+  color: var(--ink-faint);
+}
+
+/*
+ * Lo que dice Faro, antes de empezar a leer: su frase, los puntos que destaca y la cita que tomó de la página (un
+ * toque lleva a ella). Una hoja pequeña con la luz del faro en su esquina: es su voz, no la del artículo.
+ */
+.rd-context {
+  position: relative;
+  display: grid;
+  gap: 10px;
+  margin: 22px 0 0;
+  padding: 16px 18px 17px;
+  background:
+    radial-gradient(120% 110% at 0% 0%, var(--beam-soft), transparent 60%),
+    var(--paper);
+  border-radius: var(--r-m);
+  box-shadow: var(--edge);
+}
+.rd-context-label {
+  margin: 0;
+  font: var(--t-label);
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+  color: var(--beam-ink);
+}
+/* Su voz, como en el recorte: en serif y redonda (la cursiva es de las citas). */
+.rd-note {
+  margin: 0;
+  font: 400 1.0625rem/1.5 var(--serif);
+  color: var(--ink);
+}
+/* La frase que citó, y debajo, dicho con palabras, adónde lleva el toque: a su sitio en el texto. */
+.rd-quote {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  width: 100%;
+  padding: 0;
+  font: italic 400 1rem/1.5 var(--serif);
+  color: var(--ink-soft);
+  text-align: start;
+  cursor: pointer;
+  transition: color var(--quick) var(--ease);
+}
+.rd-quote:hover {
+  color: var(--ink);
+}
+.rd-quote > span:first-child {
+  padding-left: 12px;
+  border-left: 2px solid var(--rd-light);
+}
+.rd-quote-go {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding-left: 14px;
+  font: var(--t-small);
+  color: var(--ink-faint);
+  transition: color var(--quick) var(--ease);
+}
+.rd-quote-go .ex-glyph {
+  width: 16px;
+  height: 16px;
+}
+.rd-quote:hover .rd-quote-go {
+  color: var(--ink-soft);
+}
+.rd-highlights {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rd-hl-item {
+  position: relative;
+  padding-left: 14px;
+  font: var(--t-small);
+  color: var(--ink-soft);
+  overflow-wrap: break-word;
+}
+.rd-hl-item::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0.68em;
+  width: 8px;
+  height: 1.5px;
+  border-radius: 2px;
+  background: var(--ink);
+  opacity: 0.55;
+}
+
+.rd-toc {
+  margin: 20px 0 0;
+  font: var(--t-small);
+  color: var(--ink-soft);
+}
+.rd-toc summary {
+  width: fit-content;
+  cursor: pointer;
+  font: var(--t-label);
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+.rd-toc ol {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0 0;
+  padding-left: 1.3em;
+}
+.rd-toc .link {
+  text-align: start;
+}
+.rd-body {
+  --rd-step: 1;
+  margin-top: 28px;
+  font: 400 calc(var(--rd-scale, var(--rd-step)) * 1.125rem) / 1.68 var(--serif);
+  color: var(--ink);
+  overflow-wrap: break-word;
+}
+.rd-body > p,
+.rd-body > blockquote,
+.rd-body > ul,
+.rd-body > ol,
+.rd-body > pre {
+  margin: 0 0 1em;
+}
+.rd-body h2,
+.rd-body h3 {
+  margin: 1.6em 0 0.5em;
+  font: 400 1.25em/1.3 var(--serif);
+  outline: none;
+}
+.rd-body h3 {
+  font-size: 1.1em;
+}
+.rd-body blockquote {
+  padding-left: 1em;
+  border-left: 2px solid var(--line-strong);
+  font-style: italic;
+  color: var(--ink-soft);
+}
+.rd-body ul,
+.rd-body ol {
+  padding-left: 1.3em;
+}
+.rd-body li + li {
+  margin-top: 0.3em;
+}
+.rd-body .rd-li-1 {
+  margin-left: 1.3em;
+}
+.rd-body a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.18em;
+}
+.rd-body a:hover {
+  text-decoration-color: var(--ink-soft);
+}
+.rd-body pre {
+  overflow-x: auto;
+  padding: 12px 14px;
+  font: 0.8125em/1.5 var(--mono);
+  white-space: pre;
+  background: var(--paper-sunk);
+  border-radius: var(--r-s);
+}
+.rd-body hr {
+  height: 1px;
+  margin: 1.6em 0;
+  border: 0;
+  background: var(--line);
+}
+.rd-figure {
+  margin: 1.6em 0 1.4em;
+}
+.rd-figure .rd-plate {
+  aspect-ratio: auto;
+}
+button.rd-plate {
+  cursor: zoom-in;
+}
+.rd-figure .rd-plate img {
+  height: auto;
+  max-height: 70vh;
+}
+.rd-figure figcaption {
+  margin-top: 12px;
+  font: var(--t-small);
+  color: var(--ink-soft);
+}
+.rd-lit {
+  padding: 0 0.08em;
+  color: inherit;
+  background: linear-gradient(90deg, transparent, var(--rd-light) 12%, var(--rd-light) 80%, transparent) 0 88% / 0% 0.62em no-repeat;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.rd-lit[data-found] {
+  background-size: 100% 0.62em;
+  animation: rd-find var(--slow) var(--ease-out) both;
+}
+.rd-lit[data-said]::before {
+  content: attr(data-said) ': ';
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+@keyframes rd-find {
+  from {
+    background-size: 0% 0.62em;
+  }
+  to {
+    background-size: 100% 0.62em;
+  }
+}
+.rd-wait {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 6px 0;
+  font: var(--t-small);
+  color: var(--ink-soft);
+  animation: appear var(--calm) var(--ease) both;
+}
+.rd-wait p {
+  margin: 0;
+}
+.rd-out {
+  width: auto;
+  gap: 8px;
+  padding: 0 14px 0 10px;
+  font: var(--t-small);
+  box-shadow: 0 0 0 1px var(--line);
+}
+@media (max-width: 720px) {
+  .rd-title {
+    font-size: 1.5rem;
+  }
+}
+:root[data-still] .ac-ask,
+:root[data-away] .ac-ask {
+  transition: none;
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ac-ask {
+    transition: none;
+    animation: none;
+  }
+}

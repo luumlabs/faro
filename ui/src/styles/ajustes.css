@@ -1,0 +1,941 @@
+/*
+ * Ajustes: una hoja de papel sobre la página. En la Mac, una columna centrada con la página apenas velada detrás;
+ * en el iPhone sube desde abajo y ocupa toda la pantalla. Dentro no hay cajas: etiquetas pequeñas y líneas.
+ */
+.aj-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  padding: 56px var(--gutter) 36px;
+  background: var(--veil);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+  /* La hoja tapa la franja por la que se arrastra la ventana: aquí los clics son clics. */
+  -webkit-app-region: no-drag;
+  animation: aj-veil var(--calm) var(--ease) both;
+}
+@keyframes aj-veil {
+  from {
+    opacity: 0;
+  }
+}
+.aj-sheet {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  width: min(100%, 34rem);
+  height: min(100%, 45rem);
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border-radius: var(--r-l);
+  box-shadow:
+    var(--glass-edge),
+    0 34px 80px -34px rgb(var(--shade) / 0.5);
+  overflow: hidden;
+  outline: 0;
+  animation: rise var(--slow) var(--ease-out) both;
+}
+.aj-head {
+  display: grid;
+  grid-template-columns: 32px 1fr 32px;
+  align-items: center;
+  padding: 12px 12px 4px;
+}
+.aj-head-side {
+  width: 32px;
+}
+.aj-title {
+  font: var(--t-lead);
+  text-align: center;
+}
+.aj-scroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  padding: 18px 30px 44px;
+  /* Lo que sube y baja se desvanece en los bordes, como el hilo de la conversación: nunca un corte en seco. */
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 18px, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 18px, #000 calc(100% - 28px), transparent);
+}
+.aj-scroll::-webkit-scrollbar {
+  display: none;
+}
+.aj-column {
+  display: grid;
+  gap: 40px;
+}
+/* Un nivel más adentro (y la vuelta): la columna entera llega de una vez, sin escalonar. */
+.aj-deeper {
+  animation: rise var(--calm) var(--ease-out) both;
+}
+
+/* Una sección: su nombre en pequeño y unas líneas. */
+.aj-section {
+  min-width: 0;
+}
+.aj-label {
+  margin-bottom: 6px;
+  font: var(--t-label);
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+.aj-lead {
+  font: var(--t-lead);
+  color: var(--ink-soft);
+  text-wrap: pretty;
+}
+.aj-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 18px;
+  width: calc(100% + 16px);
+  padding: 11px 8px 12px;
+  margin: 0 -8px;
+  font: var(--t-body);
+  text-align: left;
+  border-top: 1px solid var(--line);
+  border-radius: var(--r-s);
+  transition:
+    background var(--quick) var(--spring),
+    transform var(--tap) var(--spring);
+}
+button.aj-line:hover {
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+}
+button.aj-line:active {
+  transform: scale(0.99);
+}
+.aj-label + .aj-line,
+.aj-label + .aj-provider > .aj-line {
+  border-top: 0;
+}
+.aj-line-what {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+.aj-line-what small,
+.aj-state {
+  font: var(--t-small);
+  color: var(--ink-faint);
+}
+.aj-state.on {
+  color: var(--ink-soft);
+}
+.aj-line-do {
+  flex: 0 0 auto;
+  max-width: 70%;
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+}
+.aj-quiet {
+  color: var(--ink-soft);
+}
+.aj-go {
+  align-items: center;
+  transition: color var(--quick) var(--ease);
+}
+.aj-chevron {
+  flex: none;
+  color: var(--ink-faint);
+  transition: transform var(--calm) var(--ease-out);
+}
+.aj-go:hover .aj-chevron {
+  transform: translateX(3px);
+  color: var(--ink-soft);
+}
+
+/* Elegir entre pocas palabras: la elegida, en tinta y con una pincelada debajo. */
+.aj-words {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0 14px;
+}
+.aj-word {
+  position: relative;
+  padding: 1px 0 4px;
+  font: var(--t-body);
+  color: var(--ink-faint);
+  transition: color var(--calm) var(--ease);
+}
+.aj-word::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--ink);
+  opacity: 0;
+  transform: scaleX(0.3);
+  transform-origin: left center;
+  transition:
+    opacity var(--calm) var(--ease),
+    transform var(--slow) var(--ease-out);
+  -webkit-mask-image: var(--brush);
+  mask-image: var(--brush);
+}
+.aj-word:hover {
+  color: var(--ink-soft);
+}
+.aj-word[aria-checked='true'],
+.aj-word[aria-pressed='true'] {
+  color: var(--ink);
+}
+.aj-word[aria-checked='true']::after,
+.aj-word[aria-pressed='true']::after {
+  opacity: 0.55;
+  transform: none;
+}
+.aj-word:disabled,
+.aj-do:disabled,
+.aj-mode:disabled,
+.aj-model:disabled,
+.aj-switch:disabled {
+  opacity: 0.55;
+}
+
+/* El modo, en dos frases: la que vale, en tinta. */
+.aj-modes {
+  display: grid;
+  padding-bottom: 8px;
+}
+.aj-modes + .aj-line {
+  margin-top: 4px;
+}
+.aj-mode,
+.aj-model {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  text-align: left;
+  color: var(--ink-faint);
+  transition: color var(--calm) var(--ease);
+}
+.aj-mode {
+  padding: 9px 0;
+  font: var(--t-lead);
+  text-wrap: pretty;
+}
+.aj-mode + .aj-mode {
+  border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
+}
+.aj-mode:hover,
+.aj-model:hover {
+  color: var(--ink-soft);
+}
+.aj-mode[aria-checked='true'],
+.aj-model[aria-checked='true'] {
+  color: var(--ink);
+}
+.aj-dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.25px var(--ink-faint);
+  transform: translateY(-1px);
+  transition:
+    background var(--calm) var(--ease),
+    box-shadow var(--calm) var(--ease);
+}
+[aria-checked='true'] > .aj-dot {
+  background: var(--ink);
+  box-shadow: none;
+}
+
+.aj-switch {
+  position: relative;
+  flex: none;
+  width: 38px;
+  height: 22px;
+  border-radius: 999px;
+  /* Apagado: un contorno de tinta que se ve (no un gris casi del color del papel) y el botón, en la misma tinta. */
+  box-shadow: inset 0 0 0 1.25px var(--ink-faint);
+  transform: translateY(4px);
+  transition:
+    background var(--calm) var(--ease),
+    box-shadow var(--calm) var(--ease);
+}
+.aj-knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--ink-faint);
+  transition:
+    transform var(--calm) var(--ease-out),
+    background var(--calm) var(--ease);
+}
+.aj-switch[aria-checked='true'] {
+  background: var(--ink);
+  box-shadow: none;
+}
+.aj-switch[aria-checked='true'] .aj-knob {
+  background: var(--paper-raised);
+  transform: translateX(16px);
+}
+
+/* Un botón de palabra. */
+.aj-do {
+  font: var(--t-small);
+  color: var(--ink-soft);
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+  white-space: nowrap;
+  transition: color var(--quick) var(--ease);
+}
+.aj-do:hover {
+  color: var(--ink);
+}
+.aj-do.warn {
+  color: var(--warn);
+}
+.aj-sure {
+  display: inline-flex;
+  gap: 14px;
+}
+.aj-fail {
+  padding: 4px 0 8px;
+  font: var(--t-small);
+  color: var(--warn);
+  text-wrap: pretty;
+}
+.aj-faint {
+  padding: 6px 0;
+  font: var(--t-body);
+  color: var(--ink-faint);
+  text-wrap: pretty;
+}
+.aj-center {
+  margin-top: 10px;
+  text-align: center;
+  font: var(--t-body);
+  color: var(--ink-soft);
+}
+.aj-center .btn {
+  margin-top: 10px;
+}
+
+/* Un texto que se edita donde está. */
+.aj-text {
+  align-items: baseline;
+  cursor: text;
+}
+.aj-text-field {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 66%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.aj-text input {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  padding: 1px 0 3px;
+  text-align: right;
+  background: none;
+  border: 0;
+  outline: 0;
+  box-shadow: 0 1px 0 transparent;
+  cursor: text;
+  -webkit-user-select: text;
+  user-select: text;
+  transition: box-shadow var(--calm) var(--ease);
+}
+.aj-saved {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  animation: appear var(--quick) var(--ease) both;
+}
+.aj-text input::placeholder,
+.aj-form input::placeholder,
+.aj-filter::placeholder,
+.aj-erase input::placeholder {
+  color: var(--ink-faint);
+}
+.aj-text:hover input {
+  box-shadow: 0 1px 0 var(--line-strong);
+}
+.aj-text input:focus {
+  box-shadow: 0 1.5px 0 var(--lamp);
+}
+
+/* Los formularios privados (una llave, una tarjeta, una contraseña): superficie Liquid Glass integrada. */
+.aj-form {
+  display: grid;
+  gap: 14px;
+  padding: 16px 18px;
+  margin: 6px 0 8px;
+  border-radius: 18px;
+  background: linear-gradient(
+    158deg,
+    color-mix(in srgb, var(--paper-raised) 88%, transparent) 0%,
+    color-mix(in srgb, var(--paper) 74%, var(--lamp-soft)) 100%
+  );
+  -webkit-backdrop-filter: blur(22px) saturate(1.5);
+  backdrop-filter: blur(22px) saturate(1.5);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.78),
+    0 0 0 1px color-mix(in srgb, var(--ink) 10%, transparent),
+    0 12px 28px -18px rgb(var(--shade) / 0.22);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .aj-form {
+    background: linear-gradient(
+      158deg,
+      color-mix(in srgb, var(--paper-raised) 80%, transparent) 0%,
+      color-mix(in srgb, var(--paper) 66%, transparent) 100%
+    );
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.12),
+      0 0 0 1px rgba(242, 240, 235, 0.12),
+      0 14px 32px -16px rgba(0, 0, 0, 0.65);
+  }
+}
+:root[data-theme='dark'] .aj-form {
+  background: linear-gradient(
+    158deg,
+    color-mix(in srgb, var(--paper-raised) 80%, transparent) 0%,
+    color-mix(in srgb, var(--paper) 66%, transparent) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 0 0 1px rgba(242, 240, 235, 0.12),
+    0 14px 32px -16px rgba(0, 0, 0, 0.65);
+}
+.aj-form fieldset {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+/* Cómo se entra (con contraseña o con un código por correo) y su nota ocupan el ancho entero del formulario. */
+.aj-form .private-how,
+.aj-form .aj-faint {
+  grid-column: 1 / -1;
+}
+.aj-field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  font: var(--t-small);
+  color: var(--ink-soft);
+}
+.aj-field > span:first-child {
+  font-size: 0.78rem;
+  font-weight: 520;
+  padding-left: 2px;
+}
+.aj-field.wide {
+  grid-column: 1 / -1;
+}
+.aj-form input,
+.aj-form textarea {
+  width: 100%;
+  padding: 10px 13px;
+  font: var(--t-body);
+  color: var(--ink);
+  background: color-mix(in srgb, var(--paper) 74%, transparent);
+  border: 0;
+  border-radius: 12px;
+  box-shadow:
+    inset 0 1px 2px rgba(17, 17, 16, 0.04),
+    0 0 0 1px color-mix(in srgb, var(--ink) 12%, transparent);
+  outline: 0;
+  cursor: text;
+  -webkit-user-select: text;
+  user-select: text;
+  transition:
+    background var(--quick) var(--ease),
+    box-shadow var(--quick) var(--ease);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .aj-form input,
+  :root:not([data-theme='light']) .aj-form textarea {
+    background: rgba(0, 0, 0, 0.24);
+    box-shadow:
+      inset 0 1px 2px rgba(0, 0, 0, 0.35),
+      0 0 0 1px rgba(255, 255, 255, 0.11);
+  }
+}
+:root[data-theme='dark'] .aj-form input,
+:root[data-theme='dark'] .aj-form textarea {
+  background: rgba(0, 0, 0, 0.24);
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.35),
+    0 0 0 1px rgba(255, 255, 255, 0.11);
+}
+.aj-filter,
+.aj-erase input {
+  width: 100%;
+  padding: 6px 0 8px;
+  font: var(--t-body);
+  color: var(--ink);
+  background: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: 0 1px 0 var(--line-strong);
+  outline: 0;
+  cursor: text;
+  -webkit-user-select: text;
+  user-select: text;
+  transition: box-shadow var(--calm) var(--ease);
+}
+.aj-form textarea {
+  resize: none;
+  font: var(--t-small);
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  line-height: 1.45;
+  /* What is pasted here is a key: its letters are not shown. */
+  -webkit-text-security: disc;
+}
+.aj-form input:focus,
+.aj-form textarea:focus {
+  background: var(--paper-raised);
+  box-shadow:
+    0 0 0 1.5px var(--lamp),
+    0 0 0 4px color-mix(in srgb, var(--lamp) 18%, transparent);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .aj-form input:focus,
+  :root:not([data-theme='light']) .aj-form textarea:focus {
+    background: rgba(0, 0, 0, 0.36);
+    box-shadow:
+      0 0 0 1.5px var(--lamp),
+      0 0 0 4px color-mix(in srgb, var(--lamp) 22%, transparent);
+  }
+}
+:root[data-theme='dark'] .aj-form input:focus,
+:root[data-theme='dark'] .aj-form textarea:focus {
+  background: rgba(0, 0, 0, 0.36);
+  box-shadow:
+    0 0 0 1.5px var(--lamp),
+    0 0 0 4px color-mix(in srgb, var(--lamp) 22%, transparent);
+}
+.aj-filter:focus,
+.aj-erase input:focus {
+  box-shadow: 0 1.5px 0 var(--lamp);
+}
+.aj-form-do {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+.aj-form-do .link {
+  margin-top: 0;
+}
+
+/* Con qué piensa. */
+.aj-inside {
+  padding: 0 0 16px;
+}
+.aj-models {
+  display: grid;
+  gap: 6px;
+}
+.aj-model-list {
+  display: grid;
+  max-height: 15.5rem;
+  margin-bottom: 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  /* Sin barra, como el resto: que la lista sigue lo dice el último renglón, que se desvanece. */
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 26px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 26px), transparent);
+  padding-bottom: 22px;
+}
+.aj-model-list::-webkit-scrollbar {
+  display: none;
+}
+.aj-model {
+  padding: 6px 0;
+  font: var(--t-body);
+  overflow-wrap: anywhere;
+}
+.aj-model small {
+  font: var(--t-small);
+  color: var(--ink-faint);
+}
+
+/* El código para unir un iPhone: siempre oscuro sobre claro, que es como lo lee una cámara. */
+.aj-qr-wrap {
+  display: grid;
+  place-items: center;
+  padding: 22px 0 4px;
+}
+.aj-qr {
+  width: min(15rem, 68vw);
+  aspect-ratio: 1;
+  padding: 20px;
+  color: var(--ink);
+  background: var(--paper-raised);
+  border-radius: var(--r-m);
+  box-shadow: 0 0 0 1px var(--line);
+}
+.aj-qr svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.aj-qr.empty {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .aj-qr:not(.empty) {
+    color: var(--paper);
+    background: var(--ink);
+  }
+}
+:root[data-theme='dark'] .aj-qr:not(.empty) {
+  color: var(--paper);
+  background: var(--ink);
+}
+
+/* Tus datos: al final y en tinta tenue. Borrar pide escribir la frase. */
+.aj-section.faint .aj-line {
+  color: var(--ink-soft);
+}
+.aj-erase {
+  display: grid;
+  gap: 12px;
+  padding: 14px 0 4px;
+  border-top: 1px solid var(--line);
+  font: var(--t-body);
+  color: var(--ink-soft);
+  text-wrap: pretty;
+}
+.aj-erase label {
+  display: grid;
+  gap: 6px;
+  font: var(--t-small);
+}
+.aj-erase b {
+  font-weight: 500;
+  color: var(--ink);
+}
+.aj-erase .btn.warn {
+  color: var(--warn);
+  box-shadow: inset 0 0 0 1px var(--warn);
+}
+
+/* El iPhone: la hoja sube desde abajo y ocupa toda la pantalla. */
+@media (max-width: 720px) {
+  .aj-layer {
+    padding: 0;
+    place-items: stretch;
+    background: var(--paper-raised);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    animation: none;
+  }
+  .aj-sheet {
+    width: 100%;
+    height: 100%;
+    padding-top: var(--safe-top);
+    padding-left: var(--safe-left);
+    padding-right: var(--safe-right);
+    border-radius: 0;
+    box-shadow: none;
+    /* Llega como la hoja de sesiones: sube un poco y aparece, sin cruzar la pantalla entera. */
+    animation: sheet-up var(--slow) var(--ease-out) both;
+  }
+  .aj-scroll {
+    /* El teclado no encoge la página: lo que tapa se deja como hueco al final, para poder subir el campo. */
+    padding: 14px var(--gutter) calc(48px + var(--safe-bottom) + var(--kb, 0px));
+  }
+  .aj-text-field {
+    max-width: 62%;
+  }
+  .aj-text input {
+    max-width: 100%;
+  }
+}
+@media (pointer: coarse) {
+  .aj-head {
+    grid-template-columns: 44px 1fr 44px;
+    padding: 6px 6px 0;
+  }
+  .aj-head-side {
+    width: 44px;
+  }
+  .aj-hidden-toggle {
+    min-height: 44px;
+  }
+}
+
+/*
+ * ── Desconectar, entrar con una cuenta, lo que gasto, cada cosa del Cofre por dentro y las sesiones abiertas ──
+ * (ajustes/Modelo.tsx, Cofre.tsx, Iphone.tsx, extra.tsx). Solo frases y filas de palabras: ninguna caja nueva.
+ * Los botones son los de siempre (.aj-do, .link, .btn), con su zona de toque de base.css.
+ */
+/* Una frase dentro de un nivel: dónde sirve, cuándo se usó, qué falta. */
+.aj-say {
+  padding: 3px 0;
+  font: var(--t-body);
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+.aj-inside > .aj-say:first-child {
+  padding-top: 0;
+}
+/* Lo que se puede hacer con algo, en una fila: a la izquierda lo menor (o la frase de lo que va a pasar), a la derecha lo que pregunta. */
+.aj-acts {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 10px 0 2px;
+}
+.aj-acts > :last-child {
+  flex: none;
+  margin-left: auto;
+}
+.aj-section > .aj-acts {
+  padding: 11px 0 12px;
+  border-top: 1px solid var(--line);
+}
+.aj-acts-say {
+  min-width: 0;
+  font: var(--t-small);
+  color: var(--ink-soft);
+  text-wrap: pretty;
+}
+.aj-signin {
+  display: grid;
+  gap: 10px;
+  padding: 6px 0 4px;
+}
+.aj-signin .aj-say {
+  padding: 0;
+}
+.aj-say + .aj-signin,
+.aj-say + .aj-line {
+  margin-top: 8px;
+}
+/* La misma pieza en la bienvenida, centrada como todo allí. */
+.wl-key .aj-signin {
+  justify-items: center;
+  text-align: center;
+}
+/* Arriba de «Con qué pienso», cuando no hay con qué pensar. */
+.aj-lead + .aj-fail {
+  padding: 10px 0 0;
+  font: var(--t-body);
+}
+@media (max-width: 720px) {
+  /* En el teléfono la frase de lo que va a pasar no cabe al lado de la pregunta: va encima. */
+  .aj-acts {
+    flex-wrap: wrap;
+  }
+  .aj-acts-say {
+    flex: 1 1 100%;
+  }
+}
+
+/*
+ * The first page: a list of entries. Each one is a row she can read at a glance — its small drawing, its name,
+ * how it stands now — and the whole row is the button.
+ */
+.aj-entries {
+  display: grid;
+}
+.aj-entry {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 13px 0 14px;
+  text-align: left;
+  font: var(--t-body);
+  border-top: 1px solid var(--line);
+  transition: color var(--quick) var(--ease);
+}
+.aj-entry:first-child {
+  border-top: 0;
+}
+.aj-entry-art {
+  display: grid;
+  place-items: center;
+}
+.setting-art {
+  display: block;
+  overflow: visible;
+}
+.aj-entry-what {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.aj-entry-what small {
+  font: var(--t-small);
+  color: var(--ink-faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.aj-entry:hover .aj-chevron {
+  opacity: 1;
+}
+/* What is not working, on top of the list: the Bitácora's own lines (and their buttons). */
+.aj-section .health {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+  font: var(--t-small);
+  color: var(--ink-soft);
+}
+/* Avisos descartados en Ajustes: una línea mínima y discreta que se abre solo si se quiere volver a verlos. */
+.aj-hidden-wrap {
+  margin-top: 10px;
+}
+.aj-section > .aj-hidden-wrap:first-child {
+  margin-top: 0;
+}
+.aj-hidden-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: var(--t-small);
+  color: var(--ink-faint);
+  transition: color var(--quick) var(--ease);
+}
+.aj-hidden-toggle:hover {
+  color: var(--ink-soft);
+}
+.aj-hidden-toggle .chev {
+  transition: transform var(--calm) var(--ease);
+}
+.aj-hidden-wrap.open .aj-hidden-toggle .chev {
+  transform: rotate(90deg);
+}
+.aj-health-hidden {
+  margin-top: 10px;
+  padding-left: 12px;
+  border-left: 1px solid var(--line);
+  opacity: 0.85;
+  animation: rise var(--calm) var(--ease-out) both;
+}
+
+/* Cofre: buscador rápido, etiquetas editoriales discretas (contraste WCAG AA >= 4.5:1) y permisos por agente. */
+.aj-cofre-tools {
+  display: grid;
+  gap: 8px;
+  padding: 2px 0 8px;
+}
+.aj-cofre-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 4px 14px;
+}
+.aj-cofre-kinds .aj-word {
+  font: var(--t-small);
+}
+.aj-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  margin-top: 4px;
+}
+.aj-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  font: var(--t-label);
+  letter-spacing: 0.03em;
+  color: var(--ink-soft);
+  background: transparent;
+  line-height: 1.45;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.aj-tag.code {
+  color: var(--lamp-ink);
+  border-color: color-mix(in srgb, var(--lamp) 44%, transparent);
+}
+.aj-tag.warn {
+  color: var(--warn);
+  border-color: color-mix(in srgb, var(--warn) 48%, transparent);
+}
+.aj-agents-pick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 2px;
+}
+.aj-agent-chip {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  font: var(--t-small);
+  color: var(--ink-soft);
+  background: transparent;
+  transition: color var(--quick) var(--ease), border-color var(--quick) var(--ease), background var(--quick) var(--ease);
+}
+.aj-agent-chip:hover {
+  color: var(--ink);
+}
+.aj-agent-chip[aria-pressed='true'] {
+  color: var(--ink);
+  border-color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+}
+@media (max-width: 400px) {
+  .aj-form fieldset {
+    grid-template-columns: 1fr;
+  }
+}
+@media (pointer: coarse) {
+  .aj-agent-chip {
+    position: relative;
+    min-height: 36px;
+    padding: 6px 12px;
+  }
+  /* 44 points to the finger without a taller chip: 4 px beyond its border (it is measured from inside it, hence 5). */
+  .aj-agent-chip::before {
+    content: '';
+    position: absolute;
+    inset: -5px -3px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .aj-agent-chip,
+  .aj-word,
+  .aj-word::after,
+  .aj-go,
+  .aj-chevron {
+    transition: none;
+  }
+}

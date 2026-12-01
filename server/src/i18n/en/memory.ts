@@ -1,0 +1,16 @@
+export default {
+  continuityTitle: 'Recall context from other chats',
+  attachmentTitle: 'Read “{name}”',
+  attachmentSaveTitle: 'Copy “{name}” to its work folder',
+  busquedaLocalNoAqui: 'Search by meaning on your Mac needs a Mac with Apple silicon.',
+  busquedaLocalDescarga: 'I couldn’t download the search-by-meaning model. Check the connection and try again.',
+  busquedaLocalNoCuadra: 'What was downloaded isn’t the model I expected, so I deleted it. Try again.',
+  busquedaLocalCambiado: 'The search-by-meaning model had changed on disk, so I removed it. Try again to download it once more.',
+  busquedaLocalSinModelo: 'The search-by-meaning model isn’t on your Mac yet.',
+  busquedaLocalApagada: 'Search by meaning on your Mac is off.',
+  busquedaLocalNoArranca: 'The search-by-meaning model didn’t start on your Mac.',
+  busquedaLocalFallo: 'Search by meaning on your Mac failed.',
+  busquedaLocalTardo: 'Search by meaning on your Mac took too long and I stopped it.',
+  busquedaLocalLista: 'Search by meaning on your Mac is ready',
+  busquedaLocalQuitada: 'You removed the search-by-meaning model from your Mac',
+}

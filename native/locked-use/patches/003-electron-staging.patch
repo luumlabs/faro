@@ -1,0 +1,24 @@
+--- a/Sources/FaroLockInstaller/InstallerMain.swift
++++ b/Sources/FaroLockInstaller/InstallerMain.swift
+@@ -86,8 +86,19 @@
+         let urls = FileManager.default.enumerator(at: url, includingPropertiesForKeys: nil, options: [])
+         while let item = urls?.nextObject() as? URL {
+             var info = stat()
+-            guard lstat(item.path, &info) == 0, info.st_uid == 0,
+-                  [S_IFREG, S_IFDIR].contains(info.st_mode & S_IFMT), info.st_mode & 0o6022 == 0 else { throw InstallError.untrusted }
++            guard lstat(item.path, &info) == 0, info.st_uid == 0 else { throw InstallError.untrusted }
++            if info.st_mode & S_IFMT == S_IFLNK {
++                // Electron's sealed frameworks contain internal symlinks. They
++                // are safe only inside the root-owned client copy, with a real
++                // target still inside that same immutable bundle. No component
++                // or root staging path may redirect outside its trust boundary.
++                let client = url.appendingPathComponent("Client.app").standardizedFileURL.path + "/"
++                let resolved = item.resolvingSymlinksInPath().standardizedFileURL.path
++                guard item.path.hasPrefix(client), resolved.hasPrefix(client),
++                      FileManager.default.fileExists(atPath: resolved) else { throw InstallError.untrusted }
++                continue
++            }
++            guard [S_IFREG, S_IFDIR].contains(info.st_mode & S_IFMT), info.st_mode & 0o6022 == 0 else { throw InstallError.untrusted }
+             let fd = open(item.path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
+             guard fd >= 0 else { throw InstallError.untrusted }
+             let acl = faro_has_mutating_acl(fd); Darwin.close(fd)

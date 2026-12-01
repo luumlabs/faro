@@ -1,0 +1,319 @@
+/*
+ * La bienvenida (en la Mac) y unir el iPhone: una columna centrada, el faro, una aguada quieta y mucho aire.
+ * Es lo primero que se ve de Faro: todo llega despacio, una cosa tras otra.
+ */
+.wl {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  padding: var(--safe-top) 0 var(--safe-bottom);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.wl::-webkit-scrollbar {
+  display: none;
+}
+/* La ventana de la Mac se arrastra por arriba, como siempre. */
+.wl-drag {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 52px;
+  -webkit-app-region: drag;
+}
+/* La aguada va con la columna, centrada en el faro (40 de aire arriba y 132 de faro), a todo el ancho de la ventana:
+   el faro queda siempre dentro de su mancha, mida lo que mida la pantalla. */
+.wl .wash {
+  inset: auto;
+  top: -74px;
+  left: calc(50% - 50vw);
+  width: 100vw;
+  height: 360px;
+  -webkit-mask-image: radial-gradient(closest-side, #000 30%, transparent);
+  mask-image: radial-gradient(closest-side, #000 30%, transparent);
+  transition: opacity 2400ms var(--ease);
+}
+/* La del paso anterior se va mientras llega la nueva. */
+.wl .wash.out {
+  opacity: 0;
+}
+.wl-column {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  width: min(100%, 28rem);
+  padding: 40px var(--gutter) 56px;
+  text-align: center;
+}
+.wl-light {
+  margin-bottom: 20px;
+  animation: rise calc(var(--slow) * 2) var(--ease-out) both;
+  transition:
+    width var(--slow) var(--ease),
+    height var(--slow) var(--ease);
+}
+/* Cada paso llega por partes: la pregunta, luego lo que la acompaña, luego el botón. */
+.wl-step,
+.wl-form {
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+  width: 100%;
+}
+/* Sobre la aguada, no debajo. */
+.wl-step {
+  position: relative;
+}
+.wl-step > *,
+.wl-step > .wl-form > * {
+  animation: rise calc(var(--slow) * 1.5) var(--ease-out) both;
+}
+.wl-step > .wl-form {
+  animation: none;
+}
+.wl-step > *:nth-child(1),
+.wl-form > *:nth-child(1) {
+  animation-delay: calc(var(--slow) * 0.06);
+}
+.wl-step > *:nth-child(2),
+.wl-form > *:nth-child(2) {
+  animation-delay: calc(var(--slow) * 0.14);
+}
+.wl-step > *:nth-child(3),
+.wl-form > *:nth-child(3) {
+  animation-delay: calc(var(--slow) * 0.22);
+}
+.wl-step > *:nth-child(n + 4),
+.wl-form > *:nth-child(n + 4) {
+  animation-delay: calc(var(--slow) * 0.3);
+}
+.wl-title {
+  font: var(--t-display);
+  letter-spacing: -0.012em;
+  text-wrap: balance;
+}
+.wl-title.small {
+  font: var(--t-title);
+  letter-spacing: -0.008em;
+}
+.wl-say {
+  max-width: 23em;
+  font: var(--t-lead);
+  color: var(--ink-soft);
+  text-wrap: pretty;
+}
+.wl-setup {
+  margin: auto;
+  width: min(calc(100% - 2.5rem), 27rem);
+  max-height: calc(100% - var(--safe-top) - var(--safe-bottom) - 2rem);
+  overflow-y: auto;
+  padding: clamp(1.4rem, 6vw, 2.25rem);
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--paper);
+  color: var(--ink);
+  text-align: start;
+}
+.wl-step > .wl-setup {
+  animation: none;
+}
+.wl-setup[open] {
+  display: grid;
+  justify-items: start;
+  gap: 1.25rem;
+}
+.wl-setup::backdrop {
+  background: color-mix(in srgb, var(--ink) 28%, transparent);
+}
+.wl-base-steps {
+  display: grid;
+  gap: 1em;
+  margin: 0;
+  padding-inline-start: 1.8em;
+  text-align: start;
+  font: var(--t-body);
+  color: var(--ink-soft);
+  list-style: decimal;
+}
+.wl-base-steps li::marker {
+  color: var(--ink);
+  font-variant-numeric: oldstyle-nums;
+}
+.wl-fail {
+  max-width: 26em;
+  font: var(--t-body);
+  color: var(--warn);
+  text-wrap: pretty;
+}
+.wl-go {
+  margin-top: 8px;
+  padding: 11px 24px 12px;
+  font-size: 0.9375rem;
+}
+.wl-buttons {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+.wl-buttons .wl-go + .wl-go {
+  margin-top: 0;
+}
+.wl .link {
+  margin-top: 0;
+}
+
+/* Lo que aparece porque ella tocó algo (un fallo, las otras opciones) no espera su turno. */
+.wl .wl-fail,
+.wl .wl-others {
+  animation-delay: 0s;
+  animation-duration: var(--calm);
+}
+
+/* Su nombre: se escribe grande, sobre una sola línea de tinta. */
+.wl-name,
+.wl-city {
+  width: min(100%, 19rem);
+  padding: 6px 0 9px;
+  text-align: center;
+  background: none;
+  border: 0;
+  outline: 0;
+  box-shadow: 0 1px 0 var(--line-strong);
+  cursor: text;
+  -webkit-user-select: text;
+  user-select: text;
+  transition: box-shadow var(--calm) var(--ease);
+}
+.wl-name {
+  font: var(--t-title);
+}
+.wl-city {
+  font: var(--t-lead);
+}
+.wl-name::placeholder,
+.wl-city::placeholder,
+.wl-code::placeholder {
+  color: var(--ink-faint);
+}
+.wl-name:focus,
+.wl-city:focus {
+  box-shadow: 0 1.5px 0 var(--lamp);
+}
+
+/* La llave: el mismo formulario privado de Ajustes, centrado. */
+.wl-key {
+  width: min(100%, 21rem);
+}
+.wl-key .aj-form {
+  justify-items: stretch;
+  text-align: left;
+}
+.wl-key .aj-form input {
+  text-align: center;
+}
+.wl-key .aj-form-do {
+  justify-content: center;
+  gap: 12px 18px;
+  margin-top: 6px;
+}
+.wl-key .aj-fail {
+  text-align: center;
+}
+.wl-others {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 18px;
+  max-width: 24rem;
+}
+.wl-other {
+  padding: 4px 0;
+  font: var(--t-body);
+  color: var(--ink-soft);
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+  transition: color var(--quick) var(--ease);
+}
+.wl-other:hover {
+  color: var(--ink);
+}
+
+/* El iPhone: la cámara en un marco, y el campo para pegar el código. */
+.wl-frame {
+  width: min(17rem, 72vw);
+  aspect-ratio: 1;
+  overflow: hidden;
+  background: var(--paper-sunk);
+  border-radius: var(--r-l);
+  box-shadow: 0 0 0 1px var(--line-strong);
+}
+.wl-frame video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.wl-code {
+  width: min(100%, 21rem);
+  min-height: 5.5rem;
+  padding: 10px 12px;
+  font: 0.8125rem/1.5 var(--mono);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  background: var(--paper-raised);
+  border: 0;
+  border-radius: var(--r-s);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  outline: 0;
+  resize: none;
+  cursor: text;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.wl-code:focus {
+  box-shadow: inset 0 0 0 1.5px var(--lamp);
+}
+/* Con el teclado arriba la página no se encoge: lo que se escribe queda en la parte alta. */
+.wl-pair.typing {
+  place-items: start center;
+}
+.wl-pair.typing .wl-column {
+  padding-top: 64px;
+}
+
+@media (max-width: 720px) {
+  /* El mismo titular que la Bitácora y Finanzas en el iPhone. */
+  .wl-title {
+    font-size: 1.875rem;
+  }
+  .wl-title.small {
+    font-size: 1.5rem;
+  }
+  /* En una pantalla estrecha y alta la mancha se recortaba en una banda de borde recto: más baja, cabe entera. */
+  .wl .wash {
+    top: -24px;
+    height: 260px;
+  }
+}
+
+/* Pairing has a single action column, including when Dynamic Type wraps a label. */
+.wl-pair .wl-buttons { width: min(100%, 20rem); justify-items: stretch; }
+.wl-pair .wl-go { min-height: 46px; }
+.wl-pair .wl-column { margin-block: auto; }
+.wl-pair .wl-title { text-wrap: balance; }
+.wl-pair .wl-say { max-width: 29ch; }
+.wl-pair .wl-step > *, .wl-pair .wl-form > * { animation-duration: 220ms; animation-delay: 0ms; }
+/* Keep tap targets where they appear when coming back from setup. */
+.wl-pair .wl-step > .wl-buttons,
+.wl-pair .wl-step > button,
+.wl-pair .wl-form > .wl-buttons {
+  animation-name: appear;
+}
+.wl-pair button {
+  touch-action: manipulation;
+}
+.wl-pair.typing .wl-code { font-size: 1rem; }

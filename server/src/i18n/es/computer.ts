@@ -1,0 +1,17 @@
+export default {
+  guestObserve: 'Ver el escritorio de trabajo de esta conversación',
+  guestAct: 'Usar el escritorio de trabajo de esta conversación',
+  guestPrivate: 'Toma el control del escritorio para introducir ese dato privado.',
+  guestDispatched: 'La entrada llegó al escritorio. Observa de nuevo la ventana para comprobar el resultado.',
+  appCambiada: 'No arranco ese programa: la carpeta de Faro.app ya no es con la que se abrió Faro (otra copia ocupa su sitio). Faro lo está comprobando.',
+  verAppsAbiertas: 'Ver apps abiertas',
+  mirarV: 'Mirar {v}',
+  capturaDeV: 'Captura de {v}',
+  desplazarEnV: 'Desplazar en {v}',
+  pasarteElControlDeLaMac: 'Pasarte el control de la Mac: {reason}',
+  nameTePasaElControlDeLaMac: '{name} está en pausa: te toca en la Mac',
+  escribirLaContrasenaDelCofre: 'Escribir la contraseña de «{label}» (del Cofre) en {app}',
+  seBloqueoLaPantalla: 'Se bloqueó la pantalla: dejé de usar la Mac',
+  parasteElControl: 'Paraste el control de la Mac (Esc)',
+  ponerElCodigoEn: 'Poner en {place} el código de verificación que te llegue',
+}

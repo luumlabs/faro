@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Faro Base
+Name[es]=Base Faro
+Comment=Chat on this computer and connect your mobile devices
+Comment[es]=Conversa en este equipo y conecta tus dispositivos móviles
+Exec=/usr/bin/faro-base
+Icon=com.luumlabs.Faro.Base
+Terminal=false
+Categories=Network;
+StartupNotify=true

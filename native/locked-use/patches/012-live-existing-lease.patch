@@ -1,0 +1,61 @@
+--- a/Sources/FaroLockedUseKit/LockedUseConnection.swift
++++ b/Sources/FaroLockedUseKit/LockedUseConnection.swift
+@@ -46,7 +46,7 @@
+ 
+     /// Faro's native engine is async. Keep the in-flight action fence until its
+     /// actual result/cancellation, not merely until an RPC was dispatched.
+-    public func beginAction(validation: Bool = false) throws {
++    public func beginAction(validation: Bool = false, existingLeaseOnly: Bool = false) throws {
+         let session = LockedUseSession.current()
+         guard session.state != .unavailable else {
+             throw ComputerUseError.stateUnavailable("No matching graphical login session.")
+@@ -60,9 +60,19 @@
+                 throw ComputerUseError.stateUnavailable("A different protected task still owns this Mac.")
+             }
+         }
+-        if session.state == .locked { try acquire(session: session, validation: validation) }
++        if existingLeaseOnly {
++            // A viewer can join an active lease, never start a new unlock.
++            guard session.state == .unlocked, ownsLease else {
++                throw ComputerUseError.stateUnavailable("There is no active protected session for this viewer.")
++            }
++        } else if session.state == .locked {
++            try acquire(session: session, validation: validation)
++        }
+         mutex.lock()
+-        guard !stopped && !clientDisconnected else { mutex.unlock(); throw ComputerUseError.stateUnavailable("Locked Use stopped. Unlock the Mac normally before starting another session.") }
++        guard !stopped, !clientDisconnected, !existingLeaseOnly || lease != nil else {
++            mutex.unlock()
++            throw ComputerUseError.stateUnavailable("Locked Use stopped. Unlock the Mac normally before starting another session.")
++        }
+         inFlight = true
+         mutex.unlock()
+     }
+--- a/Sources/FaroLockedUseKit/LockedUseActionScope.swift
++++ b/Sources/FaroLockedUseKit/LockedUseActionScope.swift
+@@ -31,17 +31,21 @@
+         return storage.validator != nil
+     }
+ 
+-    public static func validate() throws {
++    public static func validate(requireBroker: Bool = false) throws {
+         storage.lock.lock(); let validator = storage.validator; storage.lock.unlock()
+         if let validator { try validator() }
+-        else if FileManager.default.fileExists(atPath: LockedUseIPCEndpoint.observer.path) {
++        else if requireBroker || FileManager.default.fileExists(atPath: LockedUseIPCEndpoint.observer.path) {
+             // An unscoped caller must not use a desktop temporarily unlocked
+             // for another client. Refuse on unavailable or untrusted Broker.
+             let observer = try LockedUseIPCClient(endpoint: .observer,
+                 brokerRequirement: LockedUseSigningIdentity.brokerRequirement())
+             defer { observer.close() }
+-            let status = try observer.request(.init(operation: .status))
+-            guard status.phase == .idle || status.phase == .awaitingManualUnlock else {
++            let session = LockedUseSession.current()
++            guard session.state == .unlocked else {
++                throw ComputerUseError.stateUnavailable("No unlocked graphical session is available.")
++            }
++            let status = try observer.request(.init(operation: .status, session: session))
++            guard status.result != .denied, status.phase == .idle, status.guardsReleased == true else {
+                 throw ComputerUseError.stateUnavailable("Locked Use belongs to another connection; GUI access is unavailable.")
+             }
+         }

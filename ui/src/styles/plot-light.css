@@ -1,0 +1,479 @@
+/*
+ * La luz en las gráficas del chat (chat/Chart.tsx, chat/Visual.tsx, chat/plot/{Controls,Numbers,Legend}.tsx): lo que
+ * el chat pone alrededor del kit de la luz (explore.css). Los dibujos de control junto al título, la leyenda que se
+ * toca, los puntos de cada serie bajo la luz de una línea, la tabla que se ordena y se copia, y la gráfica en grande.
+ * Todo con el prefijo `pl-`: un nombre de clase suelto ya vació la app una vez (ui/test/estilos-armazon.test.ts).
+ *
+ * Va después de plot.css, visual.css y deck.css (chat/Visual.tsx), así que sus reglas ganan a las de la gráfica en
+ * reposo sin subir la especificidad.
+ */
+
+/* ── Los dibujos junto al título: aparecen al acercarse en la Mac; con el dedo, siempre ── */
+
+.vis-chart > figcaption.pl-cap {
+  position: relative;
+  min-height: 26px;
+  padding-right: 64px;
+}
+.pl-controls {
+  position: absolute;
+  /* Over the chart that follows: the reach of a drawing (44 pt with a finger) runs a little over its top. */
+  z-index: 1;
+  top: -3px;
+  right: -4px;
+  display: flex;
+  gap: 2px;
+}
+.pl-ctl {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  opacity: 0;
+  transition:
+    opacity var(--calm) var(--ease),
+    background-color var(--quick) var(--ease);
+}
+.vis-chart:hover .pl-ctl,
+.vis-chart:focus-within .pl-ctl,
+.pl-ctl[aria-expanded='true'],
+.pl-large .pl-ctl {
+  opacity: 0.86;
+}
+.pl-ctl:hover,
+.pl-ctl:focus-visible {
+  opacity: 1;
+  background: var(--paper-sunk);
+}
+@media (hover: none), (pointer: coarse) {
+  .pl-ctl {
+    opacity: 0.72;
+  }
+  /* Cada dibujo se toca en 44 puntos aunque mida 30, y el de al lado no le quita ninguno: entre los dos, dos alcances. */
+  .pl-ctl::before {
+    content: '';
+    position: absolute;
+    inset: -7px;
+  }
+  .pl-controls {
+    gap: 14px;
+  }
+  .vis-chart > figcaption.pl-cap {
+    padding-right: 78px;
+  }
+}
+
+/* ── La gráfica con su luz, y los puntos de cada serie de una línea bajo la luz ── */
+
+.pl-stage {
+  position: relative;
+  max-width: 100%;
+}
+.pl-dots {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 1;
+  overflow: visible;
+  pointer-events: none;
+}
+.pl-dots-at {
+  transition: transform var(--quick) var(--ease);
+}
+.pl-dots[data-by='touch'] .pl-dots-at {
+  transition: none;
+}
+.pl-dot {
+  fill: color-mix(in srgb, var(--c) 70%, var(--ink));
+  stroke: var(--paper);
+  stroke-width: 2;
+  paint-order: stroke;
+}
+.pl-dot.s0 {
+  fill: var(--ink);
+}
+
+/* Los tonos de lo que el chat dibuja fuera de la gráfica: las gotas de la leyenda y esos puntos. */
+.pl-drop.s0,
+.pl-dot.s0 {
+  --c: var(--ink);
+}
+.pl-drop.s1,
+.pl-dot.s1 {
+  --c: var(--wash-sea);
+}
+.pl-drop.s2,
+.pl-dot.s2 {
+  --c: var(--wash-light);
+}
+.pl-drop.s3,
+.pl-dot.s3 {
+  --c: var(--wash-rose);
+}
+.pl-drop.s4,
+.pl-dot.s4 {
+  --c: var(--wash-sand);
+}
+.pl-drop.s5,
+.pl-dot.s5 {
+  --c: var(--ink-faint);
+}
+
+/* ── Un flujo tiene su propia luz, sobre el agua: las capas del kit se apartan (la ficha sigue siendo la suya) ── */
+
+.pl-stage[data-plot='flow'] .ex-veil,
+.pl-stage[data-plot='flow'] .ex-light,
+.pl-stage[data-plot='flow'] .ex-ink {
+  display: none;
+}
+.pl-flow {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 1;
+  overflow: visible;
+  pointer-events: none;
+}
+/* El papel sobre el agua que no se mira (y sobre la tinta de sus nombres, nunca sobre sus palabras). */
+.pl-flow-veil {
+  animation: appear var(--quick) var(--ease) both;
+}
+.pl-flow-veil .pf-paper {
+  fill: var(--paper);
+  opacity: calc(1 - var(--retire));
+}
+/* La luz del faro sobre el agua alumbrada: la mezcla, en esta capa y en ninguna otra. */
+.pl-flow-light {
+  mix-blend-mode: var(--light-blend);
+  animation: appear var(--quick) var(--ease) both;
+}
+.pl-flow-light[data-held] .pf-beam {
+  opacity: 0.55;
+}
+/* Lo elegido: una pincelada de tinta a lo largo del agua, que se pinta una vez. */
+.pl-flow-ink .pf-brush {
+  fill: none;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  opacity: 0.55;
+  animation: ex-ink var(--calm) var(--ease) both;
+}
+.pl-flow-ink .pf-ring {
+  stroke-linejoin: round;
+}
+
+/* ── Puntos, celdas y telaraña bajo la luz ── */
+
+/* Los dos números de un punto, sobre los ejes: en una hoja de papel encima de las cifras del eje. */
+.pl-axes,
+.pl-cells {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 1;
+  overflow: visible;
+  pointer-events: none;
+}
+.pl-axis-slip {
+  fill: var(--paper);
+}
+.pl-axes text.pl-axis-v {
+  font: 500 11px/1 var(--sans);
+  font-variant-numeric: tabular-nums;
+  fill: var(--ink);
+}
+/* Una telaraña es una pieza redonda, de a lo más 440 px: en medio de la columna (y de la vista en grande), no a su izquierda. */
+.pl-stage[data-plot='web'] {
+  margin-inline: auto;
+}
+/* Una celda bajo la luz: su filo de tinta, sin el punto de la luz suelta. */
+.pl-stage[data-plot='grid'] .ex-dot {
+  display: none;
+}
+/* Un esquema (árbol, diagrama, cuadrante) no tiene ejes a los que llevar un pelo: la luz y su propia tinta (chat/plot/{Tree,Diagram,Quadrant}.tsx). */
+.pl-stage[data-plot='nodes'] .ex-dot,
+.pl-stage[data-plot='nodes'] .ex-hair {
+  display: none;
+}
+/*
+ * Un árbol, un diagrama y un cuadrante son cosas con su nombre dentro o al lado: la luz de la gráfica (un resplandor redondo
+ * que sobre la aguada se vuelve barro: la luz sobre el mar es verde oliva) y la pincelada de lo elegido en el filo de abajo se
+ * apartan. La luz de un nodo es la suya, fuera de su filo, y la pincelada va debajo de su nombre (chat/plot/{Tree,Diagram,Quadrant}.tsx).
+ */
+.pl-stage[data-plot='nodes'] .ex-light,
+.pl-stage[data-plot='nodes'] .ex-ink .ex-brush {
+  display: none;
+}
+.pl-cell-edge {
+  fill: none;
+  stroke: var(--ink);
+  stroke-opacity: 0.8;
+  stroke-width: 1.25;
+}
+/* El radio de la telaraña bajo la luz, en tinta. */
+.pl-spoke-ink {
+  stroke: var(--ink);
+  stroke-opacity: 0.8;
+  stroke-width: 1.25;
+  stroke-linecap: round;
+}
+
+/* ── La regla de una gráfica acercada: toda la serie en tinta tenue y la parte que se ve, una pincelada de luz ── */
+
+.pl-ruler {
+  position: relative;
+  height: 18px;
+  margin-top: 6px;
+  touch-action: pan-y;
+  cursor: grab;
+  border-radius: 4px;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  animation: appear var(--calm) var(--ease) both;
+}
+.pl-ruler:active {
+  cursor: grabbing;
+}
+.pl-ruler:focus-visible {
+  outline: 2px solid var(--lamp);
+  outline-offset: 3px;
+}
+@media (hover: none), (pointer: coarse) {
+  /* La regla se toca en 44 puntos aunque mida 18. */
+  .pl-ruler::before {
+    content: '';
+    position: absolute;
+    inset: -13px 0;
+  }
+}
+.pl-ruler > svg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: block;
+  overflow: visible;
+  pointer-events: none;
+}
+.pl-ruler-light {
+  mix-blend-mode: var(--light-blend);
+}
+.pl-ruler-base {
+  stroke: var(--line);
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+.pl-ruler-line {
+  fill: none;
+  stroke: var(--ink-faint);
+  stroke-width: 1;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.pl-ruler-end {
+  stroke: var(--ink);
+  stroke-opacity: 0.8;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+
+/* ── La leyenda: una gota pintada delante de cada nombre; con varias series, cada nombre se toca ── */
+
+.pl-drop {
+  flex: none;
+  /* La gota ocupa la mitad de su lienzo: a 16 px mide 8, lo que se ve bien en un teléfono (el margen guarda el hueco de antes). */
+  width: 16px;
+  height: 16px;
+  margin: 0 -2.5px;
+  overflow: visible;
+  transform: translateY(2.5px);
+  fill: var(--c);
+  stroke: color-mix(in srgb, var(--c) 62%, var(--ink));
+  stroke-width: 1.1;
+}
+.pl-drop.s0,
+.pl-drop.s5 {
+  stroke: none;
+}
+.plot-legend .pl-name {
+  position: relative;
+  min-width: 0;
+}
+.pl-key {
+  position: relative;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: opacity var(--calm) var(--ease);
+}
+.pl-key:hover .pl-name,
+.pl-key[aria-pressed='true'] .pl-name {
+  color: var(--ink);
+}
+.pl-key:focus-visible {
+  outline: 2px solid var(--lamp);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+@media (hover: none), (pointer: coarse) {
+  /* A name of the legend is 44 pt tall to the finger: its line (about 22) and 11 above and below. */
+  .pl-key::before {
+    content: '';
+    position: absolute;
+    inset: -11px -6px;
+  }
+}
+/* Las series que no están delante se retiran como en la gráfica. */
+.plot-legend li[data-off] {
+  opacity: 0.38;
+}
+/* La que está sola, y la parte que alumbra la luz: una pincelada de tinta bajo su nombre, como lo elegido. */
+.pl-key[aria-pressed='true'] .pl-name::after,
+.plot-legend li[data-lit] .pl-name::after {
+  content: '';
+  position: absolute;
+  left: -2px;
+  right: -2px;
+  bottom: -3px;
+  height: 2.5px;
+  border-radius: 2px;
+  background: var(--ink);
+  opacity: 0.55;
+  transform-origin: left center;
+  -webkit-mask-image: var(--brush);
+  mask-image: var(--brush);
+  animation:
+    ex-ink var(--calm) var(--ease) both,
+    ex-paint var(--slow) var(--ease-out) both;
+}
+.plot-legend li[data-lit] {
+  color: var(--ink);
+}
+
+/* ── Los números: se ordenan tocando la cabecera y se copian ── */
+
+.pl-numbers {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.pl-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: -2px 0;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.pl-sort:hover,
+.vis th[aria-sort] .pl-sort {
+  color: var(--ink);
+}
+.pl-sort:focus-visible {
+  outline: 2px solid var(--lamp);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.pl-copy {
+  justify-self: end;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  cursor: pointer;
+  opacity: 0.78;
+  transition:
+    opacity var(--quick) var(--ease),
+    background-color var(--quick) var(--ease);
+}
+.pl-copy:hover,
+.pl-copy:focus-visible {
+  opacity: 1;
+  background: var(--paper-sunk);
+}
+/* Con el dedo: copiar y cada cabecera que ordena se tocan en 44 puntos sin verse más grandes. */
+@media (hover: none), (pointer: coarse) {
+  .pl-copy {
+    position: relative;
+  }
+  .pl-copy::before {
+    content: '';
+    position: absolute;
+    inset: -6px;
+  }
+  .pl-sort {
+    position: relative;
+  }
+  .pl-sort::before {
+    content: '';
+    position: absolute;
+    inset: -10px 0;
+  }
+}
+
+/* ── En grande: la gráfica sola sobre el papel, a todo lo ancho ── */
+
+.pl-large {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  /* No la rejilla de .vis: la hoja va arriba y a todo lo ancho, y se desliza si es más alta que la ventana. */
+  display: block;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: calc(22px + var(--safe-top)) clamp(16px, 5vw, 72px) calc(24px + var(--safe-bottom));
+  background: var(--paper);
+  animation: appear var(--calm) var(--ease) both;
+}
+.pl-large-sheet {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+}
+.pl-large-head {
+  position: relative;
+  display: grid;
+  gap: 4px;
+  min-height: 34px;
+  padding-right: 110px;
+}
+.pl-large-title {
+  margin: 0;
+  font: var(--t-title);
+  text-wrap: balance;
+}
+.pl-large .pl-controls {
+  top: -4px;
+  right: -6px;
+}
+/* Seen large, the drawings are 24 points, in a reach of 40, like the deck's. */
+.pl-large .pl-ctl {
+  width: 40px;
+  height: 40px;
+}

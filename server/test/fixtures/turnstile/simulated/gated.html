@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Just a moment…</title>
+<style>body{font:15px -apple-system,system-ui;margin:0;display:grid;place-items:center;height:100vh;background:#f7f7f8}main{text-align:center}iframe{width:320px;height:90px;border:0}</style>
+</head><body>
+<!-- Deterministic interstitial for the automated flow: the same markers verificationBarrier() reads, and a cross-origin
+     iframe that stands in for challenges.cloudflare.com (served from a second loopback port: a real OOPIF). -->
+<main>
+  <h1>Additional Verification Required</h1>
+  <p>Cloudflare Ray ID: 0000000000000000</p>
+  <iframe src="__FRAME_ORIGIN__/challenge-frame.html" title="Verify you are human"></iframe>
+</main>
+<script>
+  window.__faroSim = { solved: false };
+  addEventListener('message', (event) => {
+    if (!event.data || event.data.faroSimTurnstile !== true) return;
+    if (event.data.event === 'success') { window.__faroSim.solved = true; window.__faroSim.token = String(event.data.token).slice(0, 24); }
+  });
+</script>
+</body></html>

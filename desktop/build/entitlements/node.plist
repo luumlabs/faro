@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  The Node.js that runs Faro's server, re-signed with Faro's certificate and the hardened runtime (Node's own build
+  also carries get-task-allow, allow-dyld-environment-variables and disable-executable-page-protection: dropped, so no
+  process can attach a debugger or inject a library).
+  - allow-jit: V8 does not start without it.
+  - disable-library-validation: the same Node runs third-party npm code with native add-ons that Faro installs at
+    run time (Actual Budget's sync server and its SQLite, connectors started with npx); those files cannot carry
+    Faro's Team ID, and with library validation macOS would refuse to load them. The server itself only loads
+    modules from inside the app (Resources/server/guard.cjs), its environment is cleaned (no NODE_*, no DYLD_*), and
+    the hardened runtime ignores DYLD_INSERT_LIBRARIES, so nothing outside the app decides what it loads.
+-->
+<plist version="1.0">
+<dict>
+  <key>com.apple.security.cs.allow-jit</key><true/>
+  <key>com.apple.security.cs.disable-library-validation</key><true/>
+</dict>
+</plist>

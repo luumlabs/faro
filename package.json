@@ -1,0 +1,33 @@
+{
+  "name": "faro",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "workspaces": [
+    "server",
+    "ui",
+    "desktop",
+    "mobile"
+  ],
+  "scripts": {
+    "dev:server": "npm run dev -w server",
+    "dev:ui": "npm run dev -w ui",
+    "dev:desktop": "npm run dev -w desktop",
+    "build": "npm run build -w server && npm run build -w ui && npm run build -w desktop",
+    "typecheck": "npm run typecheck -w server && npm run typecheck -w ui && npm run typecheck -w desktop",
+    "test": "npm test -w server && npm test -w ui && npm test -w desktop",
+    "check": "bash scripts/check-all.sh",
+    "app": "npm run build -w ui && npm run start -w desktop",
+    "research": "node server/dist/faro-research.js",
+    "i18n:check": "node scripts/i18n-scan.mjs"
+  },
+  "engines": {
+    "node": ">=26"
+  },
+  "allowScripts": {
+    "better-sqlite3@13.0.3": true,
+    "esbuild@0.28.2": true,
+    "fsevents": false,
+    "node-llama-cpp": false
+  }
+}

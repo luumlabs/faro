@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Faro's launch screen: the paper and the lighthouse with its lamp still out, exactly where the first web screen
+  («Looking for your Mac…», App.tsx Connecting) draws its 140 pt mark, which then lights (Mark lightIn). No logo,
+  no text, no white flash.
+
+  Where the web puts it: .center-screen is the whole screen, padded 32 pt on top and 12 % of the WIDTH at the foot,
+  and centers the mark (117 pt) + 12 pt gap + the line (12 pt margin + 24.13 pt) = 165.13 pt. So the mark's center
+  sits 0.06 × width + 8.07 pt above the screen's center (390 wide: 31.47 pt; 430 wide: 33.87 pt). Auto Layout
+  cannot tie a vertical position to a width, so «Lift», a hidden 1 pt spacer, is 0.06 × width tall and hangs from
+  the center; the mark's center sits 8.07 pt above its top.
+-->
+<document type="com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB" version="3.0" toolsVersion="23504" targetRuntime="iOS.CocoaTouch" propertyAccessControl="none" useAutolayout="YES" launchScreen="YES" useTraitCollections="YES" useSafeAreas="YES" colorMatched="YES" initialViewController="01J-lp-oVM">
+    <device id="retina6_12" orientation="portrait" appearance="light"/>
+    <dependencies>
+        <deployment identifier="iOS"/>
+        <plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="23506"/>
+        <capability name="Named colors" minToolsVersion="9.0"/>
+        <capability name="documents saved in the Xcode 8 format" minToolsVersion="8.0"/>
+    </dependencies>
+    <scenes>
+        <!--Launch-->
+        <scene sceneID="EHf-IW-A2E">
+            <objects>
+                <viewController id="01J-lp-oVM" sceneMemberID="viewController">
+                    <view key="view" contentMode="scaleToFill" id="Fr0-pp-r01">
+                        <rect key="frame" x="0.0" y="0.0" width="390" height="844"/>
+                        <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
+                        <subviews>
+                            <view hidden="YES" userInteractionEnabled="NO" contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="Fr0-lf-t01" userLabel="Lift">
+                                <rect key="frame" x="194.5" y="398.60000000000002" width="1" height="23.399999999999999"/>
+                                <constraints>
+                                    <constraint firstAttribute="width" constant="1" id="Fr0-lw-001"/>
+                                </constraints>
+                            </view>
+                            <imageView userInteractionEnabled="NO" contentMode="scaleToFill" horizontalHuggingPriority="251" verticalHuggingPriority="251" image="LaunchMarkFaro" translatesAutoresizingMaskIntoConstraints="NO" id="Fr0-mk-001" userLabel="LaunchMarkFaro">
+                                <rect key="frame" x="125" y="332.02999999999997" width="140" height="117"/>
+                                <constraints>
+                                    <constraint firstAttribute="width" constant="140" id="Fr0-mw-001"/>
+                                    <constraint firstAttribute="height" constant="117" id="Fr0-mh-001"/>
+                                </constraints>
+                            </imageView>
+                        </subviews>
+                        <color key="backgroundColor" name="Paper"/>
+                        <constraints>
+                            <constraint firstItem="Fr0-lf-t01" firstAttribute="centerX" secondItem="Fr0-pp-r01" secondAttribute="centerX" id="Fr0-lc-001"/>
+                            <constraint firstItem="Fr0-lf-t01" firstAttribute="bottom" secondItem="Fr0-pp-r01" secondAttribute="centerY" id="Fr0-lb-001"/>
+                            <constraint firstItem="Fr0-lf-t01" firstAttribute="height" secondItem="Fr0-pp-r01" secondAttribute="width" multiplier="0.059999999999999998" id="Fr0-lh-001"/>
+                            <constraint firstItem="Fr0-mk-001" firstAttribute="centerX" secondItem="Fr0-pp-r01" secondAttribute="centerX" id="Fr0-mx-001"/>
+                            <constraint firstItem="Fr0-mk-001" firstAttribute="centerY" secondItem="Fr0-lf-t01" secondAttribute="top" constant="-8.0700000000000003" id="Fr0-my-001"/>
+                        </constraints>
+                    </view>
+                </viewController>
+                <placeholder placeholderIdentifier="IBFirstResponder" id="iYj-Kq-Ea1" userLabel="First Responder" sceneMemberID="firstResponder"/>
+            </objects>
+            <point key="canvasLocation" x="53" y="375"/>
+        </scene>
+    </scenes>
+    <resources>
+        <image name="LaunchMarkFaro" width="140" height="117"/>
+        <namedColor name="Paper">
+            <color red="0.98039215686274506" green="0.97647058823529409" blue="0.96470588235294119" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+        </namedColor>
+    </resources>
+</document>

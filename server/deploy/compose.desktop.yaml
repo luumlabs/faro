@@ -1,0 +1,28 @@
+services:
+  faro:
+    environment:
+      FARO_DESKTOP_SOCKET: /run/faro-desktop/control.sock
+    volumes:
+      - desktop-control:/run/faro-desktop:ro
+    depends_on:
+      desktop:
+        condition: service_started
+  desktop:
+    build: ./desktop
+    init: true
+    restart: unless-stopped
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 256
+    mem_limit: 1g
+    shm_size: 128m
+    tmpfs:
+      - /tmp:mode=1777,size=256m
+    volumes:
+      - desktop-home:/home/desktop
+      - desktop-control:/run/faro-desktop
+volumes:
+  desktop-home:
+  desktop-control:

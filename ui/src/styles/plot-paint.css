@@ -1,0 +1,1152 @@
+/*
+ * La pintura de las gráficas del chat (chat/plot/{Paint,Dial,Upright,Lying,Parts,Web,Dots,Grid,Kpis}.tsx): las formas en
+ * aguada con el temblor metido en el trazado (el agua con su borde y el pigmento que se posó), el filo exacto de tinta
+ * en cada valor, el indicador como esfera, lo que acaba de llegar dibujándose una vez, y el tablero que pone dos piezas
+ * pequeñas una al lado de otra. Ningún filtro: cada aguada son dos caminos llanos. Prefijo `pp-`.
+ *
+ * Va después de plot-light.css (chat/Visual.tsx). Los colores salen de los tokens: de noche cambian solos.
+ */
+
+/* ── Las aguadas: el agua con su borde (≥ 3:1 contra el papel) y el pigmento posado dentro ── */
+
+.plot .pp-body {
+  fill: var(--c);
+  fill-opacity: 0.72;
+  stroke: color-mix(in srgb, var(--c) 62%, var(--ink));
+  stroke-width: 0.9;
+  stroke-linejoin: round;
+}
+.plot .pp-pool {
+  fill: var(--c);
+  fill-opacity: 0.45;
+  stroke: none;
+}
+/*
+ * La tinta, cuando es una forma (la quinta serie, el total de una cascada), también es aguada, y tan ligera como las
+ * demás: la tinta es lo más oscuro que hay, así que se rebaja hasta que su cuerpo pesa lo mismo que el de un pigmento,
+ * con su pozo un poco más cargado dentro y un borde tan fino como el de ellos. Su trazo entero de tinta solo está en el
+ * valor (.pp-edge). La tinta tenue, igual, un punto más cargada. De noche la tinta es clara y alumbra más que las
+ * aguadas, que son oscuras: se rebaja más, para que lo último no sea lo que más brilla.
+ */
+.plot,
+.plot-legend {
+  --ink-wash: 0.13;
+  --ink-pool: 0.15;
+  --faint-wash: 0.22;
+  --faint-pool: 0.2;
+  /* Cuando la barra se retira (una destacada y las demás), solo se rebaja el cuerpo: el borde y el filo siguen enteros. */
+  --ink-rest: 0.06;
+  --ink-pool-rest: 0.07;
+  --faint-rest: 0.1;
+  --faint-pool-rest: 0.1;
+  /* Las gotas de la leyenda, un punto más cargadas que su aguada (son pequeñas). */
+  --ink-drop: 0.3;
+  --faint-drop: 0.4;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .plot,
+  :root:not([data-theme='light']) .plot-legend {
+    --ink-wash: 0.1;
+    --ink-pool: 0.14;
+    --faint-wash: 0.2;
+    --faint-pool: 0.2;
+    --ink-rest: 0.05;
+    --ink-pool-rest: 0.07;
+    --faint-rest: 0.1;
+    --faint-pool-rest: 0.1;
+    --ink-drop: 0.24;
+    --faint-drop: 0.34;
+  }
+}
+:root[data-theme='dark'] .plot,
+:root[data-theme='dark'] .plot-legend {
+  --ink-wash: 0.1;
+  --ink-pool: 0.14;
+  --faint-wash: 0.2;
+  --faint-pool: 0.2;
+  --ink-rest: 0.05;
+  --ink-pool-rest: 0.07;
+  --faint-rest: 0.1;
+  --faint-pool-rest: 0.1;
+  --ink-drop: 0.24;
+  --faint-drop: 0.34;
+}
+.plot .pp-wash.s0 .pp-body {
+  fill-opacity: var(--ink-wash);
+  stroke: color-mix(in srgb, var(--ink) 55%, var(--paper));
+  stroke-width: 0.75;
+}
+.plot .pp-wash.s0 .pp-pool {
+  fill-opacity: var(--ink-pool);
+}
+.plot .pp-wash.s5 .pp-body {
+  fill-opacity: var(--faint-wash);
+  stroke: color-mix(in srgb, var(--ink-faint) 75%, var(--paper));
+  stroke-width: 0.75;
+}
+.plot .pp-wash.s5 .pp-pool {
+  fill-opacity: var(--faint-pool);
+}
+/* Sin pintar (demasiadas o demasiado finas), la misma aguada sin el pulso en su borde. */
+.plot path.pp-shape {
+  fill-opacity: 0.72;
+}
+.plot path.pp-shape.s0 {
+  fill-opacity: var(--ink-wash);
+  stroke: color-mix(in srgb, var(--ink) 55%, var(--paper));
+  stroke-width: 0.75;
+}
+.plot path.pp-shape.s5 {
+  fill-opacity: var(--faint-wash);
+  stroke: color-mix(in srgb, var(--ink-faint) 75%, var(--paper));
+  stroke-width: 0.75;
+}
+/* El filo de tinta exacto en el valor de una aguada. */
+.plot .pp-edge {
+  fill: none;
+  stroke: var(--ink);
+  stroke-opacity: 0.8;
+  stroke-width: 1.25;
+  stroke-linecap: butt;
+}
+/* La trama de pluma, sobre su aguada: la arena con cuatro series o más, y todo tono que vuelve a salir (el séptimo). */
+.plot .pp-hatch {
+  stroke: none;
+  pointer-events: none;
+}
+
+/*
+ * Una barra destacada se queda en su aguada entera y las demás se retiran, sin apagarse (la serie de atrás es .dim): se
+ * rebaja solo el cuerpo, de .72 a .35 y el pozo a .2. El borde de agua y el filo de tinta en el valor siguen enteros, así
+ * que son un boceto más claro de lo mismo, datos a la vista, y no fantasmas.
+ */
+.plot .rest .pp-body {
+  fill-opacity: 0.35;
+}
+.plot .rest .pp-pool {
+  fill-opacity: 0.2;
+}
+.plot .rest path.pp-shape {
+  fill-opacity: 0.35;
+}
+.plot .rest path.pp-shape.s0 {
+  fill-opacity: var(--ink-rest);
+}
+.plot .rest path.pp-shape.s5 {
+  fill-opacity: var(--faint-rest);
+}
+.plot .rest .pp-wash.s0 .pp-body {
+  fill-opacity: var(--ink-rest);
+}
+.plot .rest .pp-wash.s0 .pp-pool {
+  fill-opacity: var(--ink-pool-rest);
+}
+.plot .rest .pp-wash.s5 .pp-body {
+  fill-opacity: var(--faint-rest);
+}
+.plot .rest .pp-wash.s5 .pp-pool {
+  fill-opacity: var(--faint-pool-rest);
+}
+
+/*
+ * Un área: el degradado de su tono (una banda de pila, parejo), sin borde de agua propio (lo dibuja su línea), con el
+ * pigmento abajo y, justo bajo la línea, el borde donde se secó el agua: tres trazos de la propia línea (una sola copia,
+ * dibujada tres veces con <use>), cada uno bajado la mitad de su ancho, que dejan una franja de unos 4 px casi del tono
+ * entero y se pierden en el cuerpo en pasos demasiado pequeños para leerse como rayas.
+ */
+.plot .pp-area > path:first-child {
+  stroke: none;
+}
+.plot .pp-area .pp-pool {
+  fill-opacity: 0.12;
+}
+.plot .pp-dry use {
+  fill: none;
+  stroke: var(--c);
+  stroke-linejoin: round;
+  stroke-linecap: butt;
+}
+.plot .pp-dry-0 {
+  stroke-width: 11;
+  stroke-opacity: 0.22;
+}
+.plot .pp-dry-1 {
+  stroke-width: 6.5;
+  stroke-opacity: 0.28;
+}
+.plot .pp-dry-2 {
+  stroke-width: 3;
+  stroke-opacity: 0.36;
+}
+/* La telaraña: el polígono en aguada, ligero (ocho de cada diez de lo que hay debajo se sigue viendo), bajo su borde de agua. */
+.plot .pp-web .pp-body {
+  fill-opacity: 0.2;
+  stroke: none;
+}
+.plot .pp-web .pp-pool {
+  fill-opacity: 0.12;
+}
+/* Con tres series o más las aguadas se montan unas sobre otras: cada una, aún más ligera, para que no se embarren. */
+.plot .pp-web.many .pp-body {
+  fill-opacity: 0.18;
+}
+.plot .pp-web.many .pp-pool {
+  fill-opacity: 0.1;
+}
+/* El contorno de cada serie de la telaraña: el borde de agua de su propio tono (no el de tinta de un área), para que se sepa de quién es. */
+.plot .line.rim {
+  stroke: color-mix(in srgb, var(--c) 62%, var(--ink));
+  stroke-width: 1.25;
+}
+
+/* Papel entre las partes de un todo. */
+.plot .pp-cut {
+  stroke: var(--paper);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
+/* El nombre de cada línea donde acaba, y el de cada serie de una telaraña en su vértice más lejano, con su filo de papel (de .value). */
+.plot text.pp-name,
+.plot text.pp-web-name {
+  fill: var(--ink-soft);
+}
+/* Lo que se retira (las demás barras, si una se destaca) es la pintura sola: sus cifras se siguen leyendo. */
+.plot text.value.back {
+  fill: var(--ink-faint);
+}
+/* La pista de lo que tiene un final (el avance): un pelo, con una marca donde acaba; la pintura se apoya en él. */
+.plot .pp-rule {
+  fill: none;
+  stroke: var(--line-strong);
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+
+/* ── Los hitos: un pelo discontinuo de tinta en su categoría, y sus palabras en serif encima, con filo de papel ── */
+
+.plot .pp-mark-line {
+  stroke: var(--ink);
+  stroke-opacity: 0.5;
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+  shape-rendering: crispEdges;
+}
+.plot text.pp-mark {
+  font: 400 12px/1 var(--serif);
+  fill: var(--ink-soft);
+  paint-order: stroke;
+  stroke: var(--paper);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+
+/* ── Un flujo: los nombres con su trazo de tinta y el agua entre ellos, más honda donde se cruza ── */
+
+.plot .pf-node {
+  fill: var(--ink);
+  fill-opacity: 0.86;
+}
+.plot .pf-ribbon.fill {
+  fill-opacity: 0.5;
+  stroke-opacity: 0.55;
+}
+.plot .pf-ribbon .pp-body {
+  fill-opacity: 0.5;
+}
+.plot .pf-ribbon .pp-pool {
+  fill-opacity: 0.22;
+}
+/* Los nombres, con su filo de papel; también los que la luz vuelve a escribir encima (chat/plot/Flow.tsx). */
+text.pf-name {
+  font: 12px/1 var(--sans);
+  font-variant-numeric: tabular-nums;
+  fill: var(--ink-soft);
+  paint-order: stroke;
+  stroke: var(--paper);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+text.pf-name .pf-v {
+  font-size: 11px;
+  fill: var(--ink-faint);
+}
+
+/*
+ * Lo que el modelo destacó se dice como lo que ella elige: una pincelada de tinta al .55 bajo su nombre (la de lo elegido,
+ * explore.css .ex-brush, quieta), y su nombre y su cifra en tinta a 500. La barra sigue como es; las demás se retiran.
+ */
+.plot text.hi,
+.plot text.name.hi,
+.plot text.value.hi {
+  fill: var(--ink);
+  font-weight: 500;
+}
+.plot .pp-hi-brush {
+  opacity: 0.55;
+}
+
+/*
+ * ── Una cuadrícula de números: una sola aguada de mar, de casi papel a honda ──
+ * Cada celda es una gota de agua: el borde donde se secó, fuera, en el rim del mar; un cuerpo más ligero; y dentro, un
+ * pozo pequeño y descentrado donde se posó el pigmento (chat/plot/Grid.tsx escribe las opacidades de cada una). La
+ * hondura es el mar dado dos veces sobre sí mismo (--glaze): más hondo y más azul, como es una segunda mano, y no tinta
+ * mezclada, que lo vuelve pizarra. Papel entre las celdas.
+ *
+ * --glaze: el mar multiplicado por sí mismo algo más de dos veces de día (cada canal a la 2,3) y, de noche, donde la
+ * pintura alumbra, su pantalla (1 − (1 − c)^1,9: más suave, para que la celda más honda no sea lo que más brilla de la
+ * pantalla). Sin colores relativos (navegadores viejos) queda el mar con un poco de negro.
+ */
+.plot {
+  /* Sin colores relativos: el mar con negro, que lo hace más hondo sin quitarle el azul. */
+  --glaze: color-mix(in srgb, var(--wash-sea) 76%, #000);
+}
+@supports (color: rgb(from red r g b)) {
+  .plot {
+    --glaze: color(from var(--wash-sea) srgb pow(r, 2.3) pow(g, 2.3) pow(b, 2.3));
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme='light']) .plot {
+      --glaze: color(from var(--wash-sea) srgb calc(1 - pow(1 - r, 1.9)) calc(1 - pow(1 - g, 1.9)) calc(1 - pow(1 - b, 1.9)));
+    }
+  }
+  :root[data-theme='dark'] .plot {
+    --glaze: color(from var(--wash-sea) srgb calc(1 - pow(1 - r, 1.9)) calc(1 - pow(1 - g, 1.9)) calc(1 - pow(1 - b, 1.9)));
+  }
+}
+.plot .pp-cell .pp-pool {
+  fill: var(--glaze);
+}
+.plot .pp-cell .pp-body {
+  stroke-width: 0.9;
+}
+/* Sin pintar (más celdas de las que paints() deja), la misma aguada con el borde preciso; las hondas, ya en su segunda mano. */
+.plot .pp-cell.pp-flat {
+  fill: var(--c);
+  stroke: color-mix(in srgb, var(--c) 62%, var(--ink));
+  stroke-width: 0.9;
+}
+.plot .pp-cell.pp-flat.deep {
+  fill: var(--glaze);
+}
+/* Las celdas que no son de las más: una veladura sola, sin borde de agua (un borde en cada celda es un teclado). */
+.plot .pp-cell.pp-plain .pp-body,
+.plot .pp-cell.pp-plain.pp-flat {
+  stroke: none;
+}
+/*
+ * La más alta toma la luz: su pigmento es el de la luz que alumbra de noche (tokens.css --glow-light; de día, la luz
+ * misma), y su pozo, la luz dada sobre sí misma, más cargada, nunca tinta.
+ */
+.plot .pp-cell.pp-lit {
+  --c: var(--glow-light);
+}
+.plot .pp-cell.pp-lit .pp-pool,
+.plot .pp-cell.pp-lit.pp-flat.deep {
+  fill: color-mix(in srgb, var(--glow-light) 72%, var(--lamp));
+}
+/* Sin dato: la celda vacía, un pelo. */
+.plot .pp-cell-none {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 1;
+}
+
+/* ── Los puntos: una mota de tinta, o una aguada con su tinta justo en sus dos números; sus palabras donde no tocan nada ── */
+
+.plot circle.dot.s0 {
+  fill-opacity: 0.84;
+  stroke: var(--paper);
+  stroke-width: 1;
+}
+.plot .pp-core {
+  fill: var(--ink);
+  fill-opacity: 0.85;
+}
+/* Dentro de una burbuja, las palabras van sobre su aguada: en tinta, sin el filo de papel. */
+.plot text.pp-dot-words.in {
+  fill: var(--ink);
+  stroke: none;
+}
+
+/* ── El indicador como esfera: el arco es una pincelada de tinta, con su filo exacto donde llega el valor ── */
+
+.plot .pp-track {
+  fill: none;
+  stroke: var(--line-strong);
+  stroke-width: 1;
+}
+.plot .pp-brush {
+  fill: var(--ink);
+  fill-opacity: 0.84;
+  stroke: none;
+}
+/*
+ * La meta: una raya de tinta de 1,5 px que cruza el trazo, la pista y el anillo de zonas, con una muesca de papel debajo
+ * (3,5 px) que la separa de lo que cruza: sobre el trazo de tinta, sin la muesca, casi no se vería.
+ */
+.plot .pp-goal-cut {
+  stroke: var(--paper);
+  stroke-width: 3.5;
+  stroke-linecap: butt;
+}
+.plot .pp-goal {
+  stroke: var(--ink);
+  stroke-width: 1.5;
+  stroke-linecap: butt;
+}
+.plot text.pp-figure {
+  font-size: 26px;
+}
+.pp-dial {
+  margin: 0 auto;
+}
+
+/* ── Lo que acaba de llegar se dibuja una vez; el historial, ya dibujado (con ?still y con menos movimiento, quieto) ── */
+
+.plot[data-fresh] .line {
+  stroke-dasharray: 100;
+  animation: pp-write var(--slow) var(--ease-out) 120ms both;
+}
+.plot[data-fresh] .pp-reveal {
+  animation: pp-reveal 900ms var(--ease-out) both;
+}
+.plot[data-fresh] .pp-rise,
+.plot[data-fresh] .pp-fall,
+.plot[data-fresh] .pp-grow {
+  transform-box: fill-box;
+  animation: pp-rise var(--slow) var(--ease-out) both;
+  animation-delay: min(calc(var(--i, 0) * 40ms), 450ms);
+}
+.plot[data-fresh] .pp-rise {
+  transform-origin: 50% 100%;
+}
+.plot[data-fresh] .pp-fall {
+  transform-origin: 50% 0;
+}
+.plot[data-fresh] .pp-grow {
+  transform-origin: 0 50%;
+  animation-name: pp-grow;
+}
+.plot[data-fresh] .pp-part {
+  transform-box: view-box;
+  transform-origin: 50% 50%;
+  animation: pp-part var(--slow) var(--ease-out) both;
+  animation-delay: calc(var(--i, 0) * 60ms);
+}
+.plot[data-fresh] .pp-wash {
+  animation: pp-wet var(--slow) var(--ease-out) both;
+}
+/* Las cifras, cuando la tinta va por el 60 %. */
+.plot[data-fresh] .pp-late {
+  animation: appear var(--calm) var(--ease) calc(var(--slow) * 0.6) both;
+}
+:root[data-still] .plot[data-fresh] *,
+:root[data-still] .plot[data-fresh],
+:root[data-away] .plot[data-fresh] *,
+:root[data-away] .plot[data-fresh] {
+  animation: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .plot[data-fresh] * {
+    animation: none !important;
+  }
+}
+@keyframes pp-write {
+  from {
+    stroke-dashoffset: 100;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes pp-reveal {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+@keyframes pp-rise {
+  from {
+    transform: scaleY(0);
+  }
+}
+@keyframes pp-grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes pp-part {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+@keyframes pp-wet {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ── El tablero: de una ventana de 721 px en adelante, dos piezas pequeñas una al lado de otra, si el propio tablero
+   tiene sitio para las dos (560 px: la columna del chat mide 592 en la Mac y 611 en un iPad de 768; por debajo de 721
+   la columna se ensancha, a 616, pero ya es el teléfono o la pantalla partida, y todo va a ancho completo) ── */
+
+.pp-board {
+  container: board / inline-size;
+}
+.pp-pieces {
+  display: grid;
+  gap: 22px 32px;
+  min-width: 0;
+}
+.pp-piece {
+  min-width: 0;
+}
+@media (min-width: 721px) {
+  @container board (min-width: 560px) {
+    .pp-pieces {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .pp-piece[data-span='full'] {
+      grid-column: 1 / -1;
+    }
+  }
+}
+
+/* ── En grande: la gráfica más grande, con su acuarela detrás del título ── */
+
+.pp-scaled {
+  position: relative;
+  width: 100%;
+}
+.pp-scaled-in {
+  transform-origin: 0 0;
+}
+/*
+ * Its watercolour is behind the title alone: it spills round the words and has faded out by the foot of the header,
+ * before the chart (it ran over a calendar's first rows and a chart's top lines). Its mask isolates it from the paper, so
+ * the blend with the sheet is made here: by day it tints, by night it gives light, in its lighter pigments (Wash `glow`).
+ */
+.pl-large-head > .pp-large-wash {
+  inset: -22px -56px -2px;
+  opacity: 0.55;
+  z-index: 0;
+  mix-blend-mode: multiply;
+  /* It fades at its foot, before the chart, and a little at its top, so the window's edge never cuts it. */
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 22%, #000 48%, transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 22%, #000 48%, transparent);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .pl-large-head > .pp-large-wash {
+    opacity: 0.62;
+    mix-blend-mode: screen;
+  }
+}
+:root[data-theme='dark'] .pl-large-head > .pp-large-wash {
+  opacity: 0.62;
+  mix-blend-mode: screen;
+}
+/* The words over it (the drawn controls are already above it: they stand on their own layer). */
+.pl-large-head > .pl-large-words {
+  position: relative;
+  z-index: 1;
+}
+.pl-large .pl-large-sheet {
+  position: relative;
+  z-index: 1;
+}
+
+/* ── Árbol / mapa mental / organigrama (chat/plot/Tree.tsx) ─────────────────────────────────────────────────── */
+
+/* Las ramas son tinta, de una sola mano: a pelo juntas se vuelven una línea (el hilo de un esquema), no dos. */
+.plot .pt-branches {
+  fill: none;
+  stroke: var(--ink);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.58;
+}
+.plot .pt-edge {
+  stroke-width: 1.15;
+}
+.plot .pt-edge[data-depth='2'] {
+  stroke-width: 1.6;
+}
+.plot .pt-edge[data-depth='3'] {
+  stroke-width: 1.35;
+}
+/* Lo que se ramifica es una mancha de aguada, con el filo de una pluma al lado, un poco corrido: el agua, y el pigmento que se posó.
+   De noche las aguadas son más oscuras y el papel también: la tenue necesita más pigmento para verse (la cargada, no). */
+.plot.pt {
+  --veil: 1;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .plot.pt {
+    --veil: 1.9;
+  }
+}
+:root[data-theme='dark'] .plot.pt {
+  --veil: 1.9;
+}
+.plot .pt-wash .pp-body {
+  fill-opacity: calc(0.12 * var(--veil));
+  stroke: none;
+}
+.plot .pt-wash .pp-pool {
+  fill-opacity: calc(0.06 * var(--veil));
+}
+.plot .pt-wash.fill {
+  fill-opacity: calc(0.15 * var(--veil));
+  stroke: none;
+}
+/* Una aguada significa un tono y nada más: el que ella le dio a una rama lleva la aguada cargada, y se ve de un vistazo entre las que no. */
+.plot .pt-wash.pt-told .pp-body {
+  fill-opacity: 0.62;
+}
+.plot .pt-wash.pt-told .pp-pool {
+  fill-opacity: 0.31;
+}
+.plot .pt-wash.pt-told.fill {
+  fill-opacity: 0.58;
+}
+/* La raíz no tiene caja: su nombre como un título, con la pincelada de un título debajo (styles/bitacora.css .bt-label). */
+.plot .pt-title .pp-body {
+  fill-opacity: 0.6;
+  stroke: none;
+}
+.plot .pt-title .pp-pool {
+  fill-opacity: 0.3;
+}
+.plot .pt-title.fill {
+  fill-opacity: 0.55;
+  stroke: none;
+}
+/* Una sola línea de pluma, de 1 a 1,5 px: la aguada va un poco al lado, no otro filo. */
+.plot .pt-outline {
+  fill: none;
+  stroke: var(--ink);
+  stroke-opacity: 0.84;
+  stroke-width: 1.25;
+  stroke-linejoin: round;
+}
+/* Una hoja no tiene caja: su nombre sobre una línea corta de tinta, y, si lleva tono, una pincelada de aguada debajo. */
+.plot .pt-rule {
+  fill: none;
+  stroke: var(--ink);
+  stroke-opacity: 0.55;
+  stroke-width: 1.1;
+  stroke-linecap: round;
+}
+.plot .pt-brush .pp-body {
+  fill-opacity: 0.6;
+  stroke: none;
+}
+.plot .pt-brush .pp-pool {
+  fill-opacity: 0.3;
+}
+.plot .pt-brush.fill {
+  fill-opacity: 0.55;
+  stroke: none;
+}
+.plot text.pt-name {
+  font: 500 12px/1 var(--sans);
+  fill: var(--ink);
+}
+.plot text.pt-leaf-name {
+  font: 400 12px/1 var(--sans);
+  fill: var(--ink);
+}
+.plot text.pt-root-name {
+  font: 600 14px/1 var(--serif);
+  fill: var(--ink);
+}
+.plot text.pt-sub {
+  font: 400 11px/1 var(--sans);
+  fill: var(--ink-soft);
+}
+.pt-light .pt-edge-lit {
+  fill: none;
+  stroke: var(--ink);
+  stroke-opacity: 0.8;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.pt-light .pt-focus {
+  fill: none;
+  stroke: var(--ink);
+  stroke-opacity: 0.85;
+  stroke-width: 1.7;
+  stroke-linejoin: round;
+}
+.pt-light .pt-focus-rule {
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+/* La luz alrededor de lo alumbrado: fuera de su filo, nunca detrás de sus palabras (la mezcla de la luz: de día tiñe, de noche alumbra). */
+.pt-light .pt-halo {
+  fill: var(--wash-light);
+  mix-blend-mode: var(--light-blend);
+}
+/* Lo elegido: una pincelada de tinta bajo su nombre, dentro de la mancha. */
+.pt-light .pt-pick {
+  fill: none;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+}
+
+/* ── Calendario (chat/plot/Calendar.tsx): papel y tinta, casi sin cajas ───────────────────────────────────────────
+   Un día es una línea de horas, la mano de la Bitácora (bitacora.css `.day`): la hora a la derecha de una columna
+   estrecha, un hilo de tinta y, en él, una gota de aguada por cosa; el título en sans, el lugar pequeño debajo. Los
+   días llevan su nombre en serif y se separan con aire. Hoy es lo único marcado, y por la luz, igual en el mes, la
+   semana y la agenda: un aro a mano alrededor de su número sobre una aguada pequeña de ella (el aro con el que una línea
+   de tiempo y un plan dicen lo que es ahora). La lámpara queda para el aro del teclado: es lo que pide su mano. */
+
+.plot text.pc-heading {
+  font: 400 14px/1 var(--serif);
+  fill: var(--ink-soft);
+}
+.plot text.pc-month-title {
+  font-size: 16px;
+  fill: var(--ink);
+}
+.plot text.pc-name {
+  font: 400 17px/1 var(--serif);
+  fill: var(--ink);
+}
+.plot tspan.pc-when {
+  font: 400 12.5px/1 var(--sans);
+  font-variant-numeric: tabular-nums;
+  fill: var(--ink-faint);
+}
+/* Un día sin nada conserva su nombre, callado; varios seguidos son una línea con sus palabras al lado. */
+.plot .pc-quiet text.pc-name {
+  fill: var(--ink-faint);
+}
+/* Una semana sin nada: una línea de la voz de Faro, callada, como la de la Bitácora. */
+.plot text.pc-empty {
+  font: 400 16px/1 var(--serif);
+  fill: var(--ink-faint);
+}
+.plot tspan.pc-words,
+.plot text.pc-words {
+  font: 400 12.5px/1 var(--sans);
+  fill: var(--ink-faint);
+}
+.plot .pc-thread {
+  fill: none;
+  stroke: var(--line-strong);
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+.plot text.pc-hour {
+  font: 400 12.5px/1 var(--sans);
+  font-variant-numeric: tabular-nums;
+  fill: var(--ink-soft);
+}
+.plot text.pc-hour-end {
+  font-size: 11.5px;
+  fill: var(--ink-faint);
+}
+.plot text.pc-title {
+  font: 400 15px/1 var(--sans);
+  fill: var(--ink);
+}
+.plot text.pc-sub {
+  font: 400 12.5px/1 var(--sans);
+  fill: var(--ink-faint);
+}
+/* La semana en siete columnas: lo mismo, más pequeño; la letra la elige la distribución (la mayor en que ninguna palabra se corta). */
+.plot.pc-cols text.pc-hour {
+  font-size: var(--pc-hour, 12px);
+}
+.plot.pc-cols text.pc-title {
+  font-size: var(--pc-title, 13.5px);
+}
+.plot.pc-cols text.pc-sub {
+  font-size: var(--pc-sub, 12px);
+}
+
+/* El mes: una hoja con un pelo entre sus semanas. */
+.plot text.pc-weekday {
+  font: 400 11px/1 var(--sans);
+  fill: var(--ink-faint);
+}
+.plot text.pc-num {
+  font: 400 12.5px/1 var(--sans);
+  font-variant-numeric: tabular-nums;
+  fill: var(--ink-soft);
+}
+.plot text.pc-num-busy {
+  fill: var(--ink);
+}
+.plot text.pc-count {
+  font: 500 11px/1 var(--sans);
+  font-variant-numeric: tabular-nums;
+  fill: var(--ink-soft);
+}
+.plot text.pc-said {
+  font: 400 11.5px/1 var(--sans);
+  fill: var(--ink-soft);
+}
+/* Hoy, en el mes y en la cabecera de un día: un aro a mano, de la luz y no de la lámpara, que es la del foco del
+   teclado. La luz pura no llega a 3:1 sobre el papel; con tinta, de día 3,4 y de noche 5,7. */
+.plot .pc-ring {
+  fill: none;
+  stroke: color-mix(in srgb, var(--wash-light) 62%, var(--ink));
+  stroke-width: 1.3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+/* Una gota de aguada: su borde de agua es el de las demás formas; pequeña, el borde se queda en un filo. */
+.plot .pc-blot .pp-body {
+  fill-opacity: 0.86;
+  stroke-width: 0.8;
+}
+.plot .pc-blot .pp-pool {
+  fill-opacity: 0.5;
+}
+/* Una gota de tinta (lo marcado: «accent») es tinta como aguada, no un punto negro: más oscura que las demás y con su
+   pigmento posado dentro, y su borde es el filo de tinta. */
+.plot .pc-blot.s0 .pp-body {
+  fill-opacity: 0.74;
+}
+.plot .pc-blot.s0 .pp-pool {
+  fill-opacity: 0.34;
+}
+.plot .pc-blot.s0.fill {
+  fill-opacity: 0.74;
+}
+/* Detrás del número de hoy, una aguada pequeña de la luz, sin filo (el aro ya es el filo). */
+.plot .pc-blot.pc-sun .pp-body {
+  fill-opacity: 0.4;
+  stroke: none;
+}
+.plot .pc-blot.pc-sun .pp-pool {
+  fill-opacity: 0.26;
+}
+.plot .pc-blot.pc-sun.fill {
+  fill-opacity: 0.4;
+  stroke: none;
+}
+
+/* Un día del mes elegido se abre debajo, como una línea de horas: la ficha solo taparía el mes. */
+.plot.pc-under {
+  margin-top: 14px;
+}
+
+/* Bajo la luz: lo elegido se subraya con una pincelada de tinta, y con el teclado el aro de --lamp. La luz, la
+   pincelada, los pelos y el aro del kit se apartan en una hoja: los dibuja ella (Calendar.tsx `CalendarLight`). */
+.pl-stage[data-plot='sheet'] .ex-hair,
+.pl-stage[data-plot='sheet'] .ex-dot,
+.pl-stage[data-plot='sheet'] .ex-brush,
+.pl-stage[data-plot='sheet'] .ex-ring {
+  display: none;
+}
+.pc-light .pc-picked {
+  fill: var(--ink);
+  fill-opacity: 0.5;
+  animation: ex-ink var(--calm) var(--ease) both;
+}
+.pc-light .pc-focus {
+  fill: none;
+  stroke: var(--lamp);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+/* Lo que acaba de llegar: el hilo y el aro se escriben, las gotas y la pincelada se mojan, una vez. */
+.plot[data-fresh] .pc-thread,
+.plot[data-fresh] .pc-ring {
+  stroke-dasharray: 100;
+  animation: pp-write var(--slow) var(--ease-out) 120ms both;
+}
+.plot[data-fresh] .pc-blot.pp-wash {
+  animation-delay: min(calc(var(--i, 0) * 40ms), 450ms);
+}
+
+/* ── Cuadrante estratégico 2×2 (chat/plot/Quadrant.tsx) ─────────────────────────────────────────────────────── */
+
+/*
+ * Cuatro campos que no son cajas: tres capas de aguada muy tenue, puestas desde el cruce hacia fuera (la más ancha llega
+ * al 88 % del campo, la última al 34 %), así el color se asienta donde se cruzan los ejes y se apaga en los lados de fuera,
+ * sin filo de caja. De noche las aguadas son más oscuras y el papel también: hace falta más pigmento para que se vean.
+ */
+.plot.pq {
+  --veil: 1;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .plot.pq {
+    --veil: 2.1;
+  }
+}
+:root[data-theme='dark'] .plot.pq {
+  --veil: 2.1;
+}
+.plot .pq-glaze {
+  fill-opacity: calc(0.15 * var(--veil));
+  stroke: none;
+}
+/* Los ejes, de tinta, cada uno con su punta de flecha a mano. */
+.plot .pq-axes {
+  fill: none;
+  stroke: var(--ink);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.6;
+}
+.plot .pq-axis {
+  stroke-width: 1.2;
+}
+.plot .pq-head {
+  stroke-width: 1.5;
+}
+.plot text.pq-field-name {
+  font: italic 400 12.5px/1 var(--serif);
+  fill: var(--ink-soft);
+}
+.plot text.pq-axis-name {
+  font: 500 11.5px/1 var(--sans);
+  fill: var(--ink-soft);
+  paint-order: stroke;
+  stroke: var(--paper);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+/*
+ * Un punto: la gota de tinta en su valor exacto; con un tono, una gota de aguada cargada con su propio borde de agua (el
+ * pigmento con tinta donde se secó: ≥ 3:1), sin aro de pluma, que es lo que dice «ahora» en una línea de tiempo, un plan
+ * y un calendario; con un tamaño y sin tono, un aro de tinta.
+ */
+.plot .pq-pin {
+  fill: var(--ink);
+  fill-opacity: 0.86;
+}
+.plot .pq-blot .pp-body {
+  fill-opacity: 0.72;
+  stroke-width: 0.9;
+  stroke-opacity: 0.55;
+}
+.plot .pq-blot .pp-pool {
+  fill-opacity: 0.36;
+}
+.plot .pq-blot.fill {
+  fill-opacity: 0.72;
+  stroke: color-mix(in srgb, var(--c) 62%, var(--ink));
+  stroke-width: 0.9;
+  stroke-opacity: 0.55;
+}
+.plot .pq-size {
+  fill: none;
+  stroke: var(--ink);
+  stroke-opacity: 0.72;
+  stroke-width: 1.1;
+  stroke-linejoin: round;
+}
+.plot .pq-leader {
+  fill: none;
+  stroke: var(--ink);
+  stroke-opacity: 0.5;
+  stroke-width: 0.9;
+  stroke-linecap: round;
+}
+.plot text.pq-name {
+  font: 500 11.5px/1 var(--sans);
+  fill: var(--ink);
+  paint-order: stroke;
+  stroke: var(--paper);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+.pq-light .pq-guide {
+  stroke: var(--ink);
+  stroke-opacity: 0.4;
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+  stroke-linecap: round;
+}
+.pq-light .pq-ring {
+  fill: none;
+  stroke: var(--ink);
+  stroke-opacity: 0.8;
+  stroke-width: 1.4;
+}
+/* La luz alrededor del punto alumbrado: fuera de su mancha o de su aro, nunca encima del color que lleva (de día tiñe, de noche alumbra). */
+.pq-light .pq-halo {
+  fill: var(--wash-light);
+  mix-blend-mode: var(--light-blend);
+}
+/* Lo elegido: una pincelada de tinta bajo su nombre. */
+.pq-light .pq-pick {
+  fill: none;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+}
+
+/* ── Diagrama dirigido de flujo / arquitectura (chat/plot/Diagram.tsx) ──────────────────────────────────────── */
+
+/*
+ * Un grupo es un campo de aguada muy tenue (arena, el suelo: el color de un tono es de los nodos) que sigue a sus miembros,
+ * con su nombre en una esquina, no un marco. De noche las aguadas son más oscuras y el papel también: hace falta más pigmento.
+ */
+.plot.pd,
+.pd-light {
+  --veil: 1;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .plot.pd,
+  :root:not([data-theme='light']) .pd-light {
+    --veil: 2;
+  }
+}
+:root[data-theme='dark'] .plot.pd,
+:root[data-theme='dark'] .pd-light {
+  --veil: 2;
+}
+.plot .pd-field .pp-body {
+  fill-opacity: calc(0.11 * var(--veil));
+  stroke: none;
+}
+.plot .pd-field .pp-pool {
+  fill-opacity: calc(0.04 * var(--veil));
+}
+.plot .pd-field.fill {
+  fill-opacity: calc(0.13 * var(--veil));
+  stroke: none;
+}
+.plot text.pd-group-name {
+  font: italic 400 12px/1 var(--serif);
+  fill: var(--ink-soft);
+}
+/* Los conectores son tinta, de una mano, y su punta de flecha también. */
+.plot .pd-edges {
+  fill: none;
+  stroke: var(--ink);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.66;
+}
+.plot .pd-edge {
+  stroke-width: 1.3;
+}
+.plot .pd-dashed,
+.pd-light .pd-dashed {
+  stroke-dasharray: 5 4.5;
+}
+.plot .pd-head {
+  stroke-width: 1.5;
+}
+/* Lo que se escribe en una flecha va sobre un parche de papel: ninguna línea lo cruza. */
+.plot .pd-patch {
+  fill: var(--paper);
+}
+/* Su borde se funde con lo que hay debajo: un parche más ancho y a medias. */
+.plot .pd-patch-soft {
+  opacity: 0.5;
+}
+/* Sobre el campo de un grupo, el parche lleva la misma aguada que el campo: no se ve como una etiqueta pegada. */
+.plot .pd-patch-wash {
+  fill: var(--c);
+  fill-opacity: calc(0.11 * var(--veil));
+}
+.plot text.pd-edge-name {
+  font: italic 400 11.5px/1 var(--serif);
+  fill: var(--ink-soft);
+}
+/* Cada nodo: la aguada de su tono, un poco corrida (el agua, y el pigmento que se posó), y una sola línea de pluma. Un nodo sin tono es el mar tenue; el tono que ella le dio, la aguada cargada: bueno mar, aviso luz, malo rosa. */
+.plot .pd-wash .pp-body {
+  fill-opacity: calc(0.11 * var(--veil));
+  stroke: none;
+}
+.plot .pd-wash .pp-pool {
+  fill-opacity: calc(0.06 * var(--veil));
+}
+.plot .pd-wash.fill {
+  fill-opacity: calc(0.14 * var(--veil));
+  stroke: none;
+}
+.plot .pd-wash.pd-told .pp-body {
+  fill-opacity: 0.62;
+}
+.plot .pd-wash.pd-told .pp-pool {
+  fill-opacity: 0.31;
+}
+.plot .pd-wash.pd-told.fill {
+  fill-opacity: 0.58;
+}
+.plot .pd-outline {
+  fill: none;
+  stroke: var(--ink);
+  stroke-opacity: 0.84;
+  stroke-width: 1.25;
+  stroke-linejoin: round;
+}
+.plot text.pd-label {
+  font: 500 12px/1 var(--sans);
+  fill: var(--ink);
+}
+.plot text.pd-sub {
+  font: 400 11px/1 var(--sans);
+  fill: var(--ink-soft);
+}
+.pd-light .pd-edge-lit,
+.pd-light .pd-head-lit {
+  fill: none;
+  stroke: var(--ink);
+  stroke-opacity: 0.88;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.pd-light .pd-focus {
+  fill: none;
+  stroke: var(--ink);
+  stroke-opacity: 0.88;
+  stroke-width: 1.7;
+  stroke-linejoin: round;
+}
+/* La luz alrededor del nodo alumbrado: fuera de su filo, nunca detrás de sus palabras (de día tiñe, de noche alumbra). */
+.pd-light .pd-halo {
+  fill: var(--wash-light);
+  mix-blend-mode: var(--light-blend);
+}
+/* Lo elegido: una pincelada de tinta bajo sus palabras, dentro del nodo y sin pasar de su ancho. */
+.pd-light .pd-pick {
+  fill: none;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+}
+/* Las palabras de una flecha alumbrada, otra vez sobre su tinta gruesa (como en la gráfica, que aquí no es `.plot`). */
+.pd-light .pd-patch {
+  fill: var(--paper);
+}
+.pd-light .pd-patch-soft {
+  opacity: 0.5;
+}
+.pd-light .pd-patch-wash {
+  fill: var(--c);
+  fill-opacity: calc(0.11 * var(--veil));
+}
+.pd-light .s1 {
+  --c: var(--wash-sea);
+}
+.pd-light .s2 {
+  --c: var(--wash-light);
+}
+.pd-light .s3 {
+  --c: var(--wash-rose);
+}
+.pd-light .s4 {
+  --c: var(--wash-sand);
+}
+.pd-light text.pd-edge-name {
+  font: italic 400 11.5px/1 var(--serif);
+  fill: var(--ink-soft);
+}
+.pd-light text.pd-group-name {
+  font: italic 400 12px/1 var(--serif);
+  fill: var(--ink-soft);
+}

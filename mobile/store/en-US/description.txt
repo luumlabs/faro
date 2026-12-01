@@ -1,0 +1,9 @@
+Faro Mobile needs your own base running on an Apple silicon Mac or a Linux computer or server with Faro Server installed. Your base keeps your conversations and runs Faro’s tasks. Your iPhone or iPad connects to it over your private network.
+
+Scan the code on your base to pick up the same chat on your phone, see what Faro has done in the Logbook and respond when something needs your attention.
+
+You can install the app, set up your base and check the connection before starting the trial. Choose when to begin your seven free days. You get the full week to try Faro with your own computer.
+
+When the week ends, a single lifetime purchase lets you keep using chat, the Logbook and the other features of the App Store client. Your purchase supports Faro’s development. You’ll see the price in your currency before you decide. The trial ends without an automatic charge. Your conversations stay on your base. If you already bought Faro on another iPhone or iPad, restore your purchase with the same Apple account.
+
+The open-source edition is also free to build and install from GitHub.

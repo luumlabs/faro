@@ -1,0 +1,26 @@
+services:
+  faro:
+    build:
+      context: ../..
+      dockerfile: server/deploy/Dockerfile
+    init: true
+    restart: unless-stopped
+    read_only: true
+    environment:
+      - LANG
+      - LANGUAGE
+      - LC_ALL
+      - LC_MESSAGES
+      - LC_TIME
+    tmpfs:
+      - /tmp:mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - data:/var/lib/faro-data
+      - keys:/var/lib/faro-keys
+volumes:
+  data:
+  keys:

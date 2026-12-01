@@ -1,0 +1,27 @@
+{
+  "name": "faro",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "engines": {
+    "node": ">=26"
+  },
+  "workspaces": [
+    "ui",
+    "mobile"
+  ],
+  "packageManager": "npm@11.20.0",
+  "overrides": {
+    "@rolldown/pluginutils": "1.0.1",
+    "minimatch": "11.0.6",
+    "rolldown": "1.2.16",
+    "xml2js": {
+      "sax": "1.6.1"
+    }
+  },
+  "scripts": {
+    "setup": "node mobile/scripts/prepare-community-lock.mjs && npm ci --ignore-scripts --no-audit --no-fund"
+  },
+  "faroDependencyDigest": "890a5af387db4e372633dda533438883325d4578fc344cc2337375ef1c4ba7e2",
+  "faroRegistrySnapshot": "2026-11-10T23:59:59Z"
+}

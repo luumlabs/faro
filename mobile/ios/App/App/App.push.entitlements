@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Only in builds with FARO_PUSH = YES (a paid Apple Developer account; a free team cannot sign these):
+  - aps-environment: APNs (development for builds signed for development, production for TestFlight / App Store);
+  - keychain-access-groups: the notice key, shared with the FaroNoticesService extension that opens sealed pushes;
+  - time-sensitive: a notice the Mac marked urgent may break through a Focus.
+-->
+<plist version="1.0">
+<dict>
+	<key>aps-environment</key>
+	<string>$(FARO_APS_ENVIRONMENT)</string>
+	<key>keychain-access-groups</key>
+	<array>
+		<string>$(AppIdentifierPrefix)com.faro.shared</string>
+	</array>
+	<key>com.apple.developer.usernotifications.time-sensitive</key>
+	<true/>
+</dict>
+</plist>

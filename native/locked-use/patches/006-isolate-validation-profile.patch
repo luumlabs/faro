@@ -1,0 +1,92 @@
+--- a/Sources/FaroLockedUseKit/LockedUseIPC.swift
++++ b/Sources/FaroLockedUseKit/LockedUseIPC.swift
+@@ -5,7 +5,7 @@
+ /// the role/connection identity; neither is accepted from this message body.
+ public struct LockedUseIPCMessage: Codable, Sendable {
+     public enum Operation: String, Codable, Sendable {
+-        case status, disable, validationPassed, validationManual, begin, beginRecoveryProbe, guardianHello, guardianReport, guardianReleased, watchdogHello, watchdogRecoveryHello, watchdogReport, watchdogReleased, ownerRecoveryHello, guardianRecoveryHello, action, end, quiesced
++        case status, disable, validationPassed, validationManual, begin, beginValidation, beginRecoveryProbe, guardianHello, guardianReport, guardianReleased, watchdogHello, watchdogRecoveryHello, watchdogReport, watchdogReleased, ownerRecoveryHello, guardianRecoveryHello, action, end, quiesced
+         case pluginClaim, pluginConsume, pluginFinished, beginUnshieldedDiagnostic, endUnshieldedDiagnostic
+     }
+     public let version: Int
+--- a/Sources/FaroLockedUseKit/LockedUseIPCSocket.swift
++++ b/Sources/FaroLockedUseKit/LockedUseIPCSocket.swift
+@@ -8,7 +8,7 @@
+     var responseTimeout: TimeInterval { 2 }
+     func timeout(operation: LockedUseIPCMessage.Operation, firstReply: Bool) -> TimeInterval {
+         if firstReply, self != .plugin,
+-           [.status, .begin, .beginRecoveryProbe, .guardianHello, .guardianRecoveryHello,
++           [.status, .begin, .beginValidation, .beginRecoveryProbe, .guardianHello, .guardianRecoveryHello,
+             .watchdogHello, .watchdogRecoveryHello, .ownerRecoveryHello, .disable,
+             .beginUnshieldedDiagnostic].contains(operation) { return 8 }
+         return responseTimeout
+--- a/Sources/FaroLockedUseKit/LockedUseBrokerCoordinator.swift
++++ b/Sources/FaroLockedUseKit/LockedUseBrokerCoordinator.swift
+@@ -127,8 +127,8 @@
+                   phase == .idle || phase == .awaitingManualUnlock else { throw Failure.denied }
+             accepting = false
+             return reply(message, context: context)
+-        case .begin, .beginRecoveryProbe:
+-            if message.operation == .beginRecoveryProbe, !validationMode { throw Failure.denied }
++        case .begin, .beginValidation, .beginRecoveryProbe:
++            guard validationMode == (message.operation != .begin) else { throw Failure.denied }
+             guard accepting, guardianID == nil, watchdogContext == nil, context.role == .agent, let session = message.session else { throw Failure.denied }
+             try check(session: session, context: context)
+             let owner = LockedUseStateMachine.Owner(connectionID: context.id,
+--- a/Sources/FaroLockService/BrokerMain.swift
++++ b/Sources/FaroLockService/BrokerMain.swift
+@@ -321,8 +321,8 @@
+                 let previousPhase = coordinator.phase
+                 let reply: LockedUseIPCReply
+                 do {
+-                    if [.begin, .beginRecoveryProbe, .pluginClaim, .pluginConsume].contains(request.operation) { try checkInstallationPolicy() }
+-                    if connection.endpoint == .agent && [.begin, .beginRecoveryProbe, .action, .validationPassed, .validationManual].contains(request.operation) {
++                    if [.begin, .beginValidation, .beginRecoveryProbe, .pluginClaim, .pluginConsume].contains(request.operation) { try checkInstallationPolicy() }
++                    if connection.endpoint == .agent && [.begin, .beginValidation, .beginRecoveryProbe, .action, .validationPassed, .validationManual].contains(request.operation) {
+                         do { try verifyOriginalClient(connection) }
+                         catch {
+                             connection.clientInvalidated = true
+--- a/Sources/FaroLockedUseKit/LockedUseConnection.swift
++++ b/Sources/FaroLockedUseKit/LockedUseConnection.swift
+@@ -46,13 +46,13 @@
+ 
+     /// Faro's native engine is async. Keep the in-flight action fence until its
+     /// actual result/cancellation, not merely until an RPC was dispatched.
+-    public func beginAction() throws {
++    public func beginAction(validation: Bool = false) throws {
+         let session = LockedUseSession.current()
+         mutex.lock(); let needsRecovery = stopped && lease == nil; mutex.unlock()
+         if session.state == .unlocked, needsRecovery || FileManager.default.fileExists(atPath: LockedUseIPCEndpoint.observer.path) {
+             _ = try observeManualUnlock()
+         }
+-        if session.state == .locked { try acquire(session: session) }
++        if session.state == .locked { try acquire(session: session, validation: validation) }
+         mutex.lock()
+         guard !stopped && !clientDisconnected else { mutex.unlock(); throw ComputerUseError.stateUnavailable("Locked Use stopped. Unlock the Mac normally before starting another session.") }
+         inFlight = true
+@@ -69,12 +69,12 @@
+         return lease != nil
+     }
+ 
+-    private func acquire(session: LockedUseSession, recoveryProbe: Bool = false) throws {
++    private func acquire(session: LockedUseSession, recoveryProbe: Bool = false, validation: Bool = false) throws {
+         mutex.lock(); let existing = lease; let denied = stopped || clientDisconnected; mutex.unlock()
+         if existing != nil || denied { try validateAction(); return }
+         let connection = try LockedUseIPCClient(endpoint: .agent,
+             brokerRequirement: LockedUseSigningIdentity.brokerRequirement(), clientSocket: clientSocket)
+-        let reply = try connection.request(.init(operation: recoveryProbe ? .beginRecoveryProbe : .begin, session: session))
++        let reply = try connection.request(.init(operation: recoveryProbe ? .beginRecoveryProbe : validation ? .beginValidation : .begin, session: session))
+         let now = ProcessInfo.processInfo.systemUptime
+         let startupDeadline = reply.startupDeadline ?? now + LockedUseStateMachine.unlockTimeout
+         guard reply.result != .denied, reply.phase == .preparing,
+--- a/Tests/FaroLockedUseKitTests/LockedUseBrokerCoordinatorTests.swift
++++ b/Tests/FaroLockedUseKitTests/LockedUseBrokerCoordinatorTests.swift
+@@ -69,7 +69,7 @@
+     func testProtectedReturnRequiresGuardianIdentityInBothProfiles() throws {
+         for validation in [false, true] {
+             var broker = LockedUseBrokerCoordinator(enabled: true, backendValidated: true, validationMode: validation)
+-            let begin = try broker.handle(.init(operation: .begin, session: locked), context: agent, now: 1)
++            let begin = try broker.handle(.init(operation: validation ? .beginValidation : .begin, session: locked), context: agent, now: 1)
+             XCTAssertEqual(begin.validationConfirmation, false)
+             let hello = try broker.handle(.init(operation: .guardianHello, leaseID: begin.leaseID, token: begin.token), context: guardian, now: 1.1)
+             XCTAssertEqual(hello.validationConfirmation, true)

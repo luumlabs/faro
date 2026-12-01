@@ -1,0 +1,44 @@
+/*
+ * Conexiones: lo poco que no traen las piezas de Ajustes. La lista del catálogo (larga: se recorre dentro de su
+ * hueco y se desvanece al final, como la de modelos), el hueco de «conectar algo» y una dirección para copiar.
+ */
+.cx-add {
+  padding-top: 14px;
+}
+.cx-catalog {
+  list-style: none;
+  max-height: 20.5rem;
+  margin: 6px 0 4px;
+  padding: 0 0 22px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 26px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 26px), transparent);
+}
+.cx-catalog::-webkit-scrollbar {
+  display: none;
+}
+.cx-catalog li:first-child > .aj-line {
+  border-top: 0;
+}
+.cx-catalog .aj-line:disabled {
+  opacity: 0.55;
+}
+/* Cómo se conecta cada una: dos palabras tenues a la derecha, que no se parten. */
+.cx-catalog .aj-state {
+  flex: none;
+  white-space: nowrap;
+}
+.cx-setup {
+  display: grid;
+  gap: 4px;
+}
+.cx-setup .link {
+  justify-self: start;
+}
+.cx-code {
+  font: 0.75rem/1.45 var(--mono);
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}

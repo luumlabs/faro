@@ -1,0 +1,39 @@
+{
+  "registrySnapshot": "2026-11-30T23:00:00Z",
+  "lockSha256": "4f96cb67f5d594a59078cd2fa7322ce3374d94409ffab8a3928319145c4a931f",
+  "overrides": {
+    "@bufbuild/protobuf": "2.16.0",
+    "@hono/node-server": "2.1.6",
+    "@huggingface/jinja": "0.5.13",
+    "@simple-git/argv-parser": "3.0.0",
+    "better-sqlite3": "13.0.3",
+    "cross-spawn": "7.0.6",
+    "encodeurl": "2.0.1",
+    "es-toolkit": "1.53.1",
+    "express-rate-limit": "8.7.2",
+    "graceful-fs": "4.2.11",
+    "hono": "4.13.16",
+    "ignore": "7.0.16",
+    "ip-address": "10.7.5",
+    "jose": "6.2.15",
+    "lru-cache": "11.5.3",
+    "object-inspect": "1.13.4",
+    "pkce-challenge": "5.0.1",
+    "router": "2.2.0",
+    "simple-git": "4.1.0",
+    "tar": "7.5.22"
+  },
+  "rootVersions": {
+    "ansi-regex": "5.0.1",
+    "ansi-styles": "4.3.0",
+    "cliui": "6.0.0",
+    "iconv-lite": "0.7.3",
+    "is-fullwidth-code-point": "3.0.0",
+    "string-width": "4.2.3",
+    "strip-ansi": "6.0.1",
+    "wrap-ansi": "6.2.0",
+    "y18n": "4.0.3",
+    "yargs": "15.4.1",
+    "yargs-parser": "18.1.3"
+  }
+}

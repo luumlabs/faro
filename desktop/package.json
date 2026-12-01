@@ -1,0 +1,41 @@
+{
+  "name": "faro-desktop",
+  "productName": "Faro",
+  "version": "0.2.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "description": "Faro: tus agentes, siempre vivos en tu Mac.",
+  "main": "dist/main.cjs",
+  "scripts": {
+    "build": "node scripts/vendor-pass.mjs && esbuild src/main.ts --bundle --platform=node --format=cjs --external:electron --external:original-fs --outfile=dist/main.cjs --metafile=dist/meta-main.json && esbuild src/preload.ts --bundle --platform=node --format=cjs --external:electron --outfile=dist/preload.cjs --metafile=dist/meta-preload.json && esbuild src/remote-pointer-preload.ts --bundle --platform=node --format=cjs --external:electron --outfile=dist/remote-pointer-preload.cjs --metafile=dist/meta-remote-pointer-preload.json && esbuild src/browser-storage-preload.ts --bundle --platform=node --format=cjs --external:electron --outfile=dist/browser-storage-preload.cjs --metafile=dist/meta-browser-storage-preload.json && esbuild src/pass-preload.ts --bundle --platform=node --format=cjs --external:electron --outfile=dist/pass-preload.cjs --metafile=dist/meta-pass-preload.json && node scripts/wrap-preloads.mjs",
+    "dev": "npm run build && FARO_UI_DEV=http://localhost:5174 electron .",
+    "start": "npm run build && electron .",
+    "typecheck": "tsc --noEmit -p . && tsc --noEmit -p tsconfig.test.json",
+    "pack": "scripts/assemble-mac.sh",
+    "test": "node ../server/test/hermetico.mjs --disable-warning=MODULE_TYPELESS_PACKAGE_JSON test/*.test.ts",
+    "release": "scripts/release-mac.sh",
+    "test:browser": "node test/browser/run.mjs"
+  },
+  "faro": {
+    "updates": {
+      "repos": [
+        "luumlabs/faro"
+      ],
+      "repo": "luumlabs/faro",
+      "publicKey": "MCowBQYDK2VwAyEA5xMUyQ3qUrhAxSpeB4wDu+7TnTl7R3dL8OBDTD5M3Lk="
+    }
+  },
+  "devDependencies": {
+    "@electron/asar": "4.3.2",
+    "@electron/fuses": "^2.1.3",
+    "@types/node": "26.6.6",
+    "@types/ws": "8.18.2",
+    "electron": "45.2.1",
+    "esbuild": "0.28.2",
+    "typescript": "7.0.2",
+    "ws": "8.22.1"
+  },
+  "dependencies": {
+    "electron-chrome-extensions": "4.10.0"
+  }
+}
