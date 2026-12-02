@@ -57,7 +57,7 @@ public class FaroTailscalePlugin: CAPPlugin, CAPBridgedPlugin {
             foregroundObservers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
                 let prep = controller.prepareWillEnterForeground()
                 if prep.handled {
-                    Task { await controller.finishWillEnterForeground(suspended: prep.suspended, online: prep.online) }
+                    Task { await controller.finishWillEnterForeground(suspended: prep.suspended, online: prep.online, cycle: prep.cycle) }
                 }
             })
         }

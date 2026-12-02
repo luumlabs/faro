@@ -72,6 +72,7 @@ export class FaroClient {
   private lastConnectMono = -Infinity
   private sawFreeze = false
   private nativePathOnline?: boolean
+  private pathRecheck?: ReturnType<typeof setTimeout>
   /** When the native side last said whether the path is up (monotonic ms). */
   private nativePathAt = 0
   /** The attempt that is a try over a native «offline» (connect(true)): a wake meanwhile does not drop it. */
@@ -368,6 +369,18 @@ export class FaroClient {
   noteNativePath(online: boolean) {
     this.nativePathOnline = online
     this.nativePathAt = monoNow()
+    clearTimeout(this.pathRecheck)
+    if (online || this.closed) return
+    // A foreground signal can arrive just before the restored path. Check once after
+    // native priority expires, even when WebKit has no new online event to deliver.
+    this.pathRecheck = setTimeout(() => {
+      if (this.closed || this.status !== 'offline' || this.nativePathOnline !== false) return
+      if (typeof document !== 'undefined' && document.hidden) return
+      if (typeof navigator === 'undefined' || !navigator.onLine) return
+      this.nativePathAt = monoNow()
+      this.retry = 0
+      this.connect(true)
+    }, NATIVE_PATH_TRUST_MS)
   }
 
   private offlinePath() {
@@ -574,6 +587,7 @@ export class FaroClient {
       if (this.probing()) return
       if (!this.staleNativeOffline()) return this.noteOffline()
       // One try per while (the next keep-alive or send makes the next), never a loop on a path really down.
+      clearTimeout(this.pathRecheck)
       this.nativePathAt = monoNow()
       this.retry = 0
       return this.connect(true)
@@ -631,6 +645,7 @@ export class FaroClient {
 
   close() {
     this.closed = true
+    clearTimeout(this.pathRecheck)
     for (const read of this.snapshotReads) read.abort()
     this.snapshotReads.clear()
     this.clearProbe(false)

@@ -165,3 +165,17 @@ test('a native «offline» that is true stays offline: one try per while, never 
   assert.equal(sockets.length - opened, 1, 'one try, then it waits for the next keep-alive or a native word')
   c.close()
 })
+
+
+test('a phone in front recovers from a missed path update without touching the app or waiting for keep-alive', async (t) => {
+  const c = await online({})
+  t.after(() => c.close())
+  const opened = sockets.length
+  c.noteNativePath(false)
+  c.noteOffline()
+  await sleep(200)
+  assert.equal(sockets.length, opened, 'the native path gets priority during the transition')
+  await sleep(5100)
+  assert.equal(c.status, 'online')
+  assert.equal(sockets.length, opened + 1)
+})

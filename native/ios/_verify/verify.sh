@@ -35,6 +35,20 @@ xcrun swiftc -swift-version 6 -O -target arm64-apple-macos15.0 \
   ../FaroTailscale/LoopbackForwarder.swift ForwarderTest/main.swift \
   -o "$DERIVED/forwarder-test"
 "$DERIVED/forwarder-test"
+echo "=== ForegroundGate runtime test (macOS) ==="
+xcrun swiftc -swift-version 6 -O -target arm64-apple-macos15.0 \
+  ../FaroTailscale/ForegroundGate.swift ForegroundTest/main.swift \
+  -o "$DERIVED/foreground-test"
+"$DERIVED/foreground-test"
+echo "=== TailnetController node lifecycle test (macOS) ==="
+NODE_TEST="$DERIVED/node-test"
+mkdir -p "$NODE_TEST/home"
+xcrun swiftc -swift-version 6 -target arm64-apple-macos15.0 -emit-module -emit-module-path "$NODE_TEST/TailscaleKit.swiftmodule" \
+  -emit-library -static -module-name TailscaleKit NodeTest/TailscaleKit.swift -o "$NODE_TEST/libTailscaleKit.a"
+xcrun clang -target arm64-apple-macos15.0 -c NodeTest/shim.c -o "$NODE_TEST/shim.o"
+xcrun swiftc -swift-version 6 -target arm64-apple-macos15.0 -parse-as-library -I "$NODE_TEST" -L "$NODE_TEST" -lTailscaleKit \
+  ../FaroTailscale/{ForegroundGate,LoopbackForwarder,TailnetController}.swift NodeTest/main.swift "$NODE_TEST/shim.o" -o "$NODE_TEST/run"
+CFFIXED_USER_HOME="$PWD/$NODE_TEST/home" "$NODE_TEST/run" "$PWD/$NODE_TEST/home"
 [ "${1:-}" != --forwarder-only ] || exit 0
 
 build() { # <label> <destination> [extra build settings...]

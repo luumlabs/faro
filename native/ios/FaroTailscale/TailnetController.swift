@@ -151,119 +151,6 @@ final class RunningGate: Sendable {
     }
 }
 
-/// Synchronizes foreground wake transitions between the main thread (UIKit scene
-/// notifications) and the TailnetController actor so JS hears `foreground` in 0 ms
-/// and no `connect()` call can slip past before `FaroTsnetWoke` starts.
-final class ForegroundGate: Sendable {
-    struct State {
-        var inForeground: Bool
-        var backgroundAt: CFAbsoluteTime?
-        var lastWallBeat = CFAbsoluteTimeGetCurrent()
-        var sawSuspension = false
-        var pathOnline = true
-        var pathChangedWhileAway = false
-        var wakePending = false
-        var wakeWaiters: [CheckedContinuation<Void, Never>] = []
-    }
-
-    private let lock: OSAllocatedUnfairLock<State>
-
-    init(initialForeground: Bool = ForegroundGate.currentForeground()) {
-        self.lock = OSAllocatedUnfairLock(initialState: State(inForeground: initialForeground))
-    }
-
-    static func currentForeground() -> Bool {
-        #if canImport(UIKit)
-        if Thread.isMainThread {
-            return MainActor.assumeIsolated { UIApplication.shared.applicationState != .background }
-        }
-        return DispatchQueue.main.sync {
-            MainActor.assumeIsolated { UIApplication.shared.applicationState != .background }
-        }
-        #else
-        return true
-        #endif
-    }
-
-    func setForeground(_ value: Bool) {
-        lock.withLock { $0.inForeground = value }
-    }
-
-    func noteBeat(suspended: Bool, wall: CFAbsoluteTime) {
-        lock.withLock { s in
-            if suspended { s.sawSuspension = true }
-            s.lastWallBeat = wall
-        }
-    }
-
-    func noteReset(wall: CFAbsoluteTime) {
-        lock.withLock { s in
-            s.lastWallBeat = wall
-            s.sawSuspension = false
-            s.pathChangedWhileAway = false
-        }
-    }
-
-    func notePath(online: Bool, changedWhileAway: Bool) {
-        lock.withLock { s in
-            s.pathOnline = online
-            if changedWhileAway { s.pathChangedWhileAway = true }
-        }
-    }
-
-    func enterBackground() {
-        lock.withLock { s in
-            if s.backgroundAt == nil { s.backgroundAt = CFAbsoluteTimeGetCurrent() }
-            s.inForeground = false
-        }
-    }
-
-    /// Called synchronously on the main thread when the scene enters foreground.
-    /// Closes `wakePending` immediately when suspended so any concurrent `connect()`
-    /// waits for `FaroTsnetWoke` even before the actor task runs.
-    func prepareForeground(wallGapLimit: CFAbsoluteTime) -> (changed: Bool, suspended: Bool, online: Bool, awayMs: Int) {
-        lock.withLock { s in
-            guard !s.inForeground else { return (false, false, s.pathOnline, 0) }
-            s.inForeground = true
-            let now = CFAbsoluteTimeGetCurrent()
-            let away = max(0, now - (s.backgroundAt ?? now))
-            s.backgroundAt = nil
-            let gap = now - s.lastWallBeat >= wallGapLimit
-            s.lastWallBeat = now
-            let suspended = away >= 30 || s.sawSuspension || gap || s.pathChangedWhileAway
-            s.sawSuspension = false
-            s.pathChangedWhileAway = false
-            if suspended && s.pathOnline {
-                s.wakePending = true
-            }
-            return (true, suspended, s.pathOnline, Int(away * 1000))
-        }
-    }
-
-    func finishWake() {
-        let waiters = lock.withLock { s -> [CheckedContinuation<Void, Never>] in
-            s.wakePending = false
-            let ws = s.wakeWaiters
-            s.wakeWaiters.removeAll()
-            return ws
-        }
-        for w in waiters { w.resume() }
-    }
-
-    func waitIfWakePending() async {
-        let fast = lock.withLock { !$0.wakePending }
-        if fast { return }
-        await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
-            let resumeNow = lock.withLock { s -> Bool in
-                if !s.wakePending { return true }
-                s.wakeWaiters.append(cont)
-                return false
-            }
-            if resumeNow { cont.resume() }
-        }
-    }
-}
-
 /// The framework's entries Faro adds to it (native/ios/tailscalekit/faro_rebind.go).
 /// FaroTsnetWoke: the node binds its sockets again and looks for its paths
 /// anew; after a sleep (`slept` not 0) it probes Disco (redialing DERP only if
@@ -361,6 +248,7 @@ actor TailnetController {
     private let gate = RunningGate()
     private let foregroundGate = ForegroundGate()
 
+    private var closing: Task<Void, Never>?
     private var node: TailscaleNode?
     private var handle: TailscaleHandle?
     private var logSink: FaroLogSink?
@@ -386,6 +274,7 @@ actor TailnetController {
     private var pathMonitor: NWPathMonitor?
     private let pathQueue = DispatchQueue(label: "faro.tailscale.path", qos: .userInitiated)
     private var lastPathSignature: String?
+    private var pathRevision: UInt64 = 0
     private var pathOnline = true
     private var pathChangedWhileAway = false
     private var inForeground: Bool
@@ -400,8 +289,7 @@ actor TailnetController {
 
     init(emit: @escaping @Sendable (ControllerEvent) -> Void) {
         self.emit = emit
-        self.inForeground = ForegroundGate.currentForeground()
-        self.foregroundGate.setForeground(self.inForeground)
+        self.inForeground = foregroundGate.activeCycle != nil
     }
 
     var current: TailnetSnapshot { snapshot }
@@ -417,6 +305,15 @@ actor TailnetController {
     func start(_ opts: StartOptions) async throws -> TailnetSnapshot {
         if node != nil && snapshot.state == .error {
             await stop() // a failed node is not reusable; start over
+        }
+        if let closing {
+            let gen = generation
+            await closing.value
+            if gen == generation {
+                self.closing = nil
+            } else if node == nil {
+                throw FaroTailscaleError.stopped
+            }
         }
         if node == nil {
             try await startNode(opts)
@@ -482,6 +379,9 @@ actor TailnetController {
 
     func stop() async {
         generation += 1
+        let gen = generation
+        let oldNode = node
+        node = nil
         pollTask?.cancel()
         pollTask = nil
         beatTask?.cancel()
@@ -495,24 +395,31 @@ actor TailnetController {
         for f in forwarders.values { f.stop() }
         forwarders.removeAll()
         handle = nil
-        if let node {
-            self.node = nil
-            do {
-                try await node.close()
-            } catch {
-                log.error("close: \(describeTailscaleError(error), privacy: .public)")
-            }
-        }
+        // Release the stopped node's waiters before yielding. A subsequent node may prepare its own wake during close().
+        foregroundGate.noteReset(wall: CFAbsoluteTimeGetCurrent())
+        foregroundGate.finishWake(for: nil)
         logSink = nil
         options = nil
         needsLoginSince = nil
         kickedLogin = false
         sawSuspension = false
         pathChangedWhileAway = false
-        foregroundGate.noteReset(wall: CFAbsoluteTimeGetCurrent())
-        foregroundGate.finishWake()
         failWaiters(FaroTailscaleError.stopped)
         update(.stopped)
+        if let oldNode {
+            let logger = log
+            closing = Task {
+                do {
+                    try await oldNode.close()
+                } catch {
+                    logger.error("close: \(describeTailscaleError(error), privacy: .public)")
+                }
+            }
+        }
+        if let closing {
+            await closing.value
+            if gen == generation { self.closing = nil }
+        }
     }
 
     nonisolated func noteDidEnterBackground() {
@@ -521,14 +428,15 @@ actor TailnetController {
 
     /// Synchronous main-thread entry point on sceneWillEnterForeground: closes the
     /// wake barrier at 0 ms and emits `.foreground` immediately before any async hop.
-    nonisolated func prepareWillEnterForeground() -> (handled: Bool, suspended: Bool, online: Bool) {
+    nonisolated func prepareWillEnterForeground() -> (handled: Bool, suspended: Bool, online: Bool, cycle: UInt64) {
         let prep = foregroundGate.prepareForeground(wallGapLimit: Self.suspendWallGap)
-        guard prep.changed else { return (false, false, prep.online) }
+        guard prep.changed else { return (false, false, prep.online, prep.cycle) }
         emit(.foreground(suspended: prep.suspended, online: prep.online, awayMs: prep.awayMs, returnedAt: Date().timeIntervalSince1970 * 1000))
-        return (true, prep.suspended, prep.online)
+        return (true, prep.suspended, prep.online, prep.cycle)
     }
 
     func applicationDidEnterBackground() {
+        guard foregroundGate.activeCycle == nil else { return }
         inForeground = false
     }
 
@@ -561,13 +469,19 @@ actor TailnetController {
     /// `online` is what the page was told then. A path update that reached this actor in between
     /// was taken as one seen while away, and sent nothing: the path as it is now decides here,
     /// and the page hears it when it differs (else it waited on «offline» with nothing to end it).
-    func finishWillEnterForeground(suspended: Bool, online: Bool) async {
+    func finishWillEnterForeground(suspended: Bool, online: Bool, cycle: UInt64) async {
+        guard foregroundGate.activeCycle == cycle else {
+            foregroundGate.finishWake(for: cycle)
+            return
+        }
         inForeground = true
         _ = consumeSuspension()
         pathChangedWhileAway = false
         let now = pathOnline
+        let revision = pathRevision
+        let gen = generation
         if !suspended && online && now {
-            foregroundGate.finishWake()
+            guard foregroundGate.finishWake(for: cycle) else { return }
             if snapshot.state == .running, let handle {
                 Task.detached { _ = FaroTsnetPoll(handle) }
             }
@@ -578,12 +492,14 @@ actor TailnetController {
         if now {
             await woke(front: true, forceReset: true)
         }
-        foregroundGate.finishWake()
+        guard foregroundGate.finishWake(for: cycle) else { return }
         await refresh()
         // The path as it is after the waits above: one that changed during them was already told by pathUpdated (this
         // actor is in front now), and `now` would tell the page the old one again.
         let end = pathOnline
-        if end != online { emit(.networkChanged(online: end, changed: true)) }
+        if gen == generation, revision == pathRevision, foregroundGate.activeCycle == cycle, end != online {
+            emit(.networkChanged(online: end, changed: true))
+        }
     }
 
     /// Call when the app returns to the foreground: if the process stayed running
@@ -594,7 +510,7 @@ actor TailnetController {
     func applicationWillEnterForeground() async {
         let prep = prepareWillEnterForeground()
         guard prep.handled else { return }
-        await finishWillEnterForeground(suspended: prep.suspended, online: prep.online)
+        await finishWillEnterForeground(suspended: prep.suspended, online: prep.online, cycle: prep.cycle)
     }
 
     /// The process runs again, or the network path switched. On iOS the node
@@ -689,7 +605,9 @@ actor TailnetController {
         generation += 1
         let gen = generation
         node = newNode
-        handle = await newNode.tailscale
+        let newHandle = await newNode.tailscale
+        guard gen == generation, node === newNode else { throw FaroTailscaleError.stopped }
+        handle = newHandle
         // A node that starts now has not slept.
         lastAlive = ContinuousClock.now
         lastBeat = ContinuousClock.now
@@ -756,9 +674,11 @@ actor TailnetController {
             return
         }
         guard signature != previous else { return }
+        pathRevision &+= 1
+        let revision = pathRevision
         lastPathSignature = signature
         pathOnline = online
-        if !inForeground {
+        guard inForeground, let cycle = foregroundGate.activeCycle else {
             pathChangedWhileAway = true
             foregroundGate.notePath(online: online, changedWhileAway: true)
             return
@@ -769,6 +689,8 @@ actor TailnetController {
             await woke(front: true, forceReset: true)
             await refresh()
         }
+        // Another path or node can take over while the actor waits for the rebind.
+        guard gen == generation, revision == pathRevision, foregroundGate.activeCycle == cycle else { return }
         emit(.networkChanged(online: online, changed: true))
     }
 

@@ -62,7 +62,7 @@ test('a connection that neither opens nor fails is given up quickly on the first
 
 test('the private network inside the app tracks real suspension and network changes, probes Disco before breaking DERP, warms WireGuard inline, and bounds dials', () => {
   const controller = read('../mobile/plugins/faro-tailscale/ios/Sources/FaroTailscalePlugin/TailnetController.swift')
-  assert.match(controller, /func finishWillEnterForeground\(suspended: Bool, online: Bool\) async \{[\s\S]{0,500}for f in forwarders\.values \{ f\.resetConnections\(\) \}[\s\S]{0,160}await woke\(front: true, forceReset: true\)/)
+  assert.match(controller, /func finishWillEnterForeground\(suspended: Bool, online: Bool, cycle: UInt64\) async \{[\s\S]{0,850}for f in forwarders\.values \{ f\.resetConnections\(\) \}[\s\S]{0,160}await woke\(front: true, forceReset: true\)/)
   // Always when suspended or after a path change; wherever it wakes after a long sleep; once…
   assert.match(
     controller,
@@ -76,7 +76,7 @@ test('the private network inside the app tracks real suspension and network chan
   // The beat that sees a sleep; on every beat the node looks at its interfaces; a node that starts now has not slept.
   assert.match(controller, /guard gen == generation, node != nil else \{ return nil \}\n[^\n]*\n        await woke\(front: false\)\n        await refresh\(\)\n        guard gen == generation else \{ return nil \}/)
   assert.match(controller, /if snapshot\.state == \.running, let handle \{\n            Task\.detached \{ _ = FaroTsnetPoll\(handle\) \}\n        \}/)
-  assert.match(controller, /handle = await newNode\.tailscale\n[^\n]*\n        lastAlive = ContinuousClock\.now/)
+  assert.match(controller, /let newHandle = await newNode\.tailscale\n        guard gen == generation, node === newNode else \{ throw FaroTailscaleError\.stopped \}\n        handle = newHandle\n[^\n]*\n        lastAlive = ContinuousClock\.now/)
   // The entries have names of their own: a framework that was not rebuilt does not link, instead of running the old one.
   assert.match(controller, /@_silgen_name\("FaroTsnetWoke"\)\nprivate func FaroTsnetWoke\(_ handle: TailscaleHandle, _ slept: Int32\) -> Int32\n@_silgen_name\("FaroTsnetPoll"\)\nprivate func FaroTsnetPoll\(_ handle: TailscaleHandle\) -> Int32\n@_silgen_name\("FaroTsnetDialTimeout"\)/)
   assert.doesNotMatch(controller, /FaroTsnetRebind/)
