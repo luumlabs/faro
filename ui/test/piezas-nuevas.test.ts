@@ -207,7 +207,8 @@ test('the ficha: its name as the figure\'s caption, the facts as terms and descr
   const page = html(createElement(Facts as never, { chart: LIGHTHOUSE }))
   assert.match(page, /<figure[^>]*data-pictured=""[^>]*><figcaption[^>]*><span class="pn-facts-title">Faro de Punta Cumplida<\/span><span class="pn-facts-sub">Barlovento, La Palma<\/span><\/figcaption>/)
   assert.match(page, /<dl class="pn-facts-list">/)
-  assert.match(page, /<dt>Altura de la luz<\/dt><dd>63 m<small>sobre el nivel del mar<\/small><\/dd>/)
+  // The figure that opens a value is in Faro's letter (its own span); the words stay as they were written.
+  assert.match(page, /<dt>Altura de la luz<\/dt><dd><span class="pn-fig">63<\/span> m<small>sobre el nivel del mar<\/small><\/dd>/)
   assert.match(page, /<p class="pn-facts-note">Sigue encendido desde el siglo XIX\.<\/p>/)
   // The print is a button that says what it opens (44 pt with the finger: the whole picture is it).
   assert.match(page, /<div class="pn-print"><button[^>]*aria-label="Ver la foto de Faro de Punta Cumplida"/)

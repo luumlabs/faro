@@ -147,8 +147,9 @@
 
 /*
  * Sin foto: la aguada de su nombre a su izquierda, donde empieza su pincelada, como la mancha que se probó en el margen de
- * una página de cuaderno: nunca debajo de una letra del nombre. De noche lleva los pigmentos que alumbran (tokens.css
- * --glow-*), algo rebajada: una mancha parda junto a «Lucía» sería barro.
+ * una página de cuaderno: nunca debajo de una letra del nombre. De noche es una luz pequeña: sus dos aguadas en el
+ * pigmento de la luz (tokens.css --glow-light), que suman en vez de tapar, y su borde se deshace en lo oscuro. Con sus
+ * pigmentos de día, aun los que alumbran, era una piedra parda junto al nombre.
  */
 .pn-facts:not([data-pictured]) {
   grid-template-columns: 58px minmax(0, 1fr);
@@ -170,19 +171,25 @@
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) .pn-blot {
-    --wash-sea: var(--glow-sea);
+    --wash-sea: var(--glow-light);
     --wash-light: var(--glow-light);
-    --wash-sand: var(--glow-sand);
-    --wash-rose: var(--glow-rose);
-    opacity: 0.72;
+    --wash-sand: var(--glow-light);
+    --wash-rose: var(--glow-light);
+    opacity: 0.8;
+    mix-blend-mode: screen;
+    -webkit-mask: radial-gradient(closest-side, #000 18%, rgb(0 0 0 / 0.4) 56%, transparent 94%);
+    mask: radial-gradient(closest-side, #000 18%, rgb(0 0 0 / 0.4) 56%, transparent 94%);
   }
 }
 :root[data-theme='dark'] .pn-blot {
-  --wash-sea: var(--glow-sea);
+  --wash-sea: var(--glow-light);
   --wash-light: var(--glow-light);
-  --wash-sand: var(--glow-sand);
-  --wash-rose: var(--glow-rose);
-  opacity: 0.72;
+  --wash-sand: var(--glow-light);
+  --wash-rose: var(--glow-light);
+  opacity: 0.8;
+  mix-blend-mode: screen;
+  -webkit-mask: radial-gradient(closest-side, #000 18%, rgb(0 0 0 / 0.4) 56%, transparent 94%);
+  mask: radial-gradient(closest-side, #000 18%, rgb(0 0 0 / 0.4) 56%, transparent 94%);
 }
 
 /* Los datos: dos columnas calladas; la etiqueta pequeña y tenue, el valor en tinta, y una línea de puntos entre uno y otro. */
@@ -227,6 +234,51 @@
   margin-top: 1px;
   font: var(--t-small);
   color: var(--ink-faint);
+}
+
+/*
+ * Una ficha que dice más que unas palabras por dato (cifras con su nota, como un informe) baja dato a dato, a lo ancho
+ * de la página: su rúbrica en la tinta de la luz, las cifras que abren su valor grandes en la letra de Faro, y su nota
+ * debajo, en voz más baja pero legible.
+ */
+.pn-facts[data-more] .pn-fact {
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 6px;
+  padding: 14px 0 15px;
+}
+.pn-facts[data-more] .pn-fact:first-child {
+  padding-top: 4px;
+}
+.pn-facts[data-more] .pn-fact dt {
+  font: var(--t-label);
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+  color: var(--beam-ink);
+}
+.pn-facts[data-more] .pn-fact dd {
+  text-wrap: pretty;
+}
+/* La cifra que abre un valor, en la letra de Faro: algo mayor en una página de cuaderno, grande en un informe. */
+.pn-fig {
+  font: 400 1.35em/1 var(--serif);
+  font-variant-numeric: lining-nums tabular-nums;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+.pn-facts[data-more] .pn-fig {
+  font-size: 1.75em;
+  line-height: 1.05;
+  letter-spacing: -0.015em;
+}
+/* Su % o su moneda, más pequeños que la cifra, como se componen en una revista. */
+.pn-fig-u {
+  font-size: 0.62em;
+  letter-spacing: 0;
+}
+.pn-facts[data-more] .pn-fact dd small {
+  max-width: 62ch;
+  margin-top: 6px;
+  color: var(--ink-soft);
 }
 
 /* Lo que dice Faro de ello, en su letra, al pie de la página: en cursiva, como lo que se anota al margen de un cuaderno. */

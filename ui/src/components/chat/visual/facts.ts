@@ -37,3 +37,37 @@ export function fichaOf(c: FactsChart): Ficha {
   if (caption) out.caption = caption
   return out
 }
+
+/**
+ * Whether a ficha says more than a few words a fact (figures with their notes, like a report): then it goes down the
+ * page fact by fact, its figures large, and takes a board's whole width (chat/Visual.tsx `spanOf`); at half of it, its
+ * values and notes broke into a narrow column of short lines. A few words a fact stay a notebook page in two columns.
+ */
+export function saysMore(f: Ficha): boolean {
+  return f.facts.some((x) => x.value.length > 32 || (x.detail?.length ?? 0) > 48)
+}
+
+/** A part of a fact's value: its own words, or the figure that opens it or one of its parts, with its % or currency after it. */
+export type ValuePart = string | { figure: string; unit?: string }
+
+/**
+ * A figure at the start of a value or of one of its parts (after « · » or «; »): its sign or «≈», its thousands, its
+ * decimals and a % or a currency («≈8.400», «62,5 %», «+44», «1 870», «12,50 €»). Never the inside of a version
+ * (1.4.0), an hour (12:30), a duration (3:05) or a range (1–28), nor a number in the middle of a sentence.
+ */
+const FIGURE = /(^|\s·\s|;\s)((?:[≈~]\s?|[+±−-])?[€$£¥]?(?:\d{1,3}(?:[.,   ]\d{3}(?!\d))+|\d+)(?:[.,]\d+)?(?:\s?[%€$£¥])?)(?=\s|$|[,;)]|:\s)/g
+
+/** A value in its parts, its figures apart, every character of it kept in order (copied, it is the same text). */
+export function valueParts(value: string): ValuePart[] {
+  const parts: ValuePart[] = []
+  let at = 0
+  for (const m of value.matchAll(FIGURE)) {
+    const from = m.index + m[1]!.length
+    if (from > at) parts.push(value.slice(at, from))
+    const [, figure, unit] = /^(.*?\d)(\s?[%€$£¥])?$/.exec(m[2]!)!
+    parts.push(unit ? { figure: figure!, unit } : { figure: figure! })
+    at = from + m[2]!.length
+  }
+  if (at < value.length) parts.push(value.slice(at))
+  return parts
+}

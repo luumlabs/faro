@@ -2,6 +2,7 @@ import { memo, useContext, useId, useMemo, useState } from 'react'
 import { seedOf } from '../art/marks-data.ts'
 import { Wash } from '../art/Wash.tsx'
 import { chartTable } from '../components/chat/visual/data.ts'
+import { fichaOf, saysMore } from '../components/chat/visual/facts.ts'
 import { fileCards, galleryImages, galleryMode, linkCards, readVisual } from '../components/chat/visual/read.ts'
 import type { Chart, FilesChart, GalleryChart, LinksChart } from '../components/chat/visual/types.ts'
 import { fresh, stillNow } from '../components/explore/motion.ts'
@@ -202,9 +203,11 @@ const HALF = new Set(['pie', 'donut', 'gauge', 'radar'])
 
 /**
  * How wide a piece of a board asks to be: what the model said, else half for the pieces that read well small, when there
- * is another piece to stand beside. Whether it gets it is `spansOf`'s to say.
+ * is another piece to stand beside. Whether it gets it is `spansOf`'s to say. A ficha that says more than a few words a
+ * fact takes the row whatever is asked: at half of it, its values and notes were a narrow column of broken lines.
  */
 export function spanOf(c: Chart, pieces: number): 'full' | 'half' {
+  if (c.type === 'facts' && saysMore(fichaOf(c))) return 'full'
   if (c.span === 'full' || c.span === 'half') return c.span
   if (pieces < 2) return 'full'
   // More than five parts is one bar split in its parts (layout.ts `layoutParts`): a bar wants the width, not half of it.
