@@ -1311,6 +1311,45 @@
   }
  },
  {
+  "id": "ynab",
+  "name": "YNAB",
+  "vendor": "YNAB",
+  "category": "Finanzas personales",
+  "description_es": "Tu presupuesto de YNAB: lo que queda por asignar, categorías, objetivos y movimientos; y, si le das permiso al entrar, apuntar movimientos y mover dinero entre categorías.",
+  "transport": "http",
+  "url": "https://api.ynab.com/mcp",
+  "auth": "oauth-dcr",
+  "official": true,
+  "docs": "https://support.ynab.com/en_us/mcp-S1wvNaXAMe",
+  "notes": "Servidor oficial de YNAB (anunciado el 19 nov 2026). Al entrar con tu cuenta eliges solo lectura o lectura y escritura. YNAB dice que por ahora solo lo garantiza con Claude y ChatGPT.",
+  "oauth_meta": {
+   "dcr": true,
+   "cimd": true,
+   "authorization_server": "https://app.ynab.com",
+   "scopes": [
+    "mcp"
+   ]
+  }
+ },
+ {
+  "id": "pocketsmith",
+  "name": "PocketSmith",
+  "vendor": "PocketSmith",
+  "category": "Finanzas personales",
+  "description_es": "Tus cuentas, movimientos, presupuestos y previsiones de PocketSmith, solo para leer.",
+  "transport": "http",
+  "url": "https://mcp-readonly.pocketsmith.com/mcp",
+  "auth": "oauth-dcr",
+  "official": true,
+  "docs": "https://developers.pocketsmith.com/docs/pocketsmith-mcp-server",
+  "notes": "Servidor oficial de PocketSmith en su modo de solo lectura. El de acceso completo es https://mcp.pocketsmith.com/mcp.",
+  "oauth_meta": {
+   "dcr": true,
+   "cimd": false,
+   "authorization_server": "https://mcp-readonly.pocketsmith.com"
+  }
+ },
+ {
   "id": "square",
   "name": "Square",
   "vendor": "Square (Block)",

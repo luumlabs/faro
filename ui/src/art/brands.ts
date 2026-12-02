@@ -210,6 +210,9 @@ export const BRAND_ART: Record<BrandId, readonly Spec[]> = {
   // ── Las conexiones ──
   notion: [k(R(4.2, 4, 15.8, 16.2, 2.4), 1.5, 0.9), k('M9 16.6L9 7.8L15 16.4L15 7.6', 2.1, 0.92), k('M7.4 16.8L10.4 16.8M7.6 7.8L9.4 7.8M13.6 7.4L16.4 7.4', 1, 0.8)],
   todoist: [tile('red', 0.9, 4.8), wl('M6.2 8.4L9.4 10.4L17.6 6.4', 1.6), wl('M6.2 12.2L9.4 14.2L17.6 10.2', 1.6), wl('M6.2 16L9.4 18L17.6 14', 1.6)],
+  // Un presupuesto: la Y de YNAB en blanco sobre su azul; PocketSmith, su P sobre verde azulado.
+  ynab: [tile('blue', 0.9), wl(T('Y', 12, 6.4, 11.2, { center: true }), 2)],
+  pocketsmith: [tile('teal', 0.9), wl(T('P', 12, 6.4, 11.2, { center: true }), 2)],
   linear: [disc('violet', 0.9, 9.6), wl('M4 13.4L10.6 20', 1.2), wl('M4.6 9.4L14.6 19.4', 1.2), wl('M6.8 6.2L17.8 17.2', 1.2)],
   atlassian: [w('sky', 'M3.6 19.8L8.6 10.6Q11.6 14.6 11.8 19.8Z', 0.92), w('blue', 'M11.6 3.6L20.6 19.8L13.8 19.8Q13.6 11.6 9.2 8Z', 0.92)],
   github: [disc('ink', 0.9, 9.6), f('paper', 'M8 17.4Q5.6 14.8 6.6 11.4Q6 9.4 6.8 7.4Q8.6 7.6 9.8 8.6Q12 8 14.2 8.6Q15.4 7.6 17.2 7.4Q18 9.4 17.4 11.4Q18.4 14.8 16 17.4Q14.6 18.4 14.4 20.8L9.6 20.8Q9.4 18.4 8 17.4Z', 0.96)],

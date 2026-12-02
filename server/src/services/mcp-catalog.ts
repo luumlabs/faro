@@ -125,6 +125,8 @@ const SHELF: Record<string, [string, string]> = {
   zendesk: ['zendesk.com', 'Tickets y clientes de Zendesk'],
   stripe: ['stripe.com', 'Pagos, clientes y facturas'],
   paypal: ['paypal.com', 'Facturas, pedidos y pagos'],
+  ynab: ['ynab.com', 'Tu presupuesto: categorías, cuentas y gastos'],
+  pocketsmith: ['pocketsmith.com', 'Tus cuentas y movimientos, solo para leer'],
   square: ['squareup.com', 'Ventas, pagos y catálogo'],
   'mercado-pago': ['mercadopago.com', 'Pagos y cobros de Mercado Pago'],
   shopify: ['shopify.com', 'Tu tienda: productos y pedidos'],

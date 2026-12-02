@@ -168,6 +168,8 @@ const BRANDS = {
   // Las conexiones (y lo que cobran, cuando su nombre no es una palabra corriente).
   notion: { says: 'notion labs|notion so', app: 'notion', sites: 'notion.com|notion.so' },
   todoist: { says: 'todoist|doist', sites: 'todoist.com|todoist.net' },
+  ynab: { says: 'ynab|you need a budget', sites: 'ynab.com' },
+  pocketsmith: { says: 'pocketsmith|pocket smith', sites: 'pocketsmith.com' },
   linear: { says: 'linear app|linear orbit', app: 'linear', sites: 'linear.app' },
   atlassian: { says: 'atlassian|jira|confluence', sites: 'atlassian.com' },
   github: { says: 'github', sites: 'github.com|githubcopilot.com' },
