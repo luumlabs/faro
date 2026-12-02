@@ -304,7 +304,6 @@ test('work.ts and WorkLine render live TaskProgress, retry count, and expandable
       workEntries: () => [],
       workGlance: () => ({ kinds: [], troubles: [], owed: [], dropped: 0 }),
       workSummary: () => ({ text: '', count: 0, trouble: false }),
-      workRows: () => ({ shown: [], earlier: 0 }),
       thinkingWords: () => 'chat.pensando',
     },
     '../components/chat/steps.ts': { pendingHandoff: () => undefined },

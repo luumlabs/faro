@@ -471,8 +471,8 @@
 .work-line:not(:disabled):active {
   transform: scale(0.985);
 }
-/* Mientras trabaja, la línea va bajo sus renglones y dice lo que hace con la cabeza entre paso y paso: el faro pequeño
-   en la misma columna que sus dibujos, y la luz pasando por las palabras. Sin hoja alrededor: es su voz, no un botón. */
+/* Mientras trabaja, una sola línea: lo que hace ahora, en su baldosa con la pintura que se mueve y un hilo de luz bajo
+   sus palabras; entre paso y paso, el faro pequeño y la luz pasando por las palabras. Sin hoja alrededor: es su voz. */
 .work.live .work-line {
   margin-left: 0;
   padding: 2px 12px 2px 0;
@@ -481,6 +481,35 @@
 .work.live .work-mark {
   justify-content: center;
   width: 30px;
+}
+/* La baldosa de lo que hace ahora: la pintura de esa clase de cosa, moviéndose, sobre la luz del faro. Cambia con cada
+   paso con una entrada suave. */
+.work-tile {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 26px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--beam) 14%, var(--paper-raised));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--beam) 42%, transparent);
+  animation: rise var(--fluid) var(--spring) both;
+}
+.work-tile .action-art {
+  width: 30px;
+  height: 22px;
+}
+.work-tile .action-art-faro {
+  width: 20px;
+  height: 20px;
+}
+.work-tile .aa-w {
+  animation-delay: -3.5s;
+}
+.work-tile .aa-w2 {
+  animation-delay: -2s;
+}
+.work-tile .aa-w3 {
+  animation-delay: -0.5s;
 }
 /* Hecho, la línea ocupa el ancho del hilo: su flecha queda siempre al final, se parta o no el resumen. */
 .work:not(.live):not(.held) .work-line {
@@ -611,6 +640,11 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  position: relative;
+  padding-bottom: 4px;
+}
+.work-text .ws-bar {
+  bottom: 0;
 }
 .work-trail {
   flex: none;
@@ -639,12 +673,10 @@
 }
 
 /*
- * Los renglones: cada paso en el suyo, con su dibujo en una baldosa pequeña. El que está en curso se pinta allí,
- * moviéndose, con un hilo de luz que corre bajo sus palabras; los hechos guardan su dibujo y un visto verde que aparece
- * al acabar; lo que espera su sí va en el oro de la lámpara y lo que no salió en carmín, con su porqué debajo.
+ * Los pasos, detrás de la línea: cada uno en su renglón, con su dibujo en una baldosa pequeña. El que está en curso se
+ * pinta allí, moviéndose, con un hilo de luz bajo sus palabras; los hechos guardan su dibujo y un visto verde; lo que
+ * espera su sí va en el oro de la lámpara; lo que no salió o no se pudo confirmar, en calma, con un aro callado.
  */
-.work-rows,
-.work-peek,
 .work-steps {
   position: relative;
   display: grid;
@@ -656,9 +688,6 @@
   list-style: none;
   font: 400 0.8125rem/1.45 var(--sans);
   color: var(--ink-soft);
-}
-.work-peek {
-  animation: appear var(--calm) var(--ease) both;
 }
 .ws {
   position: relative;
@@ -673,10 +702,6 @@
   padding: 2px 4px 2px 0;
   overflow-wrap: anywhere;
   text-wrap: pretty;
-}
-.work-rows .ws,
-.work-peek .ws {
-  animation: rise var(--fluid) var(--spring) both;
 }
 /* La baldosa del paso: su dibujo, o, mientras lo hace, su pintura que se mueve (art/ActionArt.tsx). */
 .ws-art {
@@ -721,9 +746,6 @@
 .ws.owed .ws-art {
   background: var(--lamp-soft);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lamp) 50%, transparent);
-}
-.ws.off .ws-art {
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 40%, transparent);
 }
 .ws.dropped .ws-art .step-art {
   opacity: 0.4;
@@ -825,13 +847,15 @@
   background: var(--ink-faint);
   opacity: 0.6;
 }
+/* No salió: una marca callada en tinta suave; lo que pasó lo dice la respuesta, y su porqué está al pasar el puntero. */
 .ws-mark.off {
-  width: 16px;
-  height: 16px;
-  font: 700 0.6875rem/1 var(--sans);
-  color: var(--paper);
-  background: var(--warn);
+  width: 14px;
+  height: 14px;
+  margin-top: 6px;
+  font: 700 0.5625rem/1 var(--sans);
+  color: var(--ink-faint);
   border-radius: 50%;
+  box-shadow: inset 0 0 0 1.2px var(--ink-faint);
 }
 :root[data-away] .ws-bar::before {
   animation-play-state: paused;
@@ -849,20 +873,6 @@
   color: inherit;
   opacity: 0.85;
 }
-/* Lo que no salió: lo que intentó en tinta, su marca en carmín y el porqué en su propia línea, en letra redonda y en un
-   carmín callado (se lee, no se adivina; el renglón entero en rojo cansaba). */
-.ws.off {
-  color: var(--ink);
-}
-.ws-why {
-  display: block;
-  margin-top: 1px;
-  font-size: 0.78rem;
-  color: color-mix(in srgb, var(--warn) 78%, var(--ink-soft));
-}
-.ws.off .ws-art .step-art {
-  opacity: 1;
-}
 .ws.dropped {
   color: var(--ink-faint);
 }
@@ -873,31 +883,6 @@
   padding: 2px 0 2px 40px;
   font: italic 400 0.875rem/1.45 var(--serif);
   color: var(--ink);
-}
-/* «3 pasos antes»: una palabra callada, sin dibujo, en la columna de las palabras; un toque los enseña todos. */
-.ws.earlier {
-  display: block;
-  min-height: 0;
-  padding: 0 0 2px 40px;
-  font-size: 0.75rem;
-  color: var(--ink-faint);
-}
-.ws-earlier {
-  font: inherit;
-  color: inherit;
-  border-radius: 6px;
-  transition: color var(--quick) var(--ease);
-}
-.ws-earlier:hover {
-  color: var(--ink-soft);
-}
-/* Plegado y con algo que no salió: una hoja pequeña en carmín muy rebajado, para que no se pase por alto. */
-/* Lo que no salió, bajo la línea: cada paso con su marca de carmín y su porqué, sin franja de alarma alrededor. */
-.work-failed {
-  justify-self: stretch;
-  max-width: 100%;
-  margin-top: 0;
-  padding: 2px 0 0;
 }
 .work > .work-open {
   display: grid;

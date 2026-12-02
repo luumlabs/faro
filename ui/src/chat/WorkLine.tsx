@@ -4,7 +4,7 @@ import { useStore } from '../api/store.ts'
 import { takenSurface, turnLive } from '../components/chat/live.ts'
 import type { StretchView } from '../components/chat/thread.ts'
 import { heardDone, noteLine, showsClock, showsCount } from '../components/chat/turn.ts'
-import { burstLine, entryState, lineEvents, liveLine, OWED, progressTrail, progressView, rowLine, rowNote, rowWhy, stepRows, stepTook, thinkingWords, TROUBLED, UNSURE, workEntries, workGlance, workRows, workSummary, type LineNow, type ProgressView, type WorkEntry } from '../components/chat/work.ts'
+import { burstLine, entryState, lineEvents, liveLine, OWED, progressTrail, progressView, rowLine, rowNote, rowWhy, stepRows, stepTook, thinkingWords, TROUBLED, UNSURE, workEntries, workGlance, workSummary, type LineNow, type ProgressView, type WorkEntry } from '../components/chat/work.ts'
 import { pendingHandoff, type StepState, type ToolName } from '../components/chat/steps.ts'
 import { stepKind } from '../components/chat/step-kind.ts'
 import { elapsed } from '../fmt.ts'
@@ -20,14 +20,15 @@ import { LiveView } from './Live.tsx'
 /*
  * What Faro is doing in a turn, so that a glance is enough. Three things, never drawn alike:
  *
- *   Progress — while it works: each thing it does is a line of its own, in the order it happened, on its small tile.
- *     The one under way paints itself there, moving (art/ActionArt.tsx: a boat while it browses, a page turning while
- *     it reads…), with a thread of light running under its words; the ones done keep their small drawing and a tick.
- *     Between steps, a line under them says what it is doing in its head («Pensando», «Preparando la respuesta»),
- *     with the light going over the words and how long it has been.
- *   A result — when it is done: the lines fold into one, the kinds of thing it did as small drawings and one sentence
- *     in its own voice («Busqué «precio del oro» y leí kitco.com»). What did not come out is never folded away inside
- *     that sentence: each such step has a line of its own under it, in the warning ink, with why.
+ *   Progress — while it works: one line, the thing it is doing now. On its small tile, the painting of that kind of
+ *     doing, moving (art/ActionArt.tsx: a page turning while it reads, a boat while it browses…), its words with a thread
+ *     of light under them, and how many steps and how long. Between steps, the small lighthouse and what it is doing in
+ *     its head («Pensando», «Preparando la respuesta»), with the light going over the words. Nothing piles up under it:
+ *     what it did before is behind the line.
+ *   A result — when it is done: one line, the kinds of thing it did as small drawings and one sentence in its own voice
+ *     («Busqué «precio del oro» y leí kitco.com»), which says too how many steps did not come out. Its own words about
+ *     a failure are for the model, not for her: each step, quietly, is behind the line, and the answer says what
+ *     matters.
  *   Her yes — a step that waits for her is drawn in the lamp's gold and points at its card, which is the only thing
  *     with buttons (ui/PermissionCard.tsx, ui/AskCard.tsx).
  *
@@ -76,22 +77,23 @@ function Wave({ text }: { text: string }) {
 }
 
 /**
- * One line of the list: something it said on the way, or a step (a run of the same step, as one line that counts
- * them). `why`: a step that did not come out says its reason; `took`: a step alone says how long it took.
+ * One line of the list behind the line: something it said on the way, or a step (a run of the same step, as one line
+ * that counts them). A step that did not come out says so quietly, with its reason on hover; `took`: a step alone
+ * says how long it took.
  */
 const EntryItem = memo(function EntryItem({ entry, detail = false }: { entry: WorkEntry; detail?: boolean }) {
   if ('note' in entry) return <li className="ws aside">{noteLine(entry.note.text, 200)}</li>
   const rows = entry.rows
   const row = rows[rows.length - 1]!
   const state = entryState(rows)
-  // A step that did not come out says what it was trying to do, then why.
+  // A step that did not come out says what it was trying to do, and that it did not.
   const text = rows.length > 1 ? burstLine(rows) : (row.tried ?? rowLine(row))
   const why = rowWhy(row)
-  const note = why ?? rowNote(row)
+  const note = rowNote(row)
   const took = detail && rows.length === 1 ? stepTook(row) : undefined
   const step = { name: row.step.name, icon: row.view.icon }
   return (
-    <li className={`ws ${tone(state)}`} data-state={state}>
+    <li className={`ws ${tone(state)}`} data-state={state} title={why}>
       {/* Its tile: the step under way paints itself there, moving; any other keeps its small drawing. */}
       <span className="ws-art" aria-hidden="true">
         {state === 'running' ? <ActionArt kind={actionKind(step)} /> : <StepArt kind={stepKind(step)} />}
@@ -104,8 +106,7 @@ const EntryItem = memo(function EntryItem({ entry, detail = false }: { entry: Wo
         ) : (
           <span className={row.view.mono ? 'mono' : undefined}>{text}</span>
         )}
-        {/* What did not come out says why on a line of its own, under what it tried; anything else, after a dot. */}
-        {note && (TROUBLED.has(state) ? <span className="ws-why">{note}</span> : <span className="ws-note"> · {note}</span>)}
+        {note && <span className="ws-note"> · {note}</span>}
         {took !== undefined && <span className="ws-took"> · {elapsed(took)}</span>}
         {state === 'running' && <span className="ws-bar" aria-hidden="true" />}
       </span>
@@ -166,11 +167,6 @@ const ProgressDrawer = memo(function ProgressDrawer({ pv, working, hasSteps }: {
     </div>
   )
 })
-
-/** How many failures are said without opening, once it is done. */
-const PEEK = 3
-/** How many of its lines stay in sight while it works: the newest, the ones before behind one tap. */
-const ROWS = 5
 
 export const WorkLine = memo(function WorkLine({
   conversationId,
@@ -260,19 +256,15 @@ export const WorkLine = memo(function WorkLine({
   const canOpen = events.length > 0 || !!pv?.hasDetails
   const shown = open && canOpen
   const held = line.state === 'waiting'
-  // A step under way is a line of its own: the line under the list only speaks between steps (or, with every step
-  // open, to fold them again).
-  const stepNow = working && rows.some((r) => r.state === 'running')
+  // The step under way, if any: the line is about it, painted on its tile.
+  const current = working ? rows.findLast((r) => r.state === 'running') : undefined
+  const stepNow = !!current
   // Between steps it says what it is doing in its head, unless there is more to say: her yes it waits for, the model
   // asked again, or the step its own progress says it is on.
   const told = !working || held || retrying || stepNow || line.state === 'running'
   const words = told ? line.text : thinkingWords(quiet, rows.length > 0)
   const clock = working && !held && since !== undefined && showsClock(now - since)
   const trailCount = working ? (held ? '' : progressTrail(pv, rows.length, showsCount(rows.length))) : summary.count >= 2 && !view.stopped ? t('chat.nPasos', { n: summary.count }) : ''
-  // While it works, its lines so far (the newest; the ones before behind a tap). Once done they fold into the line,
-  // and only what did not come out stays in sight under it.
-  const list = working && !shown ? workRows(entries, ROWS) : undefined
-  const failed = !working && !shown ? glance.troubles.slice(0, PEEK) : []
   const toggle = () => {
     // Opening the steps of something already said must not drag the page: the end is let go of first.
     if (!live) follow?.letGo()
@@ -281,26 +273,16 @@ export const WorkLine = memo(function WorkLine({
     setOpen(!open)
   }
   return (
-    <div className={`work${working ? ' live' : ''}${retrying ? ' retrying' : ''}${shown ? ' open' : ''}${held ? ' held' : ''}${!working && glance.troubles.length ? ' trouble' : ''}${!working && view.stopped ? ' stopped' : ''}`}>
-      {list && list.shown.length > 0 && (
-        <ol className="work-rows" aria-label={t('chat.loUltimoQueHizo')}>
-          {list.earlier > 0 && (
-            <li className="ws earlier">
-              <button type="button" className="ws-earlier" onClick={toggle} aria-controls={id}>
-                {t('chat.pasosAntes', { n: list.earlier })}
-              </button>
-            </li>
-          )}
-          {list.shown.map((entry) => (
-            <EntryItem key={entry.key} entry={entry} />
-          ))}
-        </ol>
-      )}
-      {(working ? !stepNow || shown : !!line.text) && (
+    <div className={`work${working ? ' live' : ''}${retrying ? ' retrying' : ''}${shown ? ' open' : ''}${held ? ' held' : ''}${!working && view.stopped ? ' stopped' : ''}`}>
+      {(working || !!line.text) && (
         <button type="button" className="work-line" data-work-toggle="" onClick={toggle} disabled={!canOpen} aria-expanded={canOpen ? open : undefined} aria-controls={canOpen ? id : undefined} title={canOpen ? (open ? t('chat.ocultarPasos') : t('chat.verPasos')) : undefined}>
           <span className="work-mark" aria-hidden="true">
             {held ? (
               <span className="work-ring" />
+            ) : current ? (
+              <span key={current.step.id} className="work-tile">
+                <ActionArt kind={actionKind({ name: current.step.name, icon: current.view.icon })} />
+              </span>
             ) : working ? (
               <span className="work-art-wrap">
                 <ActionArt kind="think" />
@@ -316,8 +298,9 @@ export const WorkLine = memo(function WorkLine({
             )}
           </span>
           <span key={line.key} className="work-text">
-            {working && !held ? <Wave text={words} /> : words}
+            {working && !held && !stepNow ? <Wave text={words} /> : words}
             {told && line.note && <span className="work-note"> · {line.note}</span>}
+            {stepNow && <span className="ws-bar" aria-hidden="true" />}
             {/* Done, how many steps it took is the end of its sentence; at work it stands apart (the line is cut, the count is not). */}
             {!working && trailCount && <span className="work-trail"> · {trailCount}</span>}
           </span>
@@ -340,14 +323,6 @@ export const WorkLine = memo(function WorkLine({
         <div className={`live-fold${surface.foldSince !== undefined ? ' away' : ''}`}>
           <LiveView conversationId={conversationId} surface={surface.surface} />
         </div>
-      )}
-      {failed.length > 0 && (
-        <ul className="work-peek work-failed selectable" aria-label={t('chat.loQueNoSalio')}>
-          {failed.map((row) => (
-            <EntryItem key={row.step.id} entry={{ key: row.step.id, rows: [row] }} />
-          ))}
-          {glance.troubles.length > failed.length && <li className="ws earlier">{t('chat.noSalieronN', { n: glance.troubles.length - failed.length })}</li>}
-        </ul>
       )}
       {shown && (() => {
         const hasSteps = events.length > 0

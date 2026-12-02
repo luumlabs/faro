@@ -363,8 +363,8 @@ export function workSummary(messages: Message[], { live = false, liveTools = [] 
 export const TROUBLED: ReadonlySet<StepState> = new Set<StepState>(['failed', 'blocked'])
 /**
  * A step whose result could not be confirmed (tools/browser.ts afterAction: the page still loading after a click, or
- * not visibly changed): neither done nor failed. It is never drawn as done, nor in the warning ink of what did not come
- * out: most such steps worked, and Faro looks at the page again in the next one. The server's words for it are for the
+ * not visibly changed): neither done nor failed. It is never drawn as done, nor counted with what did not come out:
+ * most such steps worked, and Faro looks at the page again in the next one. The server's words for it are for the
  * model, not for her; her screen says only that it is not confirmed.
  */
 export const UNSURE: ReadonlySet<StepState> = new Set<StepState>(['unverified'])
@@ -372,17 +372,13 @@ export const UNSURE: ReadonlySet<StepState> = new Set<StepState>(['unverified'])
 export const OWED: ReadonlySet<StepState> = new Set<StepState>(['waiting', 'asked'])
 
 /**
- * What a turn's work is at a glance (chat/WorkLine.tsx): the kinds of thing it did, as small drawings; what did not
- * come out, each step said on its own so a failure is never folded away inside a sentence; and what waits for her.
- * Three things that are never drawn alike: progress, a result, and something only she can decide.
+ * What a turn's work is at a glance (chat/WorkLine.tsx): the kinds of thing it did, as small drawings beside the
+ * sentence that says it. Each step's own state (done, waiting for her, not confirmed, did not come out) is drawn in the
+ * list behind the line (TROUBLED, UNSURE, OWED).
  */
 export interface WorkGlance {
   /** The kinds of work that came out (or are under way), in the order they began: at most `max`. */
   kinds: StepKind[]
-  troubles: StepRow[]
-  owed: StepRow[]
-  /** Steps she refused, a rule stopped, or that were left unfinished: said as a count, they are no failure. */
-  dropped: number
 }
 
 export function workGlance(rows: readonly StepRow[], max = 3): WorkGlance {
@@ -394,12 +390,7 @@ export function workGlance(rows: readonly StepRow[], max = 3): WorkGlance {
   for (const r of rows) if (r.state === 'done' || r.state === 'running' || UNSURE.has(r.state)) add(r)
   // Nothing came out at all: the drawings say what it tried.
   if (!kinds.length) for (const r of rows) add(r)
-  return {
-    kinds: kinds.slice(0, max),
-    troubles: rows.filter((r) => TROUBLED.has(r.state)),
-    owed: rows.filter((r) => OWED.has(r.state)),
-    dropped: rows.filter((r) => r.state === 'declined' || r.state === 'stopped').length,
-  }
+  return { kinds: kinds.slice(0, max) }
 }
 
 /** One line of a turn's list of steps: something it said on the way, or a step — several of the same one, done one after another, as one. */
@@ -426,16 +417,6 @@ export function workEntries(events: readonly LineEvent[]): WorkEntry[] {
 
 /** The state an entry of steps is in: its last step's (a run is only ever of finished ones). */
 export const entryState = (rows: readonly StepRow[]): StepState => rows[rows.length - 1]!.state
-
-/**
- * While it works, each thing it does is a line of its own, in the order it happened, the one under way among them: the
- * last `max`, and `earlier`, how many came before those (one tap shows them all). A long task keeps its newest lines in
- * sight instead of growing down the page.
- */
-export function workRows(entries: readonly WorkEntry[], max = 5): { shown: WorkEntry[]; earlier: number } {
-  const shown = entries.slice(-max)
-  return { shown, earlier: entries.length - shown.length }
-}
 
 /**
  * What the line says while Faro thinks between its steps, by how long nothing has happened (`quietMs`): reading her

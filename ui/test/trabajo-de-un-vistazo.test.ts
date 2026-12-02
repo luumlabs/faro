@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import type { Message } from '../src/api/store.ts'
 import { stepKind } from '../src/components/chat/step-kind.ts'
 import { plainStep } from '../src/components/chat/steps.ts'
-import { entryState, lineEvents, rowWhy, stepRows, stepTook, thinkingWords, workEntries, workGlance, workRows, type StepRow } from '../src/components/chat/work.ts'
+import { entryState, lineEvents, OWED, rowWhy, stepRows, stepTook, thinkingWords, TROUBLED, workEntries, workGlance, type StepRow } from '../src/components/chat/work.ts'
 import { t } from '../src/i18n/index.ts'
 
 /*
@@ -51,11 +51,10 @@ test('a result: the kinds of thing that came out, and each step that did not, wi
   const br = result(b, 'No pude completar este paso. Bloqueado: la página pide iniciar sesión.', { outcome: 'blocked' })
   const all = rows([s, sr, f, fr, b, br])
   const glance = workGlance(all)
-  // Only what came out is drawn as done; the two that did not are named, never counted among it.
+  // Only what came out is drawn as done; the two that did not are named as such, never counted among it.
   assert.deepEqual(glance.kinds, ['search'])
-  assert.deepEqual(glance.troubles.map((r) => r.state), ['failed', 'blocked'])
-  assert.equal(glance.owed.length, 0)
-  assert.equal(glance.dropped, 0)
+  assert.deepEqual(all.filter((r) => TROUBLED.has(r.state)).map((r) => r.state), ['failed', 'blocked'])
+  assert.equal(all.filter((r) => OWED.has(r.state)).length, 0)
   // What each was trying to do, in its own words: a blocked step's view only says «Resultado de la acción».
   assert.match(all[1]!.tried ?? '', /archivo\.example/)
   assert.match(all[2]!.tried ?? '', /turismo\.example/)
@@ -89,27 +88,26 @@ test('what a connector or a plugin answers is outside text: its failure is said,
 
 test('nothing came out at all: the drawings say what it tried, and the troubles say the rest', () => {
   const f = call('web_fetch', { url: 'https://caida.example/a' })
-  const glance = workGlance(rows([f, result(f, 'Error: no responde')]))
-  assert.deepEqual(glance.kinds, ['page'])
-  assert.equal(glance.troubles.length, 1)
+  const only = rows([f, result(f, 'Error: no responde')])
+  assert.deepEqual(workGlance(only).kinds, ['page'])
+  assert.equal(only.filter((r) => TROUBLED.has(r.state)).length, 1)
 })
 
 test('her yes: a step that waits for her, or that only asked, is hers to decide and is no failure', () => {
   const pay = call('payment_authorize', { merchant: 'Tienda', amount: 24, currency: 'EUR', description: 'Visita' })
   // Waiting: the run stands until she answers the card.
-  const waiting = workGlance(rows([pay], { live: true, waiting: true, asked: ['payment_authorize'] }))
-  assert.deepEqual(waiting.owed.map((r) => r.state), ['waiting'])
-  assert.equal(waiting.troubles.length, 0)
+  const waiting = rows([pay], { live: true, waiting: true, asked: ['payment_authorize'] })
+  assert.deepEqual(waiting.filter((r) => OWED.has(r.state)).map((r) => r.state), ['waiting'])
+  assert.equal(waiting.filter((r) => TROUBLED.has(r.state)).length, 0)
   // Asked and gone on (the automatic mode): still hers, still not a failure.
-  const asked = workGlance(rows([pay, result(pay, 'Le pedí permiso a tu persona para «Pagar 24,00 € en tienda.example»; lo verá en su pantalla.')]))
-  assert.deepEqual(asked.owed.map((r) => r.state), ['asked'])
-  assert.equal(asked.troubles.length, 0)
-  // What she refused, and what was left unfinished, is neither a failure nor hers to decide now: a count.
+  const asked = rows([pay, result(pay, 'Le pedí permiso a tu persona para «Pagar 24,00 € en tienda.example»; lo verá en su pantalla.')])
+  assert.deepEqual(asked.filter((r) => OWED.has(r.state)).map((r) => r.state), ['asked'])
+  assert.equal(asked.filter((r) => TROUBLED.has(r.state)).length, 0)
+  // What she refused, and what was left unfinished, is neither a failure nor hers to decide now.
   const no = call('shell_run', { command: 'ls' })
-  const dropped = workGlance(rows([no, result(no, 'Tu persona dijo que no'), call('web_fetch', { url: 'https://x.example' })]))
-  assert.equal(dropped.dropped, 2)
-  assert.equal(dropped.troubles.length, 0)
-  assert.equal(dropped.owed.length, 0)
+  const dropped = rows([no, result(no, 'Tu persona dijo que no'), call('web_fetch', { url: 'https://x.example' })])
+  assert.deepEqual(dropped.map((r) => r.state), ['declined', 'stopped'])
+  assert.equal(dropped.filter((r) => TROUBLED.has(r.state) || OWED.has(r.state)).length, 0)
 })
 
 test('a run of the same step is one line that counts them, and a note it said on the way keeps its place', () => {
@@ -136,38 +134,6 @@ test('a run of the same step is one line that counts them, and a note it said on
   assert.equal('rows' in withBad[2]! ? entryState(withBad[2]!.rows) : '', 'failed')
 })
 
-test('while it works, each thing it does is a line of its own, in the order it happened, the one under way among them', () => {
-  const messages: Message[] = []
-  const s = call('web_search', { query: 'faros visitables' })
-  messages.push(s, result(s, '- Faros — https://revistaatlas.example/faros'))
-  for (const host of ['a', 'b']) {
-    const c = call('web_fetch', { url: `https://${host}.example/x` })
-    messages.push(c, result(c, `# ${host}\nhttps://${host}.example/x\n\ntexto`))
-  }
-  const said = msg({ role: 'assistant', content: 'Empiezo por los tres más cercanos.' })
-  messages.push(said)
-  const now = call('web_search', { query: 'horarios' })
-  messages.push(now)
-  const all = rows(messages, { live: true })
-  const list = workRows(workEntries(lineEvents(messages, all, [{ id: said.id, text: 'Empiezo por los tres más cercanos.' }])))
-  // The search, the two pages read one after another as one line (with how many), what it said, and the search under way, last.
-  assert.deepEqual(list.shown.map((e) => ('note' in e ? 'note' : [stepKind({ name: e.rows[0]!.step.name, icon: e.rows[0]!.view.icon }), entryState(e.rows), e.rows.length])), [['search', 'done', 1], ['page', 'done', 2], 'note', ['search', 'running', 1]])
-  assert.equal(list.earlier, 0)
-  // A long task keeps its newest lines in sight and counts the ones before, instead of growing down the page.
-  const long: Message[] = []
-  for (const [name, args] of [['web_search', { query: 'a' }], ['web_fetch', { url: 'https://a.example' }], ['memory_search', { query: 'a' }], ['web_fetch', { url: 'https://b.example' }], ['web_search', { query: 'b' }], ['memory_search', { query: 'b' }]] as const) {
-    const c = call(name, args)
-    long.push(c, result(c, name === 'web_fetch' ? `# x\n${args.url}\n\ntexto` : 'ok'))
-  }
-  const running = call('web_fetch', { url: 'https://c.example' })
-  long.push(running)
-  const cut = workRows(workEntries(lineEvents(long, rows(long, { live: true }), [])), 4)
-  assert.equal(cut.shown.length, 4)
-  assert.equal(cut.earlier, 3)
-  const newest = cut.shown.at(-1)!
-  assert.ok('rows' in newest && entryState(newest.rows) === 'running', 'the step under way is the last line in sight')
-})
-
 test('between steps, the line says what it is doing in its head, by how long nothing has happened', () => {
   assert.equal(thinkingWords(500, false), t('chat.leyendoTuMensaje'))
   assert.equal(thinkingWords(3_000, false), t('chat.pensando'))
@@ -187,7 +153,7 @@ test('how long a step took is said only when it is worth saying', () => {
   assert.equal(stepTook({ ...quick, start: 0, end: 4 * 3_600_000 }), undefined, 'a clock that jumped is not a duration')
 })
 
-test('the three are never drawn alike: progress in the sun, her yes in the lamp, a failure in carmine', () => {
+test('the three are never drawn alike: progress in the sun, her yes in the lamp, and what did not come out said quietly, never in red', () => {
   const css = readFileSync(new URL('../src/styles/chat.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
   const block = (selector: string) => {
     const from = css.indexOf(`${selector} {`)
@@ -197,11 +163,13 @@ test('the three are never drawn alike: progress in the sun, her yes in the lamp,
   // The step under way: its tile and the thread of light under its words take the sun.
   assert.match(block('.ws.now .ws-art'), /var\(--beam\)/)
   assert.match(block('.ws-bar::before'), /var\(--beam\)/)
+  assert.match(block('.work-tile'), /var\(--beam\)/, 'the line under way: its tile in the light too')
   assert.match(block('.ws-mark.owed::before'), /var\(--lamp\)/)
-  assert.match(block('.ws-mark.off'), /var\(--warn\)/)
   assert.match(block('.work.held .work-line'), /var\(--lamp-ink\)/)
-  // A failed step keeps its words in ink and says why under them in carmine: the mark and the reason carry the warning.
-  assert.match(block('.ws-why'), /var\(--warn\)/)
+  // What did not come out has a mark of its own, quiet: never the tick of what is done, never the warning ink. Its
+  // own words were for the model; the answer says what matters, and its reason is there on hover.
+  assert.match(block('.ws-mark.off'), /var\(--ink-faint\)/)
+  assert.doesNotMatch(css.slice(css.indexOf('.work-steps {'), css.indexOf('.work > .work-open')), /var\(--warn\)/, 'no red among the steps')
   // …and the three lights are three colours: the sun and the warning ink were once the same terracotta.
   const tokens = readFileSync(new URL('../src/styles/tokens.css', import.meta.url), 'utf8')
   const day = tokens.slice(tokens.indexOf(':root {'), tokens.indexOf('@media (prefers-color-scheme: dark)'))

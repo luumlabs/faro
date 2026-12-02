@@ -1,7 +1,7 @@
-// What Faro does in a turn, drawn line by line (chat/WorkLine.tsx): while it works each step has a line of its own on
-// its small tile; the one under way paints itself there, moving, with a thread of light under its words and no tick
-// yet; between steps a line under them says what it is doing in its head, with the light going over the words; once
-// done, the lines fold into one that says what it did. The real line, its real steps and words; invented messages.
+// What Faro does in a turn, in one line (chat/WorkLine.tsx): while it works, only what it does now, painted on its
+// small tile and moving, with a thread of light under its words; between steps, the small lighthouse and what it is
+// doing in its head, with the light going over the words; once done, one sentence that says what it did. Every step,
+// what did not come out said quietly, is behind the line. The real line, its real steps and words; invented messages.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -16,12 +16,14 @@ import { t as say } from '../src/i18n/index.ts'
 
 const SINCE = 1_000_000
 let now = SINCE
+let opened = false
 
 function load() {
   const jsx = (type: unknown, props: any) => ({ type, props })
   const react = {
     memo: (f: unknown) => f,
-    useState: (value: unknown) => [value, () => {}],
+    // Its steps open or folded, as the test says (the only state that starts false).
+    useState: (value: unknown) => [value === false ? opened : value, () => {}],
     useContext: () => undefined,
     useId: () => 'work',
     useRef: (current: unknown) => ({ current }),
@@ -79,47 +81,47 @@ const call = (name: string, args: Record<string, unknown>) => ({ id: `m${++seq}`
 const result = (of: any, content: string, over: Record<string, unknown> = {}) => ({ id: `m${++seq}`, seq, conversationId: 'c', role: 'tool', content, reasoning: '', source: 'tool', hidden: false, createdAt: at, toolCallId: of.toolCalls[0].id, toolName: of.toolCalls[0].name, ...over })
 const draw = (messages: any[], live: boolean, answer = '') => deep(WorkLine({ conversationId: 'c', view: readStretch({ messages } as any, 'c', { live, draft: live ? { text: answer, tools: [] } : undefined }), live, names: new Map() }))
 
-test('a step under way has a line of its own, painting itself on its tile with a thread of light, among the ones done', () => {
+const lineOf = (tree: any) => every(tree, cls('work-line'))
+
+test('while it works, the line is only what it does now: its painting on its tile, its words and a thread of light', () => {
   now = SINCE + 4_000
   const search = call('web_search', { query: 'faros visitables' })
   const page = call('web_fetch', { url: 'https://revistaatlas.example/faros' })
   const tree = draw([search, result(search, '- Faros — https://revistaatlas.example/faros'), page], true)
-  const list = every(tree, cls('work-rows'))
-  assert.equal(list.length, 1, 'its lines are in sight while it works')
-  const lines = every(list[0], cls('ws'))
-  assert.deepEqual(lines.map((l: any) => l.props['data-state']), ['done', 'running'])
-  const [done, running] = lines
-  // Done: its small drawing and a tick. Under way: its moving painting, the thread of light, and no tick yet.
-  assert.equal(every(done, (n) => n.type === 'StepArt').length, 1)
-  assert.equal(every(done, (n) => n.type === 'Icon' && n.props.name === 'check').length, 1)
-  assert.equal(every(running, (n) => n.type === 'ActionArt').length, 1)
-  assert.equal(every(running, cls('ws-bar')).length, 1)
-  assert.equal(every(running, (n) => n.type === 'Icon' && n.props.name === 'check').length, 0)
-  assert.match(textOf(running), /revistaatlas\.example/)
-  // The step under way is said by its own line: no line under the list then, though a screen reader still hears it.
-  assert.equal(every(tree, cls('work-line')).length, 0)
+  // Nothing piles up: no line for each step done, no list under it.
+  assert.equal(every(tree, cls('ws')).length, 0)
+  const lines = lineOf(tree)
+  assert.equal(lines.length, 1)
+  const [line] = lines
+  const tile = every(line, cls('work-tile'))[0]
+  assert.ok(tile, 'what it does now is on its tile')
+  assert.deepEqual(every(tile, (n) => n.type === 'ActionArt').map((n: any) => n.props.kind), ['read'], 'reading a page: the page turning')
+  assert.match(textOf(line), /revistaatlas\.example/)
+  assert.equal(every(line, cls('ws-bar')).length, 1, 'a thread of light under its words')
+  assert.equal(every(line, cls('wave')).length, 0, 'the words of a step stay still; the light runs under them')
+  assert.equal(every(line, (n) => n.type === 'StepArt' || (n.type === 'Icon' && n.props.name === 'check')).length, 0)
+  // A screen reader hears the step too.
   assert.match(textOf(every(tree, (n) => n.props?.role === 'status')[0]), /revistaatlas\.example/)
 })
 
-test('between steps the line under them says what it is doing in its head, with the light going over the words', () => {
+test('between steps, the line is the small lighthouse and what it is doing in its head, with the light going over the words', () => {
   const search = call('web_search', { query: 'faros visitables' })
-  const messages = [search, result(search, '- Faros — https://revistaatlas.example/faros')]
   now = SINCE + 3_000
-  const after = draw(messages, true)
-  assert.equal(every(after, cls('work-rows')).length, 1, 'what it did stays in sight')
-  const line = every(after, cls('work-line'))[0]
-  assert.ok(line, 'the line under them speaks')
-  assert.equal(every(line, cls('wave')).length, 1, 'the light goes over its words')
-  assert.equal(textOf(every(line, cls('sr'))[0]), say('chat.preparandoRespuesta'), 'a screen reader hears them whole')
-  assert.equal(every(line, (n) => n.type === 'ActionArt' && n.props.kind === 'think').length, 1, 'beside the small lighthouse')
-  // Before any step, its words follow how long it has been.
+  const after = draw([search, result(search, '- Faros — https://revistaatlas.example/faros')], true)
+  assert.equal(every(after, cls('ws')).length, 0)
+  const [line] = lineOf(after)
+  assert.ok(line)
+  assert.equal(every(line, cls('wave')).length, 1)
+  assert.equal(textOf(every(line, cls('sr'))[0]), say('chat.preparandoRespuesta'), 'a screen reader hears the words whole')
+  assert.deepEqual(every(line, (n) => n.type === 'ActionArt').map((n: any) => n.props.kind), ['think'])
+  assert.equal(every(line, cls('work-tile')).length, 0)
   now = SINCE + 500
-  assert.equal(textOf(every(every(draw([], true), cls('work-line'))[0], cls('sr'))[0]), say('chat.leyendoTuMensaje'))
+  assert.equal(textOf(every(lineOf(draw([], true))[0], cls('sr'))[0]), say('chat.leyendoTuMensaje'))
   now = SINCE + 3_000
-  assert.equal(textOf(every(every(draw([], true), cls('work-line'))[0], cls('sr'))[0]), say('chat.pensando'))
+  assert.equal(textOf(every(lineOf(draw([], true))[0], cls('sr'))[0]), say('chat.pensando'))
 })
 
-test('a long task keeps its newest lines in sight, and the ones before are one tap away', () => {
+test('a long task is still one line, saying how many steps so far', () => {
   now = SINCE + 4_000
   const messages: any[] = []
   for (const q of ['a', 'b', 'c', 'd', 'e', 'f']) {
@@ -128,43 +130,48 @@ test('a long task keeps its newest lines in sight, and the ones before are one t
     const p = call('web_fetch', { url: `https://${q}.example/x` })
     messages.push(p, result(p, `# ${q}\nhttps://${q}.example/x\n\ntexto`))
   }
+  messages.push(call('web_fetch', { url: 'https://g.example/x' }))
   const tree = draw(messages, true)
-  const list = every(tree, cls('work-rows'))[0]
-  assert.equal(every(list, cls('ws')).filter((l: any) => l.props['data-state']).length, 5)
-  const earlier = every(list, cls('ws-earlier'))[0]
-  assert.ok(earlier && typeof earlier.props.onClick === 'function', 'the earlier ones open with a tap')
-  assert.equal(textOf(earlier), 'chat.pasosAntes:7')
+  assert.equal(every(tree, cls('ws')).length, 0)
+  const [line] = lineOf(tree)
+  assert.match(textOf(line), /g\.example/)
+  assert.match(textOf(line), new RegExp(say('chat.nPasos', { n: 13 })))
 })
 
-test('once done, the lines fold into one that says what it did, its kinds as small drawings', () => {
+test('once done, the line is one sentence with its kinds as small drawings, and nothing in red under it', () => {
   const search = call('web_search', { query: 'faros visitables' })
-  const tree = draw([search, result(search, '- Faros — https://revistaatlas.example/faros')], false)
-  assert.equal(every(tree, cls('work-rows')).length, 0)
-  const line = every(tree, cls('work-line'))[0]
-  assert.ok(line)
+  const page = call('web_fetch', { url: 'https://faro.example/caido' })
+  const tree = draw([search, result(search, '- Faros — https://revistaatlas.example/faros'), page, result(page, 'Error: Falta «efecto»: di qué hace de verdad este paso.')], false)
+  assert.equal(every(tree, cls('ws')).length, 0, 'no step under the line')
+  const [line] = lineOf(tree)
   assert.equal(every(line, cls('work-kinds')).length, 1)
   assert.equal(every(line, cls('wave')).length, 0, 'done, its words are still')
   assert.match(textOf(line), /faros visitables/)
+  assert.doesNotMatch(textOf(tree), /Falta «efecto»/, 'the words for the model never reach her')
 })
 
-test('a step whose result could not be confirmed is said quietly: neither a tick nor the warning of what did not come out', () => {
-  now = SINCE + 4_000
-  const click = call('browser_click', { ref: 'e12', para_que: 'abrir los horarios' })
-  // As tools/browser.ts says it when the page still loads after the click: for the model, not for her.
-  const unsure = result(click, 'No pude confirmar el resultado de este paso. Ahora en: Horarios — https://faro.example/horarios\n\nLa página todavía carga.', { outcome: 'unverified' })
-  const read = call('web_fetch', { url: 'https://faro.example/horarios' })
-  const live = draw([click, unsure, read], true)
-  const line = every(every(live, cls('work-rows'))[0], (n) => n.props?.['data-state'] === 'unverified')[0]
-  assert.ok(line, 'it has its line')
-  assert.ok(line.props.className.split(' ').includes('unsure'))
-  assert.equal(every(line, cls('ws-why')).length, 0, 'no reason in the warning ink')
-  assert.equal(every(line, (n) => n.type === 'Icon' && n.props.name === 'check').length, 0, 'never drawn as done')
-  assert.equal(every(line, cls('off')).length, 0)
-  assert.equal(every(line, cls('unsure')).filter((n: any) => n.props.className.includes('ws-mark')).length, 1, 'its own quiet mark')
-  assert.doesNotMatch(textOf(line), /No pude confirmar/, 'the words for the model are not shown')
-  assert.match(textOf(line), new RegExp(say('chat.sinConfirmar')))
-  // Once done it is not listed with what did not come out, and the line is not in trouble.
-  const done = draw([click, unsure], false)
-  assert.equal(every(done, cls('work-failed')).length, 0)
-  assert.ok(!done.props.className.split(' ').includes('trouble'))
+test('behind the line, a step that did not come out or could not be confirmed is said quietly, its reason on hover', () => {
+  opened = true
+  try {
+    const page = call('web_fetch', { url: 'https://faro.example/caido' })
+    const click = call('browser_click', { ref: 'e12', para_que: 'abrir los horarios' })
+    const tree = draw([
+      page, result(page, 'Error: Falta «efecto»: di qué hace de verdad este paso.'),
+      click, result(click, 'No pude confirmar el resultado de este paso. Ahora en: Horarios — https://faro.example/horarios\n\nLa página todavía carga.', { outcome: 'unverified' }),
+    ], false)
+    const steps = every(tree, cls('ws'))
+    assert.deepEqual(steps.map((n: any) => n.props['data-state']), ['failed', 'unverified'])
+    const [failed, unsure] = steps
+    assert.ok(failed.props.className.split(' ').includes('off'))
+    assert.equal(every(failed, cls('ws-mark')).filter((n: any) => n.props.className.includes('off')).length, 1, 'its own quiet mark')
+    assert.match(textOf(failed), new RegExp(say('chat.lineFailed')))
+    assert.doesNotMatch(textOf(failed), /Falta «efecto»/, 'its reason is not in the line')
+    assert.match(failed.props.title ?? '', /Falta «efecto»/, 'it is there on hover')
+    assert.ok(unsure.props.className.split(' ').includes('unsure'))
+    assert.match(textOf(unsure), new RegExp(say('chat.sinConfirmar')))
+    assert.doesNotMatch(textOf(unsure), /No pude confirmar/)
+    for (const step of steps) assert.equal(every(step, (n) => n.type === 'Icon' && n.props.name === 'check').length, 0, 'never drawn as done')
+  } finally {
+    opened = false
+  }
 })
