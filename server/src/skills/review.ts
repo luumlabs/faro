@@ -111,15 +111,11 @@ export function dailyBudgetUsd(db: Db): number {
   return typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 1
 }
 
-export { incognitoInWindow, marksOf, type SkillMarks } from './marks.ts'
+export { incognitoInWindow, marksOf, maxSeq, type SkillMarks } from './marks.ts'
 
 /** Model calls that ended well since the mark: each iteration of a turn stores exactly one assistant message from the agent. */
 export function callsSince(db: Db, conversationId: string, seq: number): number {
   return Number(db.get("SELECT COUNT(*) AS n FROM messages WHERE conversation_id = ? AND role = 'assistant' AND source = 'agent' AND seq > ?", conversationId, seq)?.n ?? 0)
-}
-
-export function maxSeq(db: Db, conversationId: string): number {
-  return Number(db.get('SELECT COALESCE(MAX(seq), 0) AS n FROM messages WHERE conversation_id = ?', conversationId)?.n ?? 0)
 }
 
 interface TaskRow {

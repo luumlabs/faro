@@ -11,7 +11,7 @@ import { BATCH_MAX } from './format.ts'
 import { scanInjection } from './guard.ts'
 import { applyOperations, type SkillOp } from './manage.ts'
 import type { Skill } from './store.ts'
-import { incognitoInWindow } from './marks.ts'
+import { incognitoInWindow, maxSeq } from './marks.ts'
 import { foregroundReads } from './reads.ts'
 import { parseMergeNote } from './package.ts'
 import { mayLoad, mayLoadVersion, versionRefusal } from './access.ts'
@@ -288,6 +288,9 @@ function deferral(ctx: ToolContext, operations: unknown): ToolResult | undefined
   return { content: [applied, later ? DEFERRED_TEXT : ''].filter(Boolean).join('\n') }
 }
 
+// Only failures an editor can repair by rereading, correcting a patch or creating the missing skill/file.
+const RECOVERABLE_EDITS = new Set(['no_skill', 'no_file', 'old_string', 'read_first', 'read_mark'])
+
 const skillManage = defineTool<{ operations: SkillOp[] }>({
   name: 'skill_manage',
   group: 'memory',
@@ -337,8 +340,7 @@ const skillManage = defineTool<{ operations: SkillOp[] }>({
     refuseManage(ctx)
     const waits = deferral(ctx, a?.operations)
     if (waits) return waits
-    // Hermes resets its counter on any skill_manage that passes the guard, whether the batch applies or not.
-    ctx.app.skills.nudgeReset(ctx.conversationId)
+    const through = maxSeq(ctx.app.db, ctx.conversationId)
     const warned = ctx.app.skills.vectors.warnedIn(ctx.runId)
     const valid = ctx.app.skills.writeCheckpoint(ctx.agent.id)
     let becamePrivate = false
@@ -361,6 +363,7 @@ const skillManage = defineTool<{ operations: SkillOp[] }>({
     if (waitsNow) return waitsNow
     const readMarks = foregroundReads(ctx.app, ctx.agent.id, ctx.conversationId, a?.operations)
     const r = applyOperations({ app: ctx.app, actor: 'turn', agent: ctx.agent, conversationId: ctx.conversationId, runId: ctx.runId, clean: cleanRun(ctx), twins, warned, valid, readMarks }, a?.operations)
+    ctx.app.skills.nudgeReset(ctx.conversationId, through, !r.ok && RECOVERABLE_EDITS.has(r.code ?? ''))
     ctx.app.skills.count(r.ok ? { 'turn:applied': 1 } : { [`turn:refused:${r.code ?? 'invalid'}`]: 1 })
     return { content: r.text }
   },

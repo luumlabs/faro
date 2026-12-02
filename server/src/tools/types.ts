@@ -1,7 +1,7 @@
 import type { App } from '../app.ts'
 import type { Agent, ToolGroup } from '../agents/agents.ts'
 import type { Action } from '../gate/policy.ts'
-import type { ImagePart } from '../providers/types.ts'
+import type { ImagePart, ToolSpec } from '../providers/types.ts'
 import type { VisualPayload } from './visual-schema.ts'
 import { toolEffect, toolNext, toolOutcome, type ToolEffect, type ToolNext, type ToolOutcome } from '../../../shared/tool-outcome.ts'
 
@@ -172,6 +172,11 @@ export function obj(properties: Record<string, unknown>, required: string[] = []
 export const str = (description: string, extra: Record<string, unknown> = {}) => ({ type: 'string', description, ...extra })
 export const num = (description: string, extra: Record<string, unknown> = {}) => ({ type: 'number', description, ...extra })
 export const bool = (description: string) => ({ type: 'boolean', description })
+
+/** The ordered tool definitions supplied to provider adapters. */
+export function specs(tools: Tool[]): ToolSpec[] {
+  return tools.map(({ name, description, parameters }) => ({ name, description, parameters }))
+}
 
 export function defineTool<A>(tool: Tool<A>): Tool<A> {
   return tool

@@ -1,12 +1,12 @@
 import type { App } from '../app.ts'
 import type { Agent } from '../agents/agents.ts'
 import type { Conversation } from '../agents/conversations.ts'
-import type { Tool } from '../tools/types.ts'
+import { specs, type Tool } from '../tools/types.ts'
 import { now, parseJson, sha256 } from '../util.ts'
 import { terms } from './memory.ts'
 import { authenticationAnswerIn, withoutAuthenticationAnswers } from './authentication.ts'
-import { BANK_NOT_HERE, bankCarried, bankLevel, notebookFor } from '../services/bank-context.ts'
-import { indexNames, truncateWords } from '../skills/format.ts'
+import { bankCarried, bankLevel, notebookFor } from '../services/bank-context.ts'
+import { indexDescriptions } from '../skills/format.ts'
 import { NAMES_ONLY_NOTE, SKILLS_BACK_IN_SYNC, SKILLS_GUIDANCE, SKILLS_INDEX_HEAD, SKILLS_INDEX_TAIL, skillsDeltaNote } from '../skills/prompts.ts'
 
 /*
@@ -89,23 +89,29 @@ export function skillsSection(app: App, agent: Agent, tools: Tool[], bank = 0): 
 
 /**
  * The note for <contexto> when the skills index changed since the prompt was frozen (skills_index_delta.py): by
- * names only (skill_view always reads the current text). Undefined when there is nothing new to say.
+ * rendered names and descriptions only, so a hidden or truncated description never enters a note.
  */
-function skillsDelta(app: App, agent: Agent, frozen: string, live: string, last: string | undefined, bank: number): string | undefined {
-  const before = indexNames(frozen)
-  const after = indexNames(live)
-  const added = after.filter((n) => !before.includes(n))
-  const gone = before.filter((n) => !after.includes(n))
-  const description = (skill: { description: string; bank: number } | undefined) => (skill && skill.bank > bank ? `(${BANK_NOT_HERE})` : truncateWords(withoutAuthenticationAnswers(skill?.description ?? '')))
+function skillsDelta(frozen: string, live: string, last?: string): string | undefined {
+  if (frozen === live && !last) return undefined
+  const before = indexDescriptions(frozen)
+  const after = indexDescriptions(live)
+  const added: string[] = []
+  const changed: string[] = []
+  for (const [name, description] of after) {
+    if (before.get(name) === description) continue
+    const rows = before.has(name) ? changed : added
+    rows.push(`    - ${name}${description ? `: ${description}` : ''}`)
+  }
+  const gone = [...before.keys()].filter(name => !after.has(name))
   let note: string
-  if (added.length || gone.length) note = skillsDeltaNote(added.map((name) => ({ name, description: description(app.skills.store.live(agent.id, name)) })), gone)
+  if (added.length || changed.length || gone.length) note = skillsDeltaNote(added.sort(), changed.sort(), gone.sort())
   else if (last && last !== SKILLS_BACK_IN_SYNC) note = SKILLS_BACK_IN_SYNC
   else return undefined
   return note === last ? undefined : note
 }
 
 export function toolsKey(tools: Tool[]): string {
-  return sha256(tools.map((t) => t.name).join(',')).slice(0, 16)
+  return sha256(JSON.stringify(specs(tools))).slice(0, 16)
 }
 
 /** The conversation's frozen snapshot (the skill review rebuilds the same system prompt from it). */
@@ -179,14 +185,15 @@ export function freezeMemory(
   const stored = readSnapshot(app, conversation.id)
   const idle = lastActivity ? Date.now() - Date.parse(lastActivity) : Infinity
   const stale = !stored || stored.skills === undefined || stored.tools !== key || stored.summaryUntil !== conversation.summaryUntil || idle > cacheTtlMs(agent.provider)
-  const fresh = (): Snapshot => ({ v: 1, text: live.text, live: live.text, ids: live.ids, tools: key, summaryUntil: conversation.summaryUntil, at: now(), skills: liveSkills })
-  if (stale) {
-    const s = fresh()
+  const refresh = () => {
+    const s: Snapshot = { v: 1, text: live.text, live: live.text, ids: live.ids, tools: key, summaryUntil: conversation.summaryUntil, at: now(), skills: liveSkills }
     writeSnapshot(app, conversation.id, s)
     return { text: s.text, ids: s.ids, corrections: [], refreshed: true, skills: liveSkills }
   }
+  if (stale) return refresh()
   const frozenSkills = stored.skills ?? ''
-  const skillsNote = skillsDelta(app, agent, frozenSkills, liveSkills, stored.skillsNote, bank)
+  const skillsNote = skillsDelta(frozenSkills, liveSkills, stored.skillsNote)
+  if (skillsNote && skillsNote.length > MAX_CORRECTIONS_CHARS) return refresh()
   const lastNote = skillsNote ?? stored.skillsNote
   if (stored.live === live.text) {
     if (skillsNote) writeSnapshot(app, conversation.id, { ...stored, skillsNote })
@@ -197,9 +204,7 @@ export function freezeMemory(
   const changes = corrections(stored.live, live.text).filter((c) => !(c.startsWith('Ya no: ') && !c.includes(' → ahora: ') && stillTrue(c.slice(7))))
   if (changes.join('\n').length > MAX_CORRECTIONS_CHARS) {
     // Too much changed to patch in a note: start over (the cache is lost once).
-    const s = fresh()
-    writeSnapshot(app, conversation.id, s)
-    return { text: s.text, ids: s.ids, corrections: [], refreshed: true, skills: liveSkills }
+    return refresh()
   }
   writeSnapshot(app, conversation.id, { ...stored, live: live.text, ids: [...new Set([...stored.ids, ...live.ids])], skillsNote: lastNote })
   return { text: stored.text, ids: [...new Set([...stored.ids, ...live.ids])], corrections: changes, refreshed: false, skills: frozenSkills, skillsNote }

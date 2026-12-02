@@ -29,7 +29,6 @@ import { attachmentTools } from './attachments.ts'
 import { noteHerCodes } from './her-codes.ts'
 import type { App } from '../app.ts'
 import type { Agent } from '../agents/agents.ts'
-import type { ToolSpec } from '../providers/types.ts'
 import { say } from '../i18n/index.ts'
 import { mayReceiveBank } from '../services/bank-context.ts'
 import { sha256, stableJson } from '../util.ts'
@@ -304,9 +303,7 @@ export function switchedOffNote(app: App, agent: Agent, tool: Pick<Tool, 'name' 
   return off ? missingToolNote(app, now, tool.name, tool) : undefined
 }
 
-export function specs(tools: Tool[]): ToolSpec[] {
-  return tools.map((t) => ({ name: t.name, description: t.description, parameters: t.parameters }))
-}
+export { specs } from './types.ts'
 
 export function allToolNames(): string[] {
   return STATIC.map((t) => t.name)

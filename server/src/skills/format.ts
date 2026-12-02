@@ -467,20 +467,20 @@ export function renderIndex(entries: IndexEntry[], max = INDEX_MAX, frame = 0): 
   return { rows, namesOnly: bare.size > 0 }
 }
 
-/** The names an index lists: its rows and its «[solo nombres]» line (skills_index_delta.py). */
-export function indexNames(section: string): string[] {
-  const names = new Set<string>()
+/** Exactly what a model can read in this index, including rows that only show a name. */
+export function indexDescriptions(section: string): Map<string, string> {
+  const descriptions = new Map<string, string>()
   const start = section.indexOf('<habilidades>')
   const end = section.indexOf('</habilidades>')
   const rows = start >= 0 && end > start ? section.slice(start, end) : ''
   for (const line of rows.split('\n')) {
     const only = line.match(/^\s*\[solo nombres\]:\s*(.*)$/)
     if (only) {
-      for (const n of only[1]!.split(',')) if (n.trim()) names.add(n.trim())
+      for (const n of only[1]!.split(',')) if (n.trim()) descriptions.set(n.trim(), '')
       continue
     }
-    const row = line.match(/^\s*- ([^:\s]+)(?::|$)/)
-    if (row) names.add(row[1]!)
+    const row = line.match(/^\s*- ([^:\s]+)(?:: (.*))?$/)
+    if (row) descriptions.set(row[1]!, row[2] ?? '')
   }
-  return [...names]
+  return descriptions
 }

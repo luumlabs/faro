@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
  * skills apart.
  */
 
-const { parseSkill, descriptionError, lintSkill, renderIndex, indexNames, truncateWords, signatureTerms, jaccard, deslug } = await import('../src/skills/format.ts')
+const { parseSkill, descriptionError, lintSkill, renderIndex, indexDescriptions, truncateWords, signatureTerms, jaccard, deslug } = await import('../src/skills/format.ts')
 const { scanInjection, contactCheck, addressCheck } = await import('../src/skills/guard.ts')
 const { fuzzyReplace, PatchError, STRATEGIES } = await import('../src/skills/patch.ts')
 const { containedIn } = await import('../src/memory/memory.ts')
@@ -86,7 +86,7 @@ test('index: cut at a word at 60, one-skill categories flattened, names only pas
   assert.ok(cut.rows.length <= 3000)
   assert.match(cut.rows, /\[solo nombres\]: /)
   const section = `<habilidades>\n${cut.rows}\n</habilidades>`
-  assert.deepEqual(indexNames(section).sort(), many.map((m) => m.name).sort())
+  assert.deepEqual([...indexDescriptions(section).keys()].sort(), many.map((m) => m.name).sort())
 })
 
 // ── 6 · Injection ───────────────────────────────────────────────────────────────────────────────────────────────

@@ -159,8 +159,7 @@ export class SkillService {
     const interval = this.interval()
     if (!interval) return false
     const marks = marksOf(app.db, conversationId)!
-    // Her words and the work done since the mark. Once skill_manage runs in the foreground (nudgeReset advances
-    // nudgeSeq), an explicit request from before nudgeSeq was already attended in-turn and must not re-fire.
+    // A successful foreground write covers her previous request. A recoverable failure leaves it here for review.
     const since = Math.max(marks.nudgeSeq, marks.reviewedUntil)
     const sig = signalsSince(app.db, conversationId, since)
     const hers = conversation.kind !== 'delegation'
@@ -312,10 +311,15 @@ export class SkillService {
     void run.finally(() => this.work.delete(run))
   }
 
-  /** skill_manage reached run() in the foreground (applied or not): counting starts again (tool_executor.py L736-739). */
-  nudgeReset(conversationId: string | null) {
+  /** Count from the messages available when the write began. A repairable failure still owes her explicit lesson. */
+  nudgeReset(conversationId: string | null, through?: number, recoverable = false) {
     if (!conversationId) return
-    this.app.db.run('UPDATE conversations SET skill_nudge_seq = (SELECT COALESCE(MAX(seq), 0) FROM messages WHERE conversation_id = ?) WHERE id = ?', conversationId, conversationId)
+    if (recoverable && this.isExplicitRequest(conversationId)) {
+      // A restart or an unrelated successful edit before the queue drains must not lose this request.
+      this.app.db.run('UPDATE conversations SET skill_review_due = 1 WHERE id = ? AND skill_reviewed_until < ?', conversationId, through ?? maxSeq(this.app.db, conversationId))
+      return
+    }
+    this.app.db.run('UPDATE conversations SET skill_nudge_seq = MAX(skill_nudge_seq, ?) WHERE id = ?', through ?? maxSeq(this.app.db, conversationId), conversationId)
   }
 
   // ── The review ─────────
@@ -705,8 +709,9 @@ export class SkillService {
    */
   private upgrade() {
     const db = this.app.db
-    if (db.setting<number>('skills.upgrade', 0) >= 2) return
-    db.tx(() => {
+    const version = db.setting<number>('skills.upgrade', 0)
+    if (version >= 3) return
+    if (version < 2) db.tx(() => {
       for (const s of db.all<{ id: string; content: string; declared_topic: string | null }>('SELECT id, content, declared_topic FROM skills')) {
         let body = s.content
         try {
@@ -725,6 +730,12 @@ export class SkillService {
         if (teaches(words)) db.run('UPDATE skills SET taught = 1 WHERE id = ?', s.id)
       }
       db.setSetting('skills.upgrade', 2)
+    })
+    db.tx(() => {
+      for (const s of db.all<{ name: string; agent_id: string; bank: number }>('SELECT name, agent_id, bank FROM skills WHERE bank > 0')) {
+        this.store.restrictIndexHistory(s.agent_id, s.name, s.bank)
+      }
+      db.setSetting('skills.upgrade', 3)
     })
   }
 

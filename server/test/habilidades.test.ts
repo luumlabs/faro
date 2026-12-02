@@ -21,6 +21,7 @@ const { toolsFor } = await import('../src/tools/registry.ts')
 const { coreTools } = await import('../src/tools/core.ts')
 const { agentTools } = await import('../src/tools/agents.ts')
 const { systemPrompt } = await import('../src/agents/prompt.ts')
+const { freezeMemory, toolsKey } = await import('../src/memory/snapshot.ts')
 const { cardText, agentCard } = await import('../src/agents/cards.ts')
 const { eraseAll, exportData } = await import('../src/gate/privacy.ts')
 const { BudgetError, localDay, localMonth } = await import('../src/services/budget.ts')
@@ -591,13 +592,46 @@ test('skill_view: counts uses (not in incognito or the vigía), says «ya cargad
   await cleanup()
 })
 
-test('skill_manage in the foreground resets the count to the last message, even when the batch fails', async () => {
+test('a failed foreground edit without an explicit lesson resets the periodic counter', async () => {
   const { app, faro, cleanup } = setup()
   const c = seeded(app, faro.id, 6)
   await tool('skill_manage').run({ operations: [{ action: 'patch', name: 'no-existe', old_string: 'a', new_string: 'b' }] }, ctxOf(app, faro, c.id))
   const row = app.db.get('SELECT skill_nudge_seq FROM conversations WHERE id = ?', c.id)!
   assert.equal(row.skill_nudge_seq, app.db.get('SELECT MAX(seq) AS n FROM messages WHERE conversation_id = ?', c.id)!.n)
   await cleanup()
+})
+
+test('a failed explicit lesson is reviewed once; a privacy refusal does not trigger a retry', async () => {
+  const { app, faro, cleanup } = setup()
+  const teach = () => {
+    const c = app.conversations.create(faro.id)
+    app.conversations.add(c.id, { role: 'user', content: 'Aprende a ordenar la lista antes de entregarla.', source: 'mac' })
+    app.conversations.add(c.id, { role: 'assistant', content: 'Voy a comprobar el procedimiento.', source: 'agent' })
+    return c
+  }
+  try {
+    const c = teach()
+    const failed = await tool('skill_manage').run({ operations: [{ action: 'patch', name: 'ordenar-lista', old_string: 'uno', new_string: 'dos' }] }, ctxOf(app, faro, c.id))
+    assert.match(failed.content, /No tienes ninguna habilidad/)
+    assert.equal(app.db.get('SELECT skill_review_due FROM conversations WHERE id = ?', c.id)!.skill_review_due, 1)
+    const other = await tool('skill_manage').run({ operations: [{ action: 'create', name: 'preparar-mapas', content: md('preparar-mapas', 'Cuando pida un mapa.') }] }, ctxOf(app, faro, c.id))
+    assert.match(other.content, /Creada/)
+    let count = 0
+    fake.review = () => ++count === 1
+      ? { calls: [{ name: 'skill_manage', args: { operations: [{ action: 'create', name: 'ordenar-lista', content: md('ordenar-lista', 'Cuando pida ordenar una lista.'), evidence: ['Aprende a ordenar la lista'] }] } }] }
+      : { content: 'Listo.' }
+    assert.equal(app.skills.afterQueue(c.id), true)
+    await app.skills.idle()
+    assert.ok(app.skills.store.live(faro.id, 'ordenar-lista'))
+    assert.equal(app.skills.afterQueue(c.id), false)
+    const privateChat = teach()
+    const refusal = await tool('skill_manage').run({ operations: [{ action: 'create', name: 'configurar-red', content: md('configurar-red', 'Cuando haga una prueba.', 'La clave del wifi es gato123.') }] }, ctxOf(app, faro, privateChat.id))
+    assert.match(refusal.content, /nunca van contraseñas/)
+    assert.equal(app.skills.afterQueue(privateChat.id), false)
+    assert.equal(app.skills.store.live(faro.id, 'configurar-red'), undefined)
+  } finally {
+    await cleanup()
+  }
 })
 
 // ── 30–33 · The prompt and its snapshot ─────────────────────────────────────────────────────────────────────────
@@ -651,6 +685,105 @@ test('snapshot: a skill learned mid-conversation keeps the prompt byte-identical
   await turn2('Vale')
   assert.doesNotMatch(lastUser(turns(faro).at(-1)!), /habilidades/)
   await cleanup()
+})
+
+test('a visible description edit reaches the next turn once, while a restricted edit stays outside the request', async () => {
+  const { app, faro, cleanup } = setup()
+  const name = 'ordenar-lista'
+  const first = 'Cuando pida ordenar libros.'
+  const next = 'Cuando pida ordenar mapas.'
+  const restricted = 'Cuando pida ordenar facturas internas.'
+  const edit = (old_string: string, new_string: string) => {
+    const r = manage(app, faro, [{ action: 'patch', name, old_string, new_string }])
+    assert.ok(r.ok, r.text)
+  }
+  try {
+    assert.ok(manage(app, faro, [{ action: 'create', name, content: md(name, first) }]).ok)
+    const c = app.conversations.create(faro.id)
+    const turn = async () => {
+      await app.runtime.turn(c.id, { text: 'Hola', source: 'mac' }, { depth: 0 })
+      return turns(faro).at(-1)!
+    }
+    const initial = await turn()
+    edit(first, next)
+    const updated = await turn()
+    assert.equal(updated.system, initial.system)
+    assert.ok(lastUser(updated).includes(`    - ${name}: ${next}`))
+    assert.doesNotMatch(lastUser(await turn()), /Actualizadas/)
+    edit(next, first)
+    assert.match(lastUser(await turn()), /vuelve a estar al día/)
+    assert.doesNotMatch(lastUser(await turn()), /vuelve a estar al día/)
+    assert.ok(app.conversations.history(c, false).some(m => m.content.includes(next)), 'the visible edit previously reached the replayed history')
+    app.skills.store.carryBank(app.skills.store.live(faro.id, name)!.id, 2)
+    const nowPrivate = await turn()
+    assert.ok(!JSON.stringify(nowPrivate).includes(first), 'the formerly visible description was withdrawn from the frozen index')
+    assert.ok(!JSON.stringify(nowPrivate).includes(next), 'an earlier version was withdrawn from prior user context notes')
+    assert.match(nowPrivate.system, /lleva datos del banco/)
+    edit(first, restricted)
+    const protectedTurn = await turn()
+    assert.ok(!JSON.stringify(protectedTurn).includes(restricted))
+    assert.doesNotMatch(lastUser(await turn()), /Actualizadas/)
+  } finally {
+    await cleanup()
+  }
+})
+
+test('opening an older library withdraws restricted generated notes only in chats below their scope', async () => {
+  const { app, faro, dir, cleanup } = setup()
+  const name = 'ordenar-mapas'
+  const description = 'Cuando pida mapas sin etiquetas.'
+  const sameLine = `    - ${name}: ${description}`
+  const c = app.conversations.create(faro.id)
+  const allowed = app.conversations.create(faro.id)
+  const legacy = `<contexto>\nTus habilidades cambiaron desde que empezó esta conversación.\nNuevas (cárgalas con skill_view cuando vengan al caso, como las de tu lista):\n${sameLine}\n</contexto>`
+  try {
+    assert.ok(manage(app, faro, [{ action: 'create', name, content: md(name, description) }]).ok)
+    app.db.run('UPDATE conversations SET bank = 2 WHERE id = ?', allowed.id)
+    for (const chat of [c, allowed]) {
+      freezeMemory(app, chat, faro, [tool('skill_manage')])
+      const m = app.conversations.add(chat.id, { role: 'user', content: 'Hola', source: 'mac', context: legacy })
+      app.db.run('UPDATE conversations SET summary = ?, summary_until = ? WHERE id = ?', description, m.seq, chat.id)
+    }
+    app.db.run('UPDATE skills SET bank = 2 WHERE name = ?', name)
+    app.db.setSetting('skills.upgrade', 2)
+    const reopened = new App({ dataDir: dir })
+    try {
+      const stored = (id: string) => reopened.db.get<{ context: string; content: string; memory_snapshot: string; summary: string }>(
+        'SELECT m.context, m.content, c.memory_snapshot, c.summary FROM messages m JOIN conversations c ON c.id = m.conversation_id WHERE c.id = ? AND m.role = ?', id, 'user',
+      )!
+      assert.ok(!JSON.stringify(stored(c.id)).includes(description))
+      assert.equal(stored(c.id).content, 'Hola')
+      assert.equal(stored(allowed.id).context, legacy)
+      assert.ok(stored(allowed.id).memory_snapshot.includes(description))
+      assert.equal(stored(allowed.id).summary, description)
+    } finally {
+      reopened.skills.stop()
+      await reopened.skills.idle()
+      reopened.db.close()
+    }
+  } finally {
+    await cleanup()
+  }
+})
+
+test('snapshot follows the serialized tool definitions, including changes under an existing tool name', async () => {
+  const { app, faro, cleanup } = setup()
+  try {
+    const c = app.conversations.create(faro.id)
+    const original = tool('skill_manage')
+    const list = tool('skills_list')
+    const freeze = (definitions: Tool[]) => freezeMemory(app, c, faro, definitions, new Date().toISOString())
+    assert.equal(freeze([original, list]).refreshed, true)
+    assert.equal(freeze([{ ...original, parameters: structuredClone(original.parameters), run: list.run }, list]).refreshed, false)
+    const changedDescription = { ...original, description: 'Gestiona una biblioteca local.' }
+    assert.equal(freeze([changedDescription, list]).refreshed, true)
+    const changedSchema = { ...changedDescription, parameters: { ...original.parameters, additionalProperties: true } }
+    assert.equal(freeze([changedSchema, list]).refreshed, true)
+    assert.equal(freeze([changedSchema, list]).refreshed, false)
+    assert.notEqual(toolsKey([changedSchema, list]), toolsKey([list, changedSchema]))
+  } finally {
+    await cleanup()
+  }
 })
 
 test('libraries are per agent: Compras\' skills are not in Faro\'s index nor loadable by Faro', async () => {

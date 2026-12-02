@@ -71,10 +71,14 @@ export const NAMES_ONLY_NOTE = '(Las que van solo con el nombre se cargan igual 
 
 // ── Mid-conversation changes (skills_index_delta.py) ─────────────────────────────────────────────────────
 
-export function skillsDeltaNote(added: { name: string; description: string }[], gone: string[]): string {
-  const lines = ['Tus habilidades cambiaron desde que empezó esta conversación.']
-  if (added.length) lines.push('Nuevas (cárgalas con skill_view cuando vengan al caso, como las de tu lista):', ...added.map((s) => `    - ${s.name}${s.description ? `: ${s.description}` : ''}`))
+export const SKILLS_DELTA_HEADING = 'Tus habilidades cambiaron desde que empezó esta conversación.'
+
+export function skillsDeltaNote(added: string[], changed: string[], gone: string[]): string {
+  const lines = [SKILLS_DELTA_HEADING]
+  if (added.length) lines.push('Nuevas (cárgalas con skill_view cuando vengan al caso, como las de tu lista):', ...added)
+  if (changed.length) lines.push('Actualizadas (usa esta descripción para decidir cuándo cargarlas):', ...changed)
   if (gone.length) lines.push(`Ya no están: ${gone.join(', ')}`)
+  lines.push('Esta lista reúne todos los cambios respecto al índice inicial y sustituye los avisos anteriores.')
   return lines.join('\n')
 }
 

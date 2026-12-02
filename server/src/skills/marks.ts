@@ -17,6 +17,10 @@ export interface SkillMarks {
   taintedFromSeq: number | null
 }
 
+export function maxSeq(db: Db, conversationId: string): number {
+  return Number(db.get('SELECT COALESCE(MAX(seq), 0) AS n FROM messages WHERE conversation_id = ?', conversationId)?.n ?? 0)
+}
+
 export function marksOf(db: Db, conversationId: string): SkillMarks | undefined {
   const r = db.get('SELECT skill_nudge_seq, skill_reviewed_until, skill_review_due, skill_blocked_seq, tainted_from_seq FROM conversations WHERE id = ?', conversationId)
   if (!r) return undefined

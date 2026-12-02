@@ -5,6 +5,7 @@ import { id, now, parseJson, sha256 } from '../util.ts'
 import { COMPACTIONS_KEPT, hashedSignature, LEDGER_MAX, renderIndex, type IndexEntry } from './format.ts'
 import { echoesSensitive, topicOf } from './guard.ts'
 import { BANK_NOT_HERE, bankLevel } from '../services/bank-context.ts'
+import { SKILLS_DELTA_HEADING } from './prompts.ts'
 
 /*
  * Where skills live: rows in faro.db, not folders as in Hermes Agent, so «Borrar todo», «Olvidar», export,
@@ -230,7 +231,7 @@ export class SkillStore {
    */
   index(agentId: string, frame = 0, bank = 0): { rows: string; namesOnly: boolean; count: number } {
     const live = this.list(agentId)
-    const entries: IndexEntry[] = live.map((s) => ({ name: s.name, category: s.category ? withoutAuthenticationAnswers(s.category) : null, description: s.bank > bank ? `(${BANK_NOT_HERE})` : withoutAuthenticationAnswers(s.description), activity: activityOf(s) }))
+    const entries: IndexEntry[] = live.map((s) => ({ name: s.name, category: s.category && s.bank <= bank ? withoutAuthenticationAnswers(s.category) : null, description: s.bank > bank ? `(${BANK_NOT_HERE})` : withoutAuthenticationAnswers(s.description), activity: activityOf(s) }))
     return { ...renderIndex(entries, undefined, frame), count: live.length }
   }
 
@@ -381,7 +382,36 @@ export class SkillStore {
   /** From now on the skill carries at least `level` of her bank data (it never carries less). */
   carryBank(skillId: string, level: unknown) {
     const n = bankLevel(level)
-    if (n) this.db.run('UPDATE skills SET bank = ? WHERE id = ? AND bank < ?', n, skillId, n)
+    if (!n) return
+    this.db.tx(() => {
+      const changed = this.db.get<{ name: string; agent_id: string }>('UPDATE skills SET bank = ? WHERE id = ? AND bank < ? RETURNING name, agent_id', n, skillId, n)
+      if (changed) this.restrictIndexHistory(changed.agent_id, changed.name, n)
+    })
+  }
+
+  /** Withdraw old index descriptions from the frozen prompt and from the generated notes replayed by history(). */
+  restrictIndexHistory(agentId: string, name: string, bank: number) {
+    const scope = 'SELECT id FROM conversations WHERE agent_id = ? AND bank < ?'
+    this.db.run("UPDATE conversations SET memory_snapshot = '', snapshot_at = NULL WHERE agent_id = ? AND bank < ? AND instr(memory_snapshot, ?) > 0", agentId, bank, name)
+    const prefix = `    - ${name}: `
+    const held = `${prefix}(${BANK_NOT_HERE})`
+    const rows = this.db.all<{ id: string; conversation_id: string; seq: number; context: string }>(
+      `SELECT id, conversation_id, seq, context FROM messages WHERE conversation_id IN (${scope}) AND instr(context, ?) > 0 AND instr(context, ?) > 0`,
+      agentId, bank, SKILLS_DELTA_HEADING, prefix,
+    )
+    for (const row of rows) {
+      let inNote = false
+      const context = row.context.split('\n').map(line => {
+        if (line === SKILLS_DELTA_HEADING) inNote = true
+        else if (inNote && line.startsWith(prefix)) return held
+        else if (!/^(?:Nuevas \(|Actualizadas \(|    - )/.test(line)) inNote = false
+        return line
+      }).join('\n')
+      if (context === row.context) continue
+      this.db.run('UPDATE messages SET context = ? WHERE id = ?', context, row.id)
+      // A compacted copy of this note can only be rebuilt from the corrected history.
+      this.db.run("UPDATE conversations SET summary = '', summary_until = 0 WHERE id = ? AND summary_until >= ?", row.conversation_id, row.seq)
+    }
   }
 
   addRoutines(skillId: string, routines: string[]) {
