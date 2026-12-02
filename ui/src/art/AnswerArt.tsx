@@ -2,12 +2,14 @@ import { useId } from 'react'
 import './art.css'
 
 /*
- * What can be done with an answer, drawn instead of written: two sheets for copying, a bottle with a message on the
- * water for sharing, a horn with its sound for listening (and a square to stop it, a tick once copied). The hand is the one
- * of the phone's dock (art/PlaceArt.tsx): ink with a tremor over a wash that bleeds, few and thick lines so they hold
- * at 20 points. The word stays as the button's name (and its tooltip on the Mac).
+ * Small controls drawn instead of written. What can be done with an answer: two sheets for copying, a bottle with a
+ * message on the water for sharing, a horn with its sound for listening (and a square to stop it, a tick once copied).
+ * And what she does where she writes to Faro (chat/Composer.tsx): a cross of ink to add something, a microphone to
+ * speak, an arrow rising into the light to send. The hand is the one of the phone's dock (art/PlaceArt.tsx): ink with a
+ * tremor over a wash that bleeds, few and thick lines so they hold at 20 points. The word stays as the button's name
+ * (and its tooltip on the Mac).
  */
-export type AnswerAct = 'copy' | 'copied' | 'share' | 'listen' | 'stop' | 'saved' | 'chosen' | 'returned'
+export type AnswerAct = 'copy' | 'copied' | 'share' | 'listen' | 'stop' | 'saved' | 'chosen' | 'returned' | 'attach' | 'speak' | 'send'
 
 const CONFIRM_ACTS = new Set<AnswerAct>(['copied', 'saved', 'chosen', 'returned'])
 
@@ -42,6 +44,14 @@ const WASH: Record<AnswerAct, React.ReactNode> = {
     </>
   ),
   stop: <path d="M32 34 L88 32 L86 88 L34 86 Z" fill="var(--wash-rose)" opacity="0.7" />,
+  attach: <ellipse cx="58" cy="62" rx="31" ry="27" fill="var(--wash-sand)" opacity="0.8" transform="rotate(-10 58 62)" />,
+  speak: (
+    <>
+      <path d="M44 22 L76 20 L78 70 L42 72 Z" fill="var(--wash-sea)" opacity="0.5" />
+      <ellipse cx="60" cy="100" rx="22" ry="6" fill="var(--wash-sand)" opacity="0.7" />
+    </>
+  ),
+  send: <ellipse cx="60" cy="56" rx="28" ry="36" fill="var(--wash-light)" opacity="0.6" transform="rotate(6 60 56)" />,
 }
 
 const INK: Record<AnswerAct, React.ReactNode> = {
@@ -81,6 +91,18 @@ const INK: Record<AnswerAct, React.ReactNode> = {
     </>
   ),
   stop: <path d="M37 37 L83 36 Q84 60 83 84 L37 84 Q36 60 37 37" />,
+  // A cross of ink, a little uneven: something to add.
+  attach: <path d="M60 30 Q61 60 60 90 M30 61 Q60 59 90 60" />,
+  // A microphone in its cradle, on its foot.
+  speak: (
+    <>
+      <path d="M49 34 Q49 22 60 22 Q71 22 71 34 L71 56 Q71 68 60 68 Q49 68 49 56 Q48 45 49 34" />
+      <path d="M38 52 Q38 80 60 80 Q82 80 82 52" />
+      <path d="M60 80 L60 96 M46 98 Q60 96 74 98" />
+    </>
+  ),
+  // An arrow rising into the light: going to Faro.
+  send: <path d="M60 94 Q59 62 60 28 M37 51 Q49 40 60 27 Q71 40 83 51" />,
 }
 
 export function AnswerArt({ act, size = 20 }: { act: AnswerAct; size?: number }) {

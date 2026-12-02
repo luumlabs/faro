@@ -10,6 +10,7 @@ import { composerFace, type VoicePhase } from '../components/chat/turn.ts'
 import { dictate, KeptTake, type Take } from '../components/take.ts'
 import { t } from '../i18n/index.ts'
 import { Icon } from '../ui/Icon.tsx'
+import { AnswerArt } from '../art/AnswerArt.tsx'
 import { DocChip } from './Media.tsx'
 import { FieldChips } from './RefChips.tsx'
 import { providerKeyIn } from '../../../shared/provider-key.ts'
@@ -501,7 +502,7 @@ export const Composer = forwardRef<
           )}
           {voice === 'idle' ? (
             <button type="button" className="round" aria-label={t('chat.adjuntar')} title={t('chat.adjuntar')} disabled={disabled || (images.length >= IMAGE_LIMIT && docs.length >= FILE_LIMIT)} onClick={() => files.current?.click()}>
-              <Icon name="plus" />
+              <AnswerArt act="attach" size={22} />
             </button>
           ) : voice === 'recording' ? (
             <button type="button" className="round" aria-label={t('chat.cancelar')} title={t('chat.cancelar')} onClick={cancelVoice}>
@@ -557,12 +558,14 @@ export const Composer = forwardRef<
           <div className="composer-go">
             {face.stop && (
               <button type="button" className="round halt" aria-label={t('chat.detener')} title={t('chat.detener')} onClick={onStop}>
-                <Icon name="stop" />
+                {/* While Faro works, the light of its beam goes round the button that stops it. */}
+                <span className="halt-ring" aria-hidden="true" />
+                <AnswerArt act="stop" size={18} />
               </button>
             )}
             {face.go === 'send' ? (
               <button key="send" type="submit" className="round send" aria-label={t('chat.enviar')} title={t('chat.enviar')} disabled={disabled}>
-                <Icon name="up" />
+                <AnswerArt act="send" size={22} />
               </button>
             ) : (
               <button
@@ -578,7 +581,7 @@ export const Composer = forwardRef<
                 onPointerCancel={micUp}
                 onClick={micClick}
               >
-                <Icon name={voice === 'recording' ? 'check' : 'mic'} />
+                {voice === 'recording' ? <Icon name="check" /> : <AnswerArt act="speak" size={22} />}
               </button>
             )}
           </div>

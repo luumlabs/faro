@@ -14,6 +14,7 @@ import { keyedApproval } from '../components/approval-model.ts'
 import { clock, dayMonth, weekday } from '../fmt.ts'
 import { t } from '../i18n/index.ts'
 import { Icon } from '../ui/Icon.tsx'
+import { AnswerArt } from '../art/AnswerArt.tsx'
 import { Learned } from '../ui/Learned.tsx'
 import { AskCard } from '../ui/AskCard.tsx'
 import { Standing, Told } from '../ui/Notices.tsx'
@@ -366,7 +367,7 @@ export function Bitacora({ onTalk }: { onTalk: () => void }) {
           >
             <input className="bt-ask-field" value={words} onChange={(e) => setWords(e.target.value)} placeholder={t('chat.escribeleA', { name: faroName })} aria-label={t('chat.mensajePara', { name: faroName })} enterKeyHint="send" autoComplete="off" />
             <button type="submit" className="round send bt-ask-go" aria-label={words.trim() ? t('chat.enviar') : t('ui.hablarConFaro')} title={words.trim() ? t('chat.enviar') : t('ui.hablarConFaro')}>
-              <Icon name="up" size={18} />
+              <AnswerArt act="send" size={20} />
             </button>
           </form>
           {glance.length > 0 && (

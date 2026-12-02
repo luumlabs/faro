@@ -153,14 +153,21 @@
   width: 34px;
   height: 34px;
 }
-/* Sin nada escrito, el botón solo la lleva a la conversación: tinta callada. El sol llega con sus palabras. */
+/* Sin nada escrito, el botón solo la lleva a la conversación: su flecha, callada y sin luz. La luz llega con sus palabras. */
 .bt-ask-field:placeholder-shown + .bt-ask-go {
   color: var(--ink-faint);
   background: none;
+  box-shadow: none;
+}
+.bt-ask-field:placeholder-shown + .bt-ask-go .answer-art {
+  opacity: 0.55;
 }
 .bt-ask-field:placeholder-shown + .bt-ask-go:hover {
   color: var(--ink);
   background: var(--line);
+}
+.bt-ask-field:placeholder-shown + .bt-ask-go:hover .answer-art {
+  opacity: 1;
 }
 @media (prefers-reduced-transparency: reduce) {
   .bt-ask {
