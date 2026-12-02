@@ -3,6 +3,7 @@ import { seedOf } from '../art/marks-data.ts'
 import { Wash } from '../art/Wash.tsx'
 import { chartTable } from '../components/chat/visual/data.ts'
 import { fichaOf, saysMore } from '../components/chat/visual/facts.ts'
+import { asFigures } from '../components/chat/visual/plot.ts'
 import { fileCards, galleryImages, galleryMode, linkCards, readVisual } from '../components/chat/visual/read.ts'
 import type { Chart, FilesChart, GalleryChart, LinksChart } from '../components/chat/visual/types.ts'
 import { fresh, stillNow } from '../components/explore/motion.ts'
@@ -94,11 +95,13 @@ function ChartLarge({ chart, locale, onClose }: { chart: Chart; locale: string; 
  * large). What is not a picture (a table, a calendar, a tree…) is its numbers, open. While they are few, the numbers
  * of a drawing are in the page even closed, for a screen reader.
  */
-function ChartBlock({ chart, locale }: { chart: Chart; locale: string }) {
+function ChartBlock({ chart: given, locale }: { chart: Chart; locale: string }) {
   const id = useId()
   const follow = useContext(FollowContext)
   const [open, setOpen] = useState(false)
   const [large, setLarge] = useState(false)
+  // A line of a single moment (the first day of a month) is said as its figures, not as a lonely dot (plot.ts).
+  const chart = useMemo(() => asFigures(given, locale) ?? given, [given, locale])
   const table = useMemo(() => readTable(chart, locale), [chart, locale])
   const picture = useMemo(() => {
     try {

@@ -6,7 +6,7 @@ import { transformSync } from 'esbuild'
 import { createElement, type ReactNode } from 'react'
 import { lyingHits, ringHits, splitHits, uprightHits } from '../src/components/chat/visual/chart-hits.ts'
 import { layoutLying, layoutParts, layoutUpright } from '../src/components/chat/visual/layout.ts'
-import { falls, lying, progress, upright } from '../src/components/chat/visual/plot.ts'
+import { asFigures, falls, lying, progress, upright } from '../src/components/chat/visual/plot.ts'
 import { readout } from '../src/components/chat/visual/readout.ts'
 import { columnKind, sortOrder, tsv } from '../src/components/chat/visual/sort.ts'
 import { summary } from '../src/components/chat/visual/summary.ts'
@@ -314,6 +314,7 @@ test('a drawn chart in a board: its drawn controls beside the title (no loose wo
   const exports = shallow('chat/Visual.tsx', {
     '../components/chat/visual/read.ts': { readVisual: (v: unknown) => v },
     '../components/chat/visual/data.ts': { chartTable },
+    '../components/chat/visual/plot.ts': { asFigures },
     '../ui/Safe.tsx': { Safe: 'Safe' },
     '../i18n/index.ts': { t: (k: string) => k },
     './Chart.tsx': { drawn: (c: Chart) => c.type !== 'table', Plot: 'Plot' },

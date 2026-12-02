@@ -267,6 +267,10 @@ test('the months, rendered: a figure, one tab stop, a button per month with its 
   assert.match(buttons.at(-1)!, /data-now=""/, 'this month, said in ink')
   assert.match(out, /class="fz-reading-label">noviembre, hasta hoy</)
   assert.equal(out.match(/class="fz-mwash-body"/g)?.length, facts.months.length, 'one painted wash per column')
+  // Each wash is filled by its column's light (an even wash by day, light fading to the foot by night: finanzas-meses.css).
+  const waters = new Set([...out.matchAll(/class="fz-mwash-body" d="[^"]+" fill="(url\(#[^)]+\))"/g)].map((m) => m[1]))
+  assert.equal(waters.size, 1, 'one light for every column')
+  assert.match(out, /<linearGradient id="[^"]+w" x1="0" x2="0" y1="0" y2="1"><stop offset="0" class="fz-wash-top"><\/stop><stop offset="1" class="fz-wash-foot"><\/stop><\/linearGradient>/)
   assert.ok((out.match(/class="fz-mtide"/g)?.length ?? 0) >= 5, 'what came in, as a mark')
   const brushes = new Set([...out.matchAll(/class="fz-mtide"[^>]*fill="(url\(#[^)]+\))"/g)].map((m) => m[1]))
   assert.equal(brushes.size, 1, 'one brush for every mark of what came in')
@@ -322,6 +326,9 @@ test('the days, rendered: a table with its caption and weekdays, a button per da
   assert.match(out, /data-state="today"/)
   const cal = calendarModel(facts, '2026-11', 1, TODAY)
   assert.equal(out.match(/class="fz-blot-body"/g)?.length, cal.spentDays)
+  // Each blot is filled by the light of a day (an even wash by day, a small light by night: finanzas-meses.css).
+  assert.equal(out.match(/class="fz-blot-body" d="[^"]+" fill="url\(#[^)]+d\)"/g)?.length, cal.spentDays)
+  assert.match(out, /<radialGradient id="[^"]+d" cx="0.5" cy="0.5" r="0.5"><stop offset="0" class="fz-glow-core"><\/stop><stop offset="0.55" class="fz-glow-mid"><\/stop><stop offset="1" class="fz-glow-rim"><\/stop><\/radialGradient>/)
   assert.match(out, /class="fz-reading-label">noviembre</)
   assert.match(out, /en \d+ días con gasto/)
   assert.doesNotMatch(out, /\bfilter=|<filter/)

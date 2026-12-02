@@ -1,7 +1,7 @@
 import { categoryLabels, formatShare, formatValue } from './format.ts'
 import { linear, stack, waterfall, type Curve } from './geometry.ts'
 import { comboBar, FALL, ONE, seriesTones } from './tones.ts'
-import type { BarChart, Chart, ComboChart, FunnelChart, HistogramChart, LineChart, ProgressChart, Target, ValueFormat, WaterfallChart } from './types.ts'
+import type { BarChart, Chart, ComboChart, FunnelChart, HistogramChart, Kpi, KpiChart, LineChart, ProgressChart, Target, ValueFormat, WaterfallChart } from './types.ts'
 
 /*
  * What a drawn chart may say, before a single mark is placed: which charts are pictures at all, and for each the
@@ -56,6 +56,35 @@ export function drawn(c: Chart): boolean {
     default:
       return false
   }
+}
+
+/**
+ * A line or an area with values at a single moment (the first day of a month, before the second has come) is no line
+ * yet: a lonely dot on an empty grid. It is said as figures instead, one for each series with a value, its moment
+ * beside its name, in the chart's own format and under its own title.
+ */
+export function asFigures(c: Chart, locale: string): KpiChart | undefined {
+  if (c.type !== 'line' && c.type !== 'area') return undefined
+  const labels = list(c.labels).map(String)
+  const series = list(c.series).filter((x) => x && Array.isArray(x.values))
+  const at = new Set<number>()
+  for (const x of series) x.values.forEach((v, i) => finite(v) && i < labels.length && at.add(i))
+  if (at.size !== 1) return undefined
+  const [i] = [...at] as [number]
+  const moment = categoryLabels(labels, locale)[i]!
+  // A bare number («1», the first day) says nothing beside a name without the axis's own word («Día 1»): it is left out.
+  const when = c.xLabel ? `${c.xLabel} ${moment}` : /^\s*\d+\s*$/.test(moment) ? undefined : moment
+  const format: ValueFormat = {}
+  if (c.format !== undefined) format.format = c.format
+  if (c.currency !== undefined) format.currency = c.currency
+  if (c.unit !== undefined) format.unit = c.unit
+  if (c.decimals !== undefined) format.decimals = c.decimals
+  const items = series.flatMap((x): Kpi[] => (finite(x.values[i]) ? [{ ...format, label: String(x.name || c.title || ''), value: x.values[i] as number, ...(when ? { note: when } : {}) }] : []))
+  const out: KpiChart = { ...format, type: 'kpi', items }
+  if (c.title !== undefined) out.title = c.title
+  if (c.subtitle !== undefined) out.subtitle = c.subtitle
+  if (c.caption !== undefined) out.caption = c.caption
+  return out
 }
 
 // ── Categories across, values up: bars, lines, areas, both; a histogram; a waterfall ──

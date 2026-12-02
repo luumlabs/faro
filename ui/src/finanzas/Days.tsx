@@ -392,7 +392,7 @@ function Calendar({ cal, facts, lens, dispatch, width, look }: { cal: CalendarMo
         {blots.map((b, i) =>
           b ? (
             <g key={b.day} className="fz-blot" data-picked={single === b.day ? '' : undefined} style={enter ? ({ '--i': i } as CSSProperties) : undefined}>
-              <path className="fz-blot-body" d={b.body} />
+              <path className="fz-blot-body" d={b.body} fill={`url(#${uid}d)`} />
               <path className="fz-blot-pool" d={b.pool} />
             </g>
           ) : null,
@@ -401,6 +401,13 @@ function Calendar({ cal, facts, lens, dispatch, width, look }: { cal: CalendarMo
           <rect className="fz-held-brush" x={held.x + blot.x - Math.min(22, Math.max(7, cw * 0.4))} y={held.y + brushY} width={Math.min(44, Math.max(14, cw * 0.8))} height={2.5} rx={1.25} fill={`url(#${uid}p)`} />
         )}
         <defs>
+          {/* Each day's blot, its own light: by day an even wash of ink (its three stops alike); by night, light that
+              fades towards its edge (styles/finanzas-meses.css), never a grey stone. */}
+          <radialGradient id={`${uid}d`} cx="0.5" cy="0.5" r="0.5">
+            <stop offset="0" className="fz-glow-core" />
+            <stop offset="0.55" className="fz-glow-mid" />
+            <stop offset="1" className="fz-glow-rim" />
+          </radialGradient>
           <linearGradient id={`${uid}p`} x1="0" x2="1" y1="0" y2="0">
             <stop offset="0" stopColor="var(--ink)" stopOpacity="0" />
             <stop offset="0.12" stopColor="var(--ink)" stopOpacity="1" />

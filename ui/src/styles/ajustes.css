@@ -788,6 +788,28 @@ button.aj-line:active {
   display: block;
   overflow: visible;
 }
+/*
+ * De noche, la aguada de cada dibujo toma los pigmentos que alumbran (tokens.css --glow-*), rebajados y sumando luz: con
+ * los de día, casi negros sobre la hoja, solo quedaba la tinta y los dibujos parecían iconos de línea.
+ */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .setting-wash {
+    --wash-sea: var(--glow-sea);
+    --wash-light: var(--glow-light);
+    --wash-sand: var(--glow-sand);
+    --wash-rose: var(--glow-rose);
+    opacity: 0.4;
+    mix-blend-mode: screen;
+  }
+}
+:root[data-theme='dark'] .setting-wash {
+  --wash-sea: var(--glow-sea);
+  --wash-light: var(--glow-light);
+  --wash-sand: var(--glow-sand);
+  --wash-rose: var(--glow-rose);
+  opacity: 0.4;
+  mix-blend-mode: screen;
+}
 .aj-entry-what {
   display: grid;
   gap: 2px;

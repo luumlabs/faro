@@ -234,6 +234,11 @@
 .plot-kpis .plot-delta.bad {
   color: var(--warn);
 }
+/* Una cifra sola (o el único día de una línea: plot.ts `asFigures`) tiene la página para ella: más grande. */
+.plot-kpis > div:only-child dd {
+  font-size: 2.25rem;
+  line-height: 1.1;
+}
 
 :root[data-still] .plot {
   animation: none;

@@ -277,6 +277,16 @@ function Chart({ model, lens, dispatch, today, width, look }: { model: MonthsMod
             <stop offset="0.8" stopColor="var(--ink-soft)" stopOpacity="1" />
             <stop offset="1" stopColor="var(--ink-soft)" stopOpacity="0.35" />
           </linearGradient>
+          {/* The water of each column: by day an even wash (its two stops alike); by night, light at the top of what
+              went out that fades towards the foot (styles/finanzas-meses.css), never a grey slab. */}
+          <linearGradient id={`${uid}w`} x1="0" x2="0" y1="0" y2="1">
+            <stop offset="0" className="fz-wash-top" />
+            <stop offset="1" className="fz-wash-foot" />
+          </linearGradient>
+          <linearGradient id={`${uid}s`} x1="0" x2="0" y1="0" y2="1">
+            <stop offset="0" className="fz-sea-top" />
+            <stop offset="1" className="fz-sea-foot" />
+          </linearGradient>
         </defs>
         <line className="fz-base" x1={PLOT.l} x2={W - PLOT.r} y1={base} y2={base} />
         {shapes.map((s, i) => {
@@ -286,13 +296,13 @@ function Chart({ model, lens, dispatch, today, width, look }: { model: MonthsMod
             <g key={c.month} className="fz-mcol" data-start={c.partial === 'start' ? '' : undefined} data-off={held && !inside[i] ? '' : undefined} style={enter ? ({ '--i': i } as CSSProperties) : undefined}>
               {p.wash && (
                 <g className="fz-mwash">
-                  <path className="fz-mwash-body" d={p.wash.body} />
+                  <path className="fz-mwash-body" d={p.wash.body} fill={`url(#${uid}w)`} />
                   <path className="fz-mwash-pool" d={p.wash.pool} />
                 </g>
               )}
               {p.sea && (
                 <g className="fz-msea">
-                  <path className="fz-msea-body" d={p.sea.body} />
+                  <path className="fz-msea-body" d={p.sea.body} fill={`url(#${uid}s)`} />
                   <path className="fz-msea-pool" d={p.sea.pool} />
                 </g>
               )}
