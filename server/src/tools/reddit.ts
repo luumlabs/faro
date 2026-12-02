@@ -1,6 +1,7 @@
 import { truncate } from '../util.ts'
 import { decodeEntities } from '../services/html-text.ts'
 import type { SearchHit } from './web-research.ts'
+import { withinBudget } from './search-budget.ts'
 
 /*
  * Fast, advanced Reddit research engine for Faro and its terminal CLI.
@@ -59,9 +60,9 @@ export interface RedditPost {
   id: string
   subreddit: string
   title: string
-  author: string
-  score: number
-  numComments: number
+  author?: string
+  score?: number
+  numComments?: number
   createdUtc: number
   selftext: string
   permalink: string
@@ -105,6 +106,7 @@ export interface RedditSearchOptions {
   limit?: number
   signal?: AbortSignal
   /** Global `site:reddit.com` thread URL discovery injected by web-research.ts. */
+  acceptUrl?: (url: string) => boolean
   discoverUrls?: (query: string, opts: { recency?: RedditTime; limit?: number; signal?: AbortSignal }) => Promise<SearchHit[]>
 }
 
@@ -117,6 +119,7 @@ export interface RedditResult {
   sourcesUsed: string[]
   markdown: string
   note?: string
+  limited?: boolean
 }
 
 /** Valid subreddit name (`r/LocalLLaMA` or `LocalLLaMA` -> `LocalLLaMA`). Returns undefined if unsafe/invalid. */
@@ -148,11 +151,15 @@ export function extractRedditPostId(raw: string): string | undefined {
   const s = String(raw ?? '').trim()
   if (!s) return undefined
   if (/^[a-z0-9]{5,10}$/i.test(s) && !/^https?$/i.test(s)) return s.toLowerCase()
-  const fromComments = s.match(/(?:^|\/\/(?:[a-z0-9-]+\.)?reddit\.com)\/(?:r\/[A-Za-z0-9_]+\/)?comments\/([a-z0-9]{5,10})(?:[/?#]|$)/i)
-  if (fromComments) return fromComments[1]!.toLowerCase()
-  const fromShort = s.match(/(?:^|\/\/)redd\.it\/([a-z0-9]{5,10})(?:[/?#]|$)/i)
-  if (fromShort) return fromShort[1]!.toLowerCase()
-  return undefined
+  try {
+    const u = new URL(s, 'https://www.reddit.com')
+    if (!/^https?:$/.test(u.protocol) || u.username || u.password) return undefined
+    if (u.hostname === 'redd.it') return /^\/([a-z0-9]{5,10})\/?$/i.exec(u.pathname)?.[1]?.toLowerCase()
+    if (u.hostname !== 'reddit.com' && !u.hostname.endsWith('.reddit.com')) return undefined
+    return /^\/(?:r\/[A-Za-z0-9_]+\/)?comments\/([a-z0-9]{5,10})(?:\/|$)/i.exec(u.pathname)?.[1]?.toLowerCase()
+  } catch {
+    return undefined
+  }
 }
 
 /** Extracts any explicit `r/<name>` mentions embedded in a query. */
@@ -222,8 +229,8 @@ function canonicalRedditUrl(permalink: string | undefined, subreddit: string | u
 function normalizePost(raw: any): RedditPost | undefined {
   const id = String(raw?.id ?? '').trim().toLowerCase()
   const title = cleanBody(raw?.title, 300)
-  if (!id || !title) return undefined
-  const subreddit = String(raw?.subreddit ?? '').trim() || 'reddit'
+  if (!/^[a-z0-9]{5,10}$/.test(id) || !title) return undefined
+  const subreddit = cleanSubreddit(raw?.subreddit) ?? 'reddit'
   const permalink = typeof raw?.permalink === 'string' ? raw.permalink : undefined
   const url = canonicalRedditUrl(permalink, subreddit, id)
   const rawExternal = typeof raw?.url === 'string' && /^https?:\/\//i.test(raw.url) && !/^https?:\/\/([a-z0-9-]+\.)?reddit\.com\//i.test(raw.url) ? raw.url : undefined
@@ -231,9 +238,9 @@ function normalizePost(raw: any): RedditPost | undefined {
     id,
     subreddit,
     title,
-    author: String(raw?.author ?? '[unknown]'),
-    score: Number.isFinite(Number(raw?.score)) ? Number(raw.score) : 0,
-    numComments: Number.isFinite(Number(raw?.num_comments)) ? Number(raw.num_comments) : 0,
+    author: typeof raw?.author === 'string' ? raw.author : undefined,
+    score: typeof raw?.score === 'number' && Number.isFinite(raw.score) ? raw.score : undefined,
+    numComments: typeof raw?.num_comments === 'number' && Number.isFinite(raw.num_comments) ? raw.num_comments : undefined,
     createdUtc: Number.isFinite(Number(raw?.created_utc)) ? Number(raw.created_utc) : 0,
     selftext: cleanBody(raw?.selftext, 1800),
     permalink: permalink ?? `/r/${subreddit}/comments/${id}/`,
@@ -243,7 +250,7 @@ function normalizePost(raw: any): RedditPost | undefined {
   }
 }
 
-/** Polite queued GET to Arctic Shift API with automatic backoff on 422/429. Never throws on HTTP errors. */
+/** Polite queued GET to Arctic Shift API with automatic backoff on HTTP 429. Never throws on HTTP errors. */
 async function arcticGet(path: string, params: Record<string, string | number | undefined>, signal?: AbortSignal): Promise<{ ok: boolean; data: any[]; rateLimited?: boolean; status?: number }> {
   const qs = new URLSearchParams()
   for (const [k, v] of Object.entries(params)) {
@@ -252,6 +259,7 @@ async function arcticGet(path: string, params: Record<string, string | number | 
   const url = `${ARCTIC_BASE}${path}?${qs.toString()}`
   let went = false
   const task = arctic.turn.then(async () => {
+    signal?.throwIfAborted()
     if (Date.now() < arctic.restsUntil) return { ok: false, data: [], rateLimited: true, status: 429 }
     went = true
     const reqSignal = signal ? AbortSignal.any([signal, AbortSignal.timeout(9_000)]) : AbortSignal.timeout(9_000)
@@ -260,14 +268,18 @@ async function arcticGet(path: string, params: Record<string, string | number | 
       redirect: 'error',
       signal: reqSignal,
     })
-    if (res.status === 422 || res.status === 429) {
-      arctic.restsUntil = Date.now() + arctic.restMs
+    const overloaded = res.status === 422 && /slow down|rate limit/i.test(await res.text())
+    if (res.status === 429 || overloaded) {
+      const retry = res.headers.get('retry-after')
+      const seconds = retry && /^\d+$/.test(retry) ? Number(retry) : undefined
+      const until = seconds !== undefined ? Date.now() + seconds * 1_000 : Date.parse(retry ?? '')
+      arctic.restsUntil = Math.max(Date.now() + arctic.restMs, Number.isFinite(until) ? until : 0)
       return { ok: false, data: [], rateLimited: true, status: res.status }
     }
     if (!res.ok) return { ok: false, data: [], status: res.status }
     const json: any = await res.json().catch(() => null)
-    const rows = Array.isArray(json?.data) ? json.data : []
-    return { ok: true, data: rows, status: res.status }
+    if (!Array.isArray(json?.data)) return { ok: false, data: [], status: res.status }
+    return { ok: true, data: json.data, status: res.status }
   })
   arctic.turn = task
     .catch(() => undefined)
@@ -365,19 +377,21 @@ function scorePost(post: RedditPost, query: string, sort: RedditSort, nowSec: nu
     }
   }
   const coverage = tokens.length ? matched / tokens.length : 1
-  const engagement = Math.log1p(Math.max(0, post.score)) * 0.65 + Math.log1p(Math.max(0, post.numComments)) * 0.55
+  const engagement = Math.log1p(Math.max(0, post.score ?? 0)) * 0.65 + Math.log1p(Math.max(0, post.numComments ?? 0)) * 0.55
   const ageDays = post.createdUtc > 0 ? Math.max(0, (nowSec - post.createdUtc) / 86_400) : 365
   const freshness = 1 / (1 + ageDays / 45)
-  if (sort === 'top') return post.score + (tokens.length ? textScore * 20 : 0)
+  if (sort === 'top') return (post.score ?? 0) + (tokens.length ? textScore * 20 : 0)
   if (sort === 'new') return post.createdUtc + (tokens.length ? coverage * 86_400 * 7 : 0)
-  if (sort === 'comments') return post.numComments + (tokens.length ? textScore * 10 : 0)
+  if (sort === 'comments') return (post.numComments ?? 0) + (tokens.length ? textScore * 10 : 0)
   if (sort === 'hot') return engagement * 2.5 + freshness * 6 + textScore
   // relevance
   return textScore * (0.6 + coverage) + engagement * 0.45 + freshness * 1.2
 }
 
 function matchesQuery(post: RedditPost, query: string): boolean {
-  const tokens = [...new Set(tokenize(query))]
+  const words = [...new Set(tokenize(query))]
+  const specific = words.filter((token) => token !== post.subreddit.toLowerCase())
+  const tokens = specific.length ? specific : words
   if (!tokens.length) return true
   const hay = `${post.title} ${post.selftext} ${post.flair ?? ''}`
     .toLowerCase()
@@ -387,12 +401,19 @@ function matchesQuery(post: RedditPost, query: string): boolean {
   return hits >= (tokens.length <= 2 ? 1 : Math.ceil(tokens.length * 0.45))
 }
 
+export function redditPostStats(post: RedditPost): string[] {
+  return [
+    ...(post.score !== undefined ? [`▲${post.score}`] : []),
+    ...(post.numComments !== undefined ? [`💬${post.numComments}`] : []),
+  ]
+}
+
 function formatPostLine(post: RedditPost, includeBody: boolean): string {
-  const stats = [`▲${post.score}`, `💬${post.numComments}`]
+  const stats = redditPostStats(post)
   const date = formatDate(post.createdUtc)
   if (date) stats.push(date)
   if (post.flair) stats.push(`[${post.flair}]`)
-  const lines = [`- [r/${post.subreddit}] ${post.title} (${stats.join(' · ')}) — ${post.url}`]
+  const lines = [`- [r/${post.subreddit}] ${post.title}${stats.length ? ` (${stats.join(' · ')})` : ''} — ${post.url}`]
   if (includeBody && post.selftext) {
     lines.push(`  ${post.selftext.replace(/\s+/g, ' ').slice(0, 320)}`)
   } else if (post.externalUrl) {
@@ -492,7 +513,7 @@ export async function runRedditResearch(opts: RedditSearchOptions): Promise<Redd
       ? [
           `# [r/${post.subreddit}] ${post.title}`,
           url,
-          `Autor: u/${post.author} · ▲${post.score} · 💬${post.numComments}${formatDate(post.createdUtc) ? ` · ${formatDate(post.createdUtc)}` : ''}${post.flair ? ` · [${post.flair}]` : ''}`,
+          [post.author && `u/${post.author}`, ...redditPostStats(post), formatDate(post.createdUtc), post.flair].filter(Boolean).join(' · '),
           ...(post.externalUrl ? [`Enlace del post: ${post.externalUrl}`] : []),
           ...(post.selftext ? ['', post.selftext] : []),
         ].join('\n')
@@ -525,7 +546,7 @@ export async function runRedditResearch(opts: RedditSearchOptions): Promise<Redd
         markdown: 'Para buscar dentro de comentarios indica `query` y al menos un `subreddit` (por ejemplo: `subreddit: "LocalLLaMA"`).',
       }
     }
-    const commentAfter = afterEpoch ?? nowSec - 60 * 86_400
+    const commentAfter = afterEpoch
     const allComments: RedditComment[] = []
     for (const sub of subs.slice(0, 2)) {
       const res = await arcticGet('/comments/search', { subreddit: sub, body: cleanQ, after: commentAfter, limit: Math.min(25, limit * 2), sort: 'desc' }, opts.signal)
@@ -534,6 +555,7 @@ export async function runRedditResearch(opts: RedditSearchOptions): Promise<Redd
         const body = cleanBody(raw?.body, 500)
         const author = String(raw?.author ?? '')
         if (!body || isBotAuthor(author)) continue
+        if (afterEpoch && !(Number(raw?.created_utc) >= afterEpoch && Number(raw.created_utc) <= nowSec)) continue
         const score = Number(raw?.score) || 0
         if (minScore !== undefined && score < minScore) continue
         const linkId = String(raw?.link_id ?? '').replace(/^t3_/, '')
@@ -576,99 +598,87 @@ export async function runRedditResearch(opts: RedditSearchOptions): Promise<Redd
   const explicitSubs = [...new Set([...parseSubreddits(opts.subreddit), ...extractSubredditsFromQuery(query)])]
   const cleanQ = query.replace(/(?:^|\s)\/?r\/[A-Za-z0-9_]{2,24}\b/gi, ' ').trim()
   const postMap = new Map<string, RedditPost>()
-  const webStubs = new Map<string, SearchHit>()
+  const postSources = new Map<string, Set<string>>()
+  let archiveUnavailable = false
 
-  const addPost = (p: RedditPost) => {
+  const addPost = (p: RedditPost, source: string) => {
     const existing = postMap.get(p.id)
-    if (!existing || p.score > existing.score || p.selftext.length > existing.selftext.length) {
+    if (opts.acceptUrl && !opts.acceptUrl(p.url)) return
+    const sources = postSources.get(p.id) ?? new Set<string>()
+    sources.add(source)
+    postSources.set(p.id, sources)
+    if (!existing || (p.score ?? -Infinity) > (existing.score ?? -Infinity) || (!existing.author && p.author)) {
       postMap.set(p.id, p)
     }
   }
 
-  // Path A: Global web discovery (`site:reddit.com ...`) -> batch-hydrate real scores & text via Arctic Shift!
-  if (action === 'search' && cleanQ && opts.discoverUrls) {
+  const discoverThreads = async () => {
+    if (action !== 'search' || !cleanQ || !opts.discoverUrls) return
     const sitePrefix = explicitSubs.length === 1 ? `site:reddit.com/r/${explicitSubs[0]}` : 'site:reddit.com'
     const hits = await opts.discoverUrls(`${sitePrefix} ${cleanQ}`, { recency: time, limit: Math.min(20, limit * 2), signal: opts.signal }).catch(() => [])
-    const discoveredIds: string[] = []
+    if (opts.signal?.aborted) return
+    const ids = new Set<string>()
     for (const h of hits) {
       const id = extractRedditPostId(h.url)
-      if (!id) continue
-      discoveredIds.push(id)
-      if (!webStubs.has(id)) webStubs.set(id, h)
+      if (!id || !/^https?:\/\//i.test(h.url) || ids.has(id)) continue
+      ids.add(id)
+      const sub = h.url.match(/\/r\/([A-Za-z0-9_]{2,24})\//i)?.[1] ?? 'reddit'
+      addPost({
+        id, subreddit: sub,
+        title: h.title.replace(/\s*:\s*r\/[A-Za-z0-9_]+\s*$/i, '').trim() || h.title,
+        createdUtc: h.published ? Math.floor(Date.parse(h.published) / 1000) || 0 : 0,
+        selftext: h.snippet,
+        permalink: new URL(h.url).pathname,
+        url: h.url,
+      }, 'web-reddit-discovery')
     }
-    if (discoveredIds.length) {
-      sourcesUsed.push('web-reddit-discovery')
-      const hydrated = await hydrateRedditPosts(discoveredIds, opts.signal)
-      if (hydrated.length) sourcesUsed.push('arctic-shift:hydrate')
-      for (const p of hydrated) addPost(p)
-      // Keep unhydrated discovered threads as fallback stubs so we never lose brand-new posts not yet archived.
-      for (const [id, h] of webStubs.entries()) {
-        if (postMap.has(id)) continue
-        const subMatch = h.url.match(/\/r\/([A-Za-z0-9_]{2,24})\//i)
-        addPost({
-          id,
-          subreddit: subMatch?.[1] ?? 'reddit',
-          title: h.title.replace(/\s*:\s*r\/[A-Za-z0-9_]+\s*$/i, '').trim() || h.title,
-          author: 'reddit',
-          score: 0,
-          numComments: 0,
-          createdUtc: h.published ? Math.floor(Date.parse(h.published) / 1000) || 0 : 0,
-          selftext: h.snippet,
-          permalink: `/r/${subMatch?.[1] ?? 'reddit'}/comments/${id}/`,
-          url: h.url,
+    if (!ids.size) return
+    for (const p of await hydrateRedditPosts([...ids], opts.signal)) {
+      if (ids.has(p.id)) addPost(p, 'arctic-shift:hydrate')
+    }
+  }
+
+  const searchArchive = async () => {
+    const targetSubs = [...explicitSubs]
+    if (!targetSubs.length && action === 'search') {
+      const token = tokenize(cleanQ)[0]
+      if (!token || token.length < 3) return
+      const communities = await arcticGet('/subreddits/search', { subreddit_prefix: token, limit: 4 }, opts.signal)
+      archiveUnavailable ||= !communities.ok
+      const picked = communities.data
+        .filter((s: any) => String(s?.display_name).toLowerCase() === token || Number(s?.subscribers) >= 5_000)
+        .sort((a: any, b: any) => {
+          const exact = (s: any) => Number(String(s?.display_name).toLowerCase() === token)
+          return exact(b) - exact(a) || Number(b?.subscribers || 0) - Number(a?.subscribers || 0)
         })
-      }
+        .map((s: any) => cleanSubreddit(s?.display_name ?? ''))
+        .filter((s): s is string => !!s)
+        .slice(0, 2)
+      targetSubs.push(...picked)
     }
-  }
-
-  // Path B: Direct Arctic Shift subreddit listings (when subreddits are named OR auto-discovered for niche topics!)
-  let targetSubs = [...explicitSubs]
-  if (!targetSubs.length && action === 'search' && postMap.size < Math.min(4, limit) && cleanQ) {
-    // Auto-discover matching subreddits for the first strong keyword (e.g., "espresso" -> r/espresso).
-    const firstToken = tokenize(cleanQ)[0]
-    if (firstToken && firstToken.length >= 3) {
-      const foundSubs = await arcticGet('/subreddits/search', { subreddit_prefix: firstToken, limit: 4 }, opts.signal)
-      if (foundSubs.ok) {
-        const picked = foundSubs.data
-          .filter((s: any) => (Number(s?.subscribers) || 0) >= 5_000)
-          .sort((a: any, b: any) => (Number(b?.subscribers) || 0) - (Number(a?.subscribers) || 0))
-          .map((s: any) => cleanSubreddit(s?.display_name ?? ''))
-          .filter((s): s is string => !!s)
-          .slice(0, 2)
-        targetSubs.push(...picked)
-      }
-    }
-  }
-
-  if (targetSubs.length) {
     for (const sub of targetSubs.slice(0, 3)) {
-      const res = await arcticGet('/posts/search', { subreddit: sub, limit: 100, sort: 'desc' }, opts.signal)
-      if (res.ok) sourcesUsed.push(`arctic-shift:r/${sub}`)
+      if (opts.signal?.aborted) return
+      const res = await arcticGet('/posts/search', { subreddit: sub, after: afterEpoch, limit: 100, sort: 'desc' }, opts.signal)
+      archiveUnavailable ||= !res.ok
       for (const raw of res.data) {
         const post = normalizePost(raw)
-        if (!post) continue
-        if (action === 'search' && cleanQ && !matchesQuery(post, cleanQ)) continue
-        addPost(post)
+        if (!post || (action === 'search' && cleanQ && !matchesQuery(post, cleanQ))) continue
+        addPost(post, `arctic-shift:r/${sub}`)
       }
     }
   }
 
+  const discovery = Promise.all([searchArchive(), discoverThreads()]).then(() => undefined)
+  if (opts.signal) await withinBudget(discovery, opts.signal, undefined)
+  else await discovery
+
   // Apply time window, minScore, subreddit allowlist and ranking
-  let ranked = [...postMap.values()].filter((p) => {
+  const ranked = [...postMap.values()].filter((p) => {
     if (explicitSubs.length && !explicitSubs.some((s) => s.toLowerCase() === p.subreddit.toLowerCase())) return false
-    if (afterEpoch && p.createdUtc > 0 && p.createdUtc < afterEpoch) return false
-    if (minScore !== undefined && p.score < minScore) return false
+    if (afterEpoch && (p.createdUtc < afterEpoch || p.createdUtc > nowSec)) return false
+    if (minScore !== undefined && (p.score === undefined || p.score < minScore)) return false
     return true
   })
-
-  // If strict time window dropped everything from discovered threads, relax time filter rather than returning empty.
-  if (!ranked.length && postMap.size > 0 && afterEpoch) {
-    ranked = [...postMap.values()].filter((p) => {
-      if (explicitSubs.length && !explicitSubs.some((s) => s.toLowerCase() === p.subreddit.toLowerCase())) return false
-      if (minScore !== undefined && p.score < minScore) return false
-      return true
-    })
-  }
 
   for (const p of ranked) p.relevance = scorePost(p, cleanQ, sort, nowSec)
   ranked.sort((a, b) => (b.relevance ?? 0) - (a.relevance ?? 0))
@@ -676,9 +686,11 @@ export async function runRedditResearch(opts: RedditSearchOptions): Promise<Redd
 
   // Path C: Optional comment enrichment on top threads
   if (opts.includeComments && finalPosts.length) {
-    const toEnrich = finalPosts.filter((p) => p.numComments > 0 || p.score > 0).slice(0, Math.min(3, finalPosts.length))
+    const toEnrich = finalPosts.filter((p) => (p.numComments ?? 0) > 0 || (p.score ?? 0) > 0).slice(0, Math.min(3, finalPosts.length))
     for (const p of toEnrich) {
-      const tree = await fetchRedditCommentTree(p.id, 30, opts.signal)
+      if (opts.signal?.aborted) break
+      const work = fetchRedditCommentTree(p.id, 30, opts.signal)
+      const tree = opts.signal ? await withinBudget(work, opts.signal, []) : await work
       if (tree.length) p.topComments = tree.slice(0, 3)
     }
   }
@@ -691,8 +703,11 @@ export async function runRedditResearch(opts: RedditSearchOptions): Promise<Redd
       comments: [],
       subreddits: [],
       urls: [],
-      sourcesUsed,
-      markdown: `Sin resultados en Reddit para «${cleanQ || opts.subreddit || ''}»${scope}. Prueba con términos más amplios, otro subreddit o \`action: "subreddits"\` para descubrir comunidades.`,
+      sourcesUsed: [],
+      limited: Boolean(archiveUnavailable || opts.signal?.aborted),
+      markdown: archiveUnavailable || opts.signal?.aborted
+        ? 'No se pudo completar la consulta a las fuentes de Reddit.'
+        : `Sin resultados en Reddit para «${cleanQ || opts.subreddit || ''}»${scope}.`,
     }
   }
 
@@ -710,7 +725,7 @@ export async function runRedditResearch(opts: RedditSearchOptions): Promise<Redd
     comments: finalPosts.flatMap((p) => p.topComments ?? []),
     subreddits: [],
     urls: finalPosts.map((p) => p.url),
-    sourcesUsed: [...new Set(sourcesUsed)],
+    sourcesUsed: [...new Set(finalPosts.flatMap((p) => [...(postSources.get(p.id) ?? [])]))],
     markdown: truncate(md, 16_000),
   }
 }

@@ -9,8 +9,8 @@ process.env.FARO_DISABLE_CLI_SEARCH = '1'
 
 const { App } = await import('../src/app.ts')
 const { webTools, duck, arctic, webEngines, extractPageMarkdown } = await import('../src/tools/web.ts')
-const { fuseAndRank, cleanDomainFilter, detectLang } = await import('../src/tools/web-research.ts')
-const { extractRedditPostId, parseSubreddits, cleanSubreddit } = await import('../src/tools/reddit.ts')
+const { fuseAndRank, cleanDomainFilter, detectLang, runWebResearch } = await import('../src/tools/web-research.ts')
+const { extractRedditPostId, parseSubreddits, cleanSubreddit, runRedditResearch } = await import('../src/tools/reddit.ts')
 
 const dirs: string[] = []
 after(() => {
@@ -273,4 +273,202 @@ test('extractPageMarkdown: strips chrome and preserves metadata, headings, code 
   assert.match(extracted.text, /## Fusión de resultados/)
   assert.match(extracted.text, /const score = weight/)
   assert.doesNotMatch(extracted.text, /Copyright 2026/)
+})
+
+
+test('Reddit obeys domain and date filters and credits only retained evidence in every web search scale', async (t) => {
+  const { app, ctx } = makeEnv()
+  const now = Math.floor(Date.now() / 1000)
+  const rows = [
+    { id: 'new123', title: 'Recent SQLite checkpoint', created_utc: now - 60 },
+    { id: 'old123', title: 'Old SQLite checkpoint', created_utc: 946684800 },
+    { id: 'nil123', title: 'Undated SQLite checkpoint' },
+  ].map((row) => ({ ...row, subreddit: 'sqlite', selftext: 'SQLite checkpoint sample.' }))
+  let archiveCalls = 0
+  t.mock.method(globalThis, 'fetch', async (input: unknown) => {
+    const u = new URL(String(input))
+    if (u.pathname === '/api/posts/search') {
+      archiveCalls++
+      return Response.json({ data: rows })
+    }
+    return Response.json({})
+  })
+  try {
+    for (const scale of ['quick', 'standard', 'deep', 'exhaustive'] as const) {
+      const result = await runWebResearch({ query: 'r/sqlite checkpoint', queries: ['second angle'], scale, recency: 'day', extractTop: 0 })
+      assert.deepEqual(result.sourcesUsed, ['reddit'], scale)
+      assert.equal(result.redditStatus, 'matched')
+      assert.deepEqual(result.urls, ['https://www.reddit.com/r/sqlite/comments/new123/'], scale)
+      assert.doesNotMatch(result.content, /Undated|Old SQLite/)
+    }
+    assert.equal(archiveCalls, 4, 'one complementary search per primary query')
+    const explicit = await tool('web_search').run({ query: 'r/sqlite checkpoint', focus: 'reddit', recency: 'day' }, ctx())
+    assert.deepEqual(explicit.searchUrls, ['https://www.reddit.com/r/sqlite/comments/new123/'])
+    assert.doesNotMatch(explicit.content, /Old SQLite|Undated|▲0|💬0/)
+    const all = await runWebResearch({ query: 'r/sqlite checkpoint', focus: 'reddit', recency: 'any' })
+    assert.equal(all.hits.length, 3)
+    const before = archiveCalls
+    for (const scope of [{ domains: ['example.org'] }, { excludeDomains: ['reddit.com'] }]) {
+      for (const focus of ['reddit', 'general'] as const) {
+        const filtered = await runWebResearch({ query: 'r/sqlite checkpoint', focus, ...scope })
+        assert.deepEqual(filtered.urls, [])
+        assert.deepEqual(filtered.sourcesUsed, [])
+        assert.equal(filtered.redditStatus, 'excluded')
+        assert.doesNotMatch(filtered.content, /Recent SQLite|Old SQLite|Undated/)
+      }
+    }
+    assert.equal(archiveCalls, before)
+    rows.length = 0
+    const missing = await runWebResearch({ query: 'r/sqlite checkpoint', focus: 'reddit' })
+    assert.deepEqual(missing.sourcesUsed, [])
+    assert.deepEqual(missing.hits, [])
+    assert.equal(missing.redditStatus, 'empty')
+  } finally {
+    await app.stop().catch(() => undefined)
+  }
+})
+
+test('Reddit keeps archive hits while the index stalls and never invents engagement for index-only evidence', async (t) => {
+  const { app } = makeEnv()
+  t.mock.method(globalThis, 'fetch', async (input: unknown) => {
+    if (String(input).includes('/posts/search?')) {
+      return Response.json({ data: [{ id: 'one111', subreddit: 'sqlite', title: 'SQLite checkpoint from archive' }] })
+    }
+    return Response.json({ data: [] })
+  })
+  try {
+    const ctl = new AbortController()
+    const timer = setTimeout(() => ctl.abort(), 30)
+    const kept = await runRedditResearch({ query: 'r/sqlite checkpoint', time: 'all', signal: ctl.signal, discoverUrls: () => new Promise(() => {}) })
+    clearTimeout(timer)
+    assert.equal(kept.posts[0]?.id, 'one111')
+    assert.deepEqual(kept.sourcesUsed, ['arctic-shift:r/sqlite'])
+    const result = await runRedditResearch({ query: 'checkpoint', time: 'all', discoverUrls: async () => [
+      { url: 'https://www.reddit.com/r/storage/comments/two222/checkpoint/', title: 'Checkpoint', snippet: 'A public index entry.', source: 'brave' },
+      { url: 'https://example.org/fake//www.reddit.com/r/storage/comments/bad333/', title: 'Wrong host', snippet: '', source: 'brave' },
+    ] })
+    assert.deepEqual(result.posts.map((p) => p.id), ['two222'])
+    assert.deepEqual(result.sourcesUsed, ['web-reddit-discovery'])
+    assert.equal(result.posts[0]?.score, undefined)
+    assert.equal(result.posts[0]?.author, undefined)
+    assert.doesNotMatch(result.markdown, /▲0|💬0/)
+    assert.equal(extractRedditPostId('https://example.org//www.reddit.com/r/test/comments/abc123/'), undefined)
+  } finally {
+    await app.stop().catch(() => undefined)
+  }
+})
+
+test('quick and standard return independent evidence while a slow provider is cancelled', async (t) => {
+  const { app } = makeEnv()
+  const sources = ['one.example', 'two.example', 'three.example', 'four.example', 'five.example', 'six.example']
+  let cancellations = 0
+  t.mock.method(globalThis, 'fetch', async (input: unknown, init?: RequestInit) => {
+    const u = new URL(String(input))
+    if (u.hostname === 'hn.algolia.com') return Response.json({
+      hits: sources.map((host) => ({ title: 'SQLite checkpoint guide', url: `https://${host}/checkpoint`, objectID: host, story_text: 'Checkpoints.' })),
+    })
+    if (u.hostname.endsWith('wikipedia.org')) return new Promise<Response>((resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => { cancellations++; reject(new DOMException('Stopped', 'AbortError')) }, { once: true })
+    })
+    return Response.json({})
+  })
+  try {
+    for (const scale of ['quick', 'standard'] as const) {
+      const start = performance.now()
+      const result = await runWebResearch({ query: 'SQLite checkpoint', scale, excludeDomains: ['reddit.com'] })
+      assert.equal(result.urls.length, 6)
+      assert.deepEqual(result.sourcesUsed, ['hackernews'])
+      assert.ok(performance.now() - start < 3_000)
+    }
+    assert.equal(cancellations, 2)
+  } finally {
+    await app.stop().catch(() => undefined)
+  }
+})
+
+test('explicit recency in general search requires a dated source inside the requested window', () => {
+  const hit = { title: 'Query', snippet: 'Evidence', source: 'index' }
+  const dates = [new Date().toISOString(), '2000-01-01', undefined, '2100-01-01', 'invalid']
+  const hits = dates.map((published, i) => ({ ...hit, published, url: `https://example.org/${i}` }))
+  assert.deepEqual(fuseAndRank([hits], { query: 'Query', maxResults: 6, recency: 'day' }).map((h) => h.url), [hits[0]!.url])
+})
+
+test('specialist searches distinguish provider failures from valid empty results and use a bounded general fallback', async (t) => {
+  const { app } = makeEnv()
+  let mode: 'http' | 'invalid-response' | 'network' | 'empty' | 'recovered' = 'http'
+  let generalAttempts = 0
+  t.mock.method(globalThis, 'fetch', async (input: unknown) => {
+    const u = new URL(String(input))
+    const duckWeb = u.hostname.includes('duckduckgo')
+    if (duckWeb) generalAttempts++
+    if (mode === 'http' || (mode === 'recovered' && !duckWeb)) return new Response('offline', { status: 503 })
+    if (mode === 'network') throw new TypeError('network unavailable')
+    if (mode === 'invalid-response') return Response.json({ unexpected: 'shape' })
+    if (duckWeb) return new Response(mode === 'recovered'
+      ? '<a class="result__a" href="https://docs.example/guide">Checkpoint reference</a><a class="result__snippet">Test reference</a>'
+      : '<html><div class="no-results">No results.</div></html>')
+    if (u.hostname.includes('arxiv')) return new Response('<feed></feed>')
+    return Response.json({ query: { search: [] }, items: [], results: [], documents: [] })
+  })
+  try {
+    for (const focus of ['academic', 'code', 'reference'] as const) {
+      for (const outcome of ['http', 'invalid-response', 'network', 'empty', 'recovered'] as const) {
+        mode = outcome
+        const before = generalAttempts
+        const found = await runWebResearch({ query: 'Checkpoint reference', focus, scale: 'quick', excludeDomains: ['reddit.com'] })
+        assert.ok(generalAttempts > before, focus)
+        if (mode === 'empty') {
+          assert.equal(found.content, 'Sin resultados.')
+          assert.ok(!found.limited)
+        } else if (mode === 'recovered') {
+          assert.deepEqual(found.urls, ['https://docs.example/guide'])
+        } else {
+          assert.equal(found.limited, true, focus)
+          assert.equal(found.failure, mode, focus)
+          assert.doesNotMatch(found.content, /Sin resultados/)
+        }
+      }
+    }
+  } finally {
+    await app.stop().catch(() => undefined)
+  }
+})
+
+test('recency uses actual elapsed hours and excludes future timestamps on the same calendar day', () => {
+  const now = Date.now()
+  const hits = [1, 47, -1].map((hours, i) => ({
+    title: 'Example', url: `https://example.org/${i}`, source: 'source', snippet: 'Example.',
+    published: new Date(now - hours * 3_600_000).toISOString(),
+  }))
+  assert.deepEqual(fuseAndRank([hits], { query: 'example', maxResults: 5, recency: 'day' }).map((h) => h.url), [hits[0]!.url])
+})
+
+test('a stalled lookup during page extraction releases the caller when its budget ends', async (t) => {
+  const { app } = makeEnv()
+  const { default: dns } = await import('node:dns/promises')
+  const { syncBuiltinESMExports } = await import('node:module')
+  let started!: () => void
+  const reading = new Promise<void>((r) => { started = r })
+  const lookup = t.mock.method(dns, 'lookup', () => { started(); return new Promise(() => {}) })
+  syncBuiltinESMExports()
+  t.mock.method(globalThis, 'fetch', async (input: unknown) => {
+    if (String(input).includes('api.openalex.org')) return Response.json({ results: [{ id: 'https://publisher.example/article', title: 'Published source' }] })
+    return new Response('<feed></feed>')
+  })
+  const nativeTimeout = AbortSignal.timeout.bind(AbortSignal)
+  // Accelerate only the page budget; the caller and the overall search stay live.
+  t.mock.method(AbortSignal, 'timeout', (ms: number) => nativeTimeout(ms === 8_000 ? 50 : ms))
+  const keepAlive = setTimeout(() => {}, 1_500)
+  try {
+    const run = runWebResearch({ query: 'indexed title', focus: 'academic', scale: 'quick', extractTop: 1, excludeDomains: ['reddit.com'] })
+    await reading
+    const partial = await run
+    assert.deepEqual(partial.urls, ['https://publisher.example/article'])
+    assert.doesNotMatch(partial.content, /Lectura profunda/)
+  } finally {
+    clearTimeout(keepAlive)
+    lookup.mock.restore()
+    syncBuiltinESMExports()
+    await app.stop().catch(() => undefined)
+  }
 })

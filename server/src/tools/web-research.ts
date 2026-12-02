@@ -10,9 +10,10 @@ import { costOf } from '../providers/prices.ts'
 import { VENICE_SEARCH_FEE_USD } from '../providers/side-prices.ts'
 import { PREFERRED_GEMINI, geminiPrice } from '../providers/gemini.ts'
 import { truncate } from '../util.ts'
+import { withinBudget } from './search-budget.ts'
 import { safeFetch } from './netguard.ts'
 import { faroPorts, sandboxAvailable, sandboxed } from './seatbelt.ts'
-import { runRedditResearch, type RedditTime } from './reddit.ts'
+import { redditPostStats, runRedditResearch, type RedditPost, type RedditTime } from './reddit.ts'
 
 /*
  * Multi-scale, multi-source web research engine for Faro.
@@ -70,6 +71,8 @@ export interface SearchOutcome {
   urls: string[]
   hits: SearchHit[]
   sourcesUsed: string[]
+  redditStatus?: 'matched' | 'empty' | 'unavailable' | 'excluded'
+  failure?: 'http' | 'invalid-response' | 'network' | 'timeout' | 'rate-limit'
   scale: SearchScale
   focus: SearchFocus
   limited?: boolean
@@ -187,6 +190,30 @@ function combinedSignal(parent: AbortSignal | undefined, timeoutMs: number): Abo
   return parent ? AbortSignal.any([parent, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs)
 }
 
+function matchesDomains(url: string, domains?: string[], excluded?: string[]): boolean {
+  return (!domains?.length || domains.some((d) => hostMatches(url, d))) && !excluded?.some((d) => hostMatches(url, d))
+}
+
+class SearchHttpError extends Error {}
+
+function requireSearchResponse(res: Response): void {
+  if (!res.ok) throw new SearchHttpError(`El proveedor de búsqueda respondió HTTP ${res.status}.`)
+}
+
+function resultRows(value: unknown): any[] {
+  if (!Array.isArray(value)) throw new SyntaxError('El proveedor no devolvió una lista de resultados válida.')
+  return value
+}
+
+async function searchFeed(res: Response, root: 'rss' | 'feed'): Promise<string> {
+  requireSearchResponse(res)
+  const text = await res.text()
+  if (!new RegExp(`<${root}\\b[^>]*(?:/>|>[\\s\\S]*</${root}>)`, 'i').test(text)) {
+    throw new SyntaxError('El proveedor no devolvió el feed esperado.')
+  }
+  return text
+}
+
 function stripXmlCdata(s: string): string {
   return s.replace(/^<!\[CDATA\[([\s\S]*?)\]\]>$/, '$1')
 }
@@ -261,9 +288,9 @@ async function tavilySearch(
     redirect: 'error',
     signal: combinedSignal(opts.signal, 12_000),
   })
-  if (!res.ok) return undefined
+  requireSearchResponse(res)
   const json: any = await res.json().catch(() => null)
-  const rows: any[] = Array.isArray(json?.results) ? json.results : []
+  const rows: any[] = resultRows(json?.results)
   return rows
     .filter((r) => typeof r?.url === 'string' && /^https?:\/\//.test(r.url))
     .map((r) => ({
@@ -271,7 +298,7 @@ async function tavilySearch(
       url: String(r.url).trim(),
       snippet: cleanSnippet(r.content ?? '', 340),
       source: 'tavily',
-      ...(typeof r.published_date === 'string' && r.published_date ? { published: r.published_date.slice(0, 10) } : {}),
+      ...(typeof r.published_date === 'string' && r.published_date ? { published: r.published_date } : {}),
       weight: 1.45,
     }))
 }
@@ -295,9 +322,9 @@ async function braveApiSearch(
     redirect: 'error',
     signal: combinedSignal(opts.signal, 10_000),
   })
-  if (!res.ok) return undefined
+  requireSearchResponse(res)
   const json: any = await res.json().catch(() => null)
-  const rows: any[] = Array.isArray(json?.web?.results) ? json.web.results : []
+  const rows: any[] = resultRows(json?.web?.results ?? (json?.query && !json?.web ? [] : undefined))
   return rows
     .filter((r) => typeof r?.url === 'string' && /^https?:\/\//.test(r.url))
     .map((r) => ({
@@ -305,7 +332,7 @@ async function braveApiSearch(
       url: String(r.url).trim(),
       snippet: cleanSnippet(r.description ?? '', 320),
       source: 'brave',
-      ...(typeof r.page_age === 'string' && r.page_age ? { published: r.page_age.slice(0, 10) } : {}),
+      ...(typeof r.page_age === 'string' && r.page_age ? { published: r.page_age } : {}),
       weight: 1.4,
     }))
 }
@@ -334,9 +361,9 @@ async function exaApiSearch(
     redirect: 'error',
     signal: combinedSignal(opts.signal, 12_000),
   })
-  if (!res.ok) return undefined
+  requireSearchResponse(res)
   const json: any = await res.json().catch(() => null)
-  const rows: any[] = Array.isArray(json?.results) ? json.results : []
+  const rows: any[] = resultRows(json?.results)
   return rows
     .filter((r) => typeof r?.url === 'string' && /^https?:\/\//.test(r.url))
     .map((r) => ({
@@ -344,7 +371,7 @@ async function exaApiSearch(
       url: String(r.url).trim(),
       snippet: cleanSnippet(Array.isArray(r.highlights) ? r.highlights.join(' … ') : r.text ?? '', 340),
       source: 'exa',
-      ...(typeof r.publishedDate === 'string' && r.publishedDate ? { published: r.publishedDate.slice(0, 10) } : {}),
+      ...(typeof r.publishedDate === 'string' && r.publishedDate ? { published: r.publishedDate } : {}),
       weight: 1.4,
     }))
 }
@@ -405,9 +432,9 @@ async function searxngSearch(
     redirect: 'error',
     signal: combinedSignal(opts.signal, 10_000),
   })
-  if (!res.ok) return undefined
+  requireSearchResponse(res)
   const json: any = await res.json().catch(() => null)
-  const rows: any[] = Array.isArray(json?.results) ? json.results : []
+  const rows: any[] = resultRows(json?.results)
   return rows
     .filter((r) => typeof r?.url === 'string' && /^https?:\/\//.test(r.url))
     .slice(0, opts.limit)
@@ -416,7 +443,7 @@ async function searxngSearch(
       url: String(r.url).trim(),
       snippet: cleanSnippet(r.content ?? '', 300),
       source: 'searxng',
-      ...(typeof r.publishedDate === 'string' && r.publishedDate ? { published: r.publishedDate.slice(0, 10) } : {}),
+      ...(typeof r.publishedDate === 'string' && r.publishedDate ? { published: r.publishedDate } : {}),
       weight: 1.35,
     }))
 }
@@ -596,7 +623,7 @@ async function ddgsCliSearch(
   query: string,
   opts: { kind?: 'text' | 'news'; recency: SearchRecency; lang: 'es' | 'en'; limit: number; signal?: AbortSignal },
 ): Promise<SearchHit[]> {
-  if (!webEngines.cli || process.env.FARO_DISABLE_CLI_SEARCH === '1') return []
+  if (opts.signal?.aborted || !webEngines.cli || process.env.FARO_DISABLE_CLI_SEARCH === '1') return []
   if (!sandboxAvailable()) return []
   if (webEngines.cliActive >= webEngines.cliMax) return []
   const uvx = findExistingUvx(app)
@@ -678,7 +705,7 @@ async function ddgsCliSearch(
           url,
           snippet: cleanSnippet(r?.body ?? r?.snippet ?? '', 300),
           source: kind === 'news' ? 'ddgs-news' : 'ddgs',
-          ...(typeof r?.date === 'string' && r.date ? { published: r.date.slice(0, 10) } : {}),
+          ...(typeof r?.date === 'string' && r.date ? { published: r.date } : {}),
           weight: 1.25,
         }
       })
@@ -721,12 +748,16 @@ async function duckAsk(query: string, signal?: AbortSignal): Promise<{ hits: Sea
       urls: searchUrlsOf(hits.map((h) => h.url)),
     }
   }
-  return res.status === 202 || res.status === 429 || res.status === 403 || /anomaly/i.test(html) ? undefined : { hits: [], content: 'Sin resultados.', urls: [] }
+  if (res.status === 202 || res.status === 429 || res.status === 403 || /anomaly/i.test(html)) return undefined
+  requireSearchResponse(res)
+  if (!/no.results|no more results|sin resultados/i.test(html)) throw new SyntaxError('El buscador devolvió un formato desconocido.')
+  return { hits: [], content: 'Sin resultados.', urls: [] }
 }
 
 export function duckSearch(query: string, signal?: AbortSignal): Promise<{ hits: SearchHit[]; content: string; urls: string[]; limited?: boolean }> {
   let went = false
   const asked = duck.turn.then(async () => {
+    signal?.throwIfAborted()
     if (Date.now() < duck.restsUntil) return { hits: [], content: DUCK_RESTS, urls: [], limited: true }
     went = true
     const found = await duckAsk(query, signal)
@@ -746,9 +777,9 @@ async function wikipediaSearch(query: string, lang: 'es' | 'en', limit: number, 
   const host = lang === 'es' ? 'es.wikipedia.org' : 'en.wikipedia.org'
   const url = `https://${host}/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(query)}&utf8=&format=json&srlimit=${Math.min(6, limit)}`
   const res = await fetch(url, { headers: { 'user-agent': RESEARCH_UA }, signal: combinedSignal(signal, 6_000) })
-  if (!res.ok) return []
-  const json: any = await res.json().catch(() => null)
-  const rows: any[] = json?.query?.search ?? []
+  requireSearchResponse(res)
+  const json: any = await res.json()
+  const rows: any[] = resultRows(json?.query?.search)
   return rows.map((r) => {
     const slug = encodeURIComponent(String(r.title ?? '').replace(/ /g, '_'))
     return {
@@ -756,7 +787,7 @@ async function wikipediaSearch(query: string, lang: 'es' | 'en', limit: number, 
       url: `https://${host}/wiki/${slug}`,
       snippet: cleanSnippet(r.snippet ?? '', 260),
       source: 'wikipedia',
-      ...(typeof r.timestamp === 'string' ? { published: r.timestamp.slice(0, 10) } : {}),
+      ...(typeof r.timestamp === 'string' ? { published: r.timestamp } : {}),
       weight: 0.95,
     }
   })
@@ -767,8 +798,7 @@ async function googleNewsSearch(query: string, recency: SearchRecency, lang: 'es
   const locale = lang === 'es' ? 'hl=es-419&gl=US&ceid=US:es-419' : 'hl=en-US&gl=US&ceid=US:en'
   const url = `https://news.google.com/rss/search?q=${encodeURIComponent(query + when)}&${locale}`
   const res = await fetch(url, { headers: { 'user-agent': RESEARCH_UA, accept: 'application/rss+xml, text/xml' }, signal: combinedSignal(signal, 7_000) })
-  if (!res.ok) return []
-  const xml = await res.text()
+  const xml = await searchFeed(res, 'rss')
   const hits: SearchHit[] = []
   let from = 0
   while (hits.length < limit) {
@@ -786,7 +816,7 @@ async function googleNewsSearch(query: string, recency: SearchRecency, lang: 'es
     let published: string | undefined
     if (pubDate) {
       const t = Date.parse(pubDate)
-      if (Number.isFinite(t)) published = new Date(t).toISOString().slice(0, 10)
+      if (Number.isFinite(t)) published = new Date(t).toISOString()
     }
     hits.push({
       title,
@@ -803,8 +833,7 @@ async function googleNewsSearch(query: string, recency: SearchRecency, lang: 'es
 async function bingNewsSearch(query: string, limit: number, signal?: AbortSignal): Promise<SearchHit[]> {
   const url = `https://www.bing.com/news/search?q=${encodeURIComponent(query)}&format=rss`
   const res = await fetch(url, { headers: { 'user-agent': RESEARCH_UA, accept: 'application/rss+xml, text/xml' }, signal: combinedSignal(signal, 7_000) })
-  if (!res.ok) return []
-  const xml = await res.text()
+  const xml = await searchFeed(res, 'rss')
   const hits: SearchHit[] = []
   let from = 0
   while (hits.length < limit) {
@@ -823,7 +852,7 @@ async function bingNewsSearch(query: string, limit: number, signal?: AbortSignal
     let published: string | undefined
     if (pubDate) {
       const t = Date.parse(pubDate)
-      if (Number.isFinite(t)) published = new Date(t).toISOString().slice(0, 10)
+      if (Number.isFinite(t)) published = new Date(t).toISOString()
     }
     hits.push({
       title,
@@ -837,17 +866,18 @@ async function bingNewsSearch(query: string, limit: number, signal?: AbortSignal
   return hits
 }
 
-async function hackerNewsSearch(query: string, recency: SearchRecency, limit: number, signal?: AbortSignal): Promise<SearchHit[]> {
+async function hackerNewsSearch(query: string, recency: SearchRecency, limit: number, signal?: AbortSignal, headlinesOnly = false): Promise<SearchHit[]> {
   const endpoint = recency === 'day' || recency === 'week' ? 'search_by_date' : 'search'
   const days = recencyToDays(recency)
   const numeric = days ? `&numericFilters=created_at_i>${Math.floor(Date.now() / 1000) - days * 86_400}` : ''
-  const url = `https://hn.algolia.com/api/v1/${endpoint}?query=${encodeURIComponent(query)}&tags=story&hitsPerPage=${Math.min(12, limit)}${numeric}`
+  const url = `https://hn.algolia.com/api/v1/${endpoint}?query=${encodeURIComponent(query)}&tags=story&restrictSearchableAttributes=title,story_text,url&hitsPerPage=${Math.min(12, limit)}${numeric}`
   const res = await fetch(url, { headers: { 'user-agent': RESEARCH_UA }, signal: combinedSignal(signal, 6_000) })
-  if (!res.ok) return []
-  const json: any = await res.json().catch(() => null)
-  const rows: any[] = Array.isArray(json?.hits) ? json.hits : []
+  requireSearchResponse(res)
+  const json: any = await res.json()
+  const rows: any[] = resultRows(json?.hits)
   return rows
-    .filter((h) => h?.title)
+    .filter((h) => h?.title && (!headlinesOnly || !h._highlightResult ||
+      h._highlightResult.title?.matchedWords?.length || h._highlightResult.url?.matchedWords?.length))
     .map((h) => {
       const hnUrl = `https://news.ycombinator.com/item?id=${h.objectID}`
       const targetUrl = typeof h.url === 'string' && /^https?:\/\//.test(h.url) ? h.url : hnUrl
@@ -859,7 +889,7 @@ async function hackerNewsSearch(query: string, recency: SearchRecency, limit: nu
         snippet: cleanSnippet(h.story_text || `Discusión en Hacker News: ${hnUrl}`, 260),
         source: 'hackernews',
         meta: `HN ▲${pts} · 💬${coms}`,
-        ...(typeof h.created_at === 'string' ? { published: h.created_at.slice(0, 10) } : {}),
+        ...(typeof h.created_at === 'string' ? { published: h.created_at } : {}),
         weight: 1.15,
       }
     })
@@ -870,48 +900,50 @@ async function githubSearch(query: string, includeIssues: boolean, limit: number
   const tasks: Promise<SearchHit[]>[] = [
     fetch(`https://api.github.com/search/repositories?q=${encodeURIComponent(query)}&sort=stars&per_page=${Math.min(8, limit)}`, { headers, signal: combinedSignal(signal, 7_000) })
       .then(async (r) => {
-        if (!r.ok) return []
-        const j: any = await r.json().catch(() => null)
-        return (j?.items ?? []).map((it: any): SearchHit => ({
+        requireSearchResponse(r)
+        const j: any = await r.json()
+        return resultRows(j?.items).map((it: any): SearchHit => ({
           title: `${it.full_name} (GitHub)`,
           url: String(it.html_url),
           snippet: cleanSnippet(it.description ?? '', 260),
           source: 'github',
           meta: `★${Number(it.stargazers_count || 0).toLocaleString('en-US')}${it.language ? ` · ${it.language}` : ''}${it.license?.spdx_id ? ` · ${it.license.spdx_id}` : ''}`,
-          ...(typeof it.pushed_at === 'string' ? { published: it.pushed_at.slice(0, 10) } : {}),
+          ...(typeof it.pushed_at === 'string' ? { published: it.pushed_at } : {}),
           weight: 1.25,
         }))
-      })
-      .catch(() => []),
+      }),
   ]
   if (includeIssues) {
     tasks.push(
       fetch(`https://api.github.com/search/issues?q=${encodeURIComponent(query)}&per_page=${Math.min(5, limit)}`, { headers, signal: combinedSignal(signal, 7_000) })
         .then(async (r) => {
-          if (!r.ok) return []
-          const j: any = await r.json().catch(() => null)
-          return (j?.items ?? []).map((it: any): SearchHit => ({
+          requireSearchResponse(r)
+          const j: any = await r.json()
+          return resultRows(j?.items).map((it: any): SearchHit => ({
             title: cleanSnippet(it.title, 180),
             url: String(it.html_url),
             snippet: cleanSnippet(it.body ?? '', 240),
             source: 'github-issues',
             meta: `${it.state ?? 'open'} · 💬${Number(it.comments || 0)}`,
-            ...(typeof it.updated_at === 'string' ? { published: it.updated_at.slice(0, 10) } : {}),
+            ...(typeof it.updated_at === 'string' ? { published: it.updated_at } : {}),
             weight: 1.05,
           }))
-        })
-        .catch(() => []),
+        }),
     )
   }
-  return (await Promise.all(tasks)).flat()
+  const responses = await Promise.allSettled(tasks)
+  const hits = responses.flatMap((r) => r.status === 'fulfilled' ? r.value : [])
+  const failure = responses.find((r) => r.status === 'rejected')
+  if (!hits.length && failure) throw failure.reason
+  return hits
 }
 
 async function stackExchangeSearch(query: string, limit: number, signal?: AbortSignal): Promise<SearchHit[]> {
   const url = `https://api.stackexchange.com/2.3/search/excerpts?order=desc&sort=relevance&q=${encodeURIComponent(query)}&site=stackoverflow&pagesize=${Math.min(8, limit)}`
   const res = await fetch(url, { headers: { 'user-agent': RESEARCH_UA }, signal: combinedSignal(signal, 6_000) })
-  if (!res.ok) return []
-  const json: any = await res.json().catch(() => null)
-  return (json?.items ?? [])
+  requireSearchResponse(res)
+  const json: any = await res.json()
+  return resultRows(json?.items)
     .filter((it: any) => it?.question_id && it?.title)
     .map((it: any): SearchHit => ({
       title: `${cleanSnippet(it.title, 180)} (Stack Overflow)`,
@@ -926,9 +958,9 @@ async function stackExchangeSearch(query: string, limit: number, signal?: AbortS
 async function mdnSearch(query: string, limit: number, signal?: AbortSignal): Promise<SearchHit[]> {
   const url = `https://developer.mozilla.org/api/v1/search?q=${encodeURIComponent(query)}&size=${Math.min(5, limit)}`
   const res = await fetch(url, { headers: { 'user-agent': RESEARCH_UA }, signal: combinedSignal(signal, 6_000) })
-  if (!res.ok) return []
-  const json: any = await res.json().catch(() => null)
-  return (json?.documents ?? [])
+  requireSearchResponse(res)
+  const json: any = await res.json()
+  return resultRows(json?.documents)
     .filter((d: any) => d?.mdn_url && d?.title)
     .map((d: any): SearchHit => ({
       title: `${cleanSnippet(d.title, 160)} (MDN)`,
@@ -942,9 +974,9 @@ async function mdnSearch(query: string, limit: number, signal?: AbortSignal): Pr
 async function npmSearch(query: string, limit: number, signal?: AbortSignal): Promise<SearchHit[]> {
   const url = `https://registry.npmjs.org/-/v1/search?text=${encodeURIComponent(query)}&size=${Math.min(5, limit)}`
   const res = await fetch(url, { headers: { 'user-agent': RESEARCH_UA }, signal: combinedSignal(signal, 6_000) })
-  if (!res.ok) return []
-  const json: any = await res.json().catch(() => null)
-  return (json?.objects ?? [])
+  requireSearchResponse(res)
+  const json: any = await res.json()
+  return resultRows(json?.objects)
     .filter((o: any) => o?.package?.name)
     .map((o: any): SearchHit => {
       const p = o.package
@@ -953,7 +985,7 @@ async function npmSearch(query: string, limit: number, signal?: AbortSignal): Pr
         url: p.links?.homepage || p.links?.repository || p.links?.npm || `https://www.npmjs.com/package/${encodeURIComponent(p.name)}`,
         snippet: cleanSnippet(p.description ?? '', 240),
         source: 'npm',
-        ...(typeof p.date === 'string' ? { published: p.date.slice(0, 10) } : {}),
+        ...(typeof p.date === 'string' ? { published: p.date } : {}),
         weight: 0.95,
       }
     })
@@ -967,9 +999,8 @@ async function devtoSearch(query: string, limit: number, signal?: AbortSignal): 
   if (!tag) return []
   const url = `https://dev.to/api/articles?tag=${encodeURIComponent(tag)}&per_page=${Math.min(6, limit)}`
   const res = await fetch(url, { headers: { 'user-agent': RESEARCH_UA }, signal: combinedSignal(signal, 5_000) })
-  if (!res.ok) return []
-  const rows: any = await res.json().catch(() => [])
-  if (!Array.isArray(rows)) return []
+  requireSearchResponse(res)
+  const rows = resultRows(await res.json())
   return rows
     .filter((a: any) => a?.url && a?.title)
     .map((a: any): SearchHit => ({
@@ -978,7 +1009,7 @@ async function devtoSearch(query: string, limit: number, signal?: AbortSignal): 
       snippet: cleanSnippet(a.description ?? '', 240),
       source: 'devto',
       meta: `❤${Number(a.public_reactions_count || 0)} · 💬${Number(a.comments_count || 0)}`,
-      ...(typeof a.published_at === 'string' ? { published: a.published_at.slice(0, 10) } : {}),
+      ...(typeof a.published_at === 'string' ? { published: a.published_at } : {}),
       weight: 0.9,
     }))
 }
@@ -1002,9 +1033,9 @@ async function openAlexSearch(query: string, recency: SearchRecency, limit: numb
   const filter = days ? `&filter=from_publication_date:${isoDateDaysAgo(days)}` : ''
   const url = `https://api.openalex.org/works?search=${encodeURIComponent(query)}&per-page=${Math.min(8, limit)}&select=id,title,publication_year,publication_date,cited_by_count,doi,primary_location,abstract_inverted_index${filter}`
   const res = await fetch(url, { headers: { 'user-agent': RESEARCH_UA }, signal: combinedSignal(signal, 7_000) })
-  if (!res.ok) return []
-  const json: any = await res.json().catch(() => null)
-  return (json?.results ?? [])
+  requireSearchResponse(res)
+  const json: any = await res.json()
+  return resultRows(json?.results)
     .filter((w: any) => w?.title)
     .map((w: any): SearchHit => {
       const landing = w.primary_location?.landing_page_url || w.doi || w.id
@@ -1015,7 +1046,7 @@ async function openAlexSearch(query: string, recency: SearchRecency, limit: numb
         snippet: cleanSnippet(abstract || w.primary_location?.source?.display_name || '', 300),
         source: 'openalex',
         meta: `${w.publication_year ?? ''} · ${Number(w.cited_by_count || 0)} citas`.trim(),
-        ...(typeof w.publication_date === 'string' ? { published: w.publication_date.slice(0, 10) } : {}),
+        ...(typeof w.publication_date === 'string' ? { published: w.publication_date } : {}),
         weight: 1.35,
       }
     })
@@ -1024,8 +1055,7 @@ async function openAlexSearch(query: string, recency: SearchRecency, limit: numb
 async function arxivSearch(query: string, limit: number, signal?: AbortSignal): Promise<SearchHit[]> {
   const url = `https://export.arxiv.org/api/query?search_query=all:${encodeURIComponent(query)}&start=0&max_results=${Math.min(8, limit)}`
   const res = await fetch(url, { headers: { 'user-agent': RESEARCH_UA }, signal: combinedSignal(signal, 8_000) })
-  if (!res.ok) return []
-  const xml = await res.text()
+  const xml = await searchFeed(res, 'feed')
   const hits: SearchHit[] = []
   let from = 0
   while (hits.length < limit) {
@@ -1038,7 +1068,7 @@ async function arxivSearch(query: string, limit: number, signal?: AbortSignal): 
     const id = xmlTag(block, 'id').trim()
     const title = cleanSnippet(xmlTag(block, 'title'), 200)
     const summary = cleanSnippet(xmlTag(block, 'summary'), 300)
-    const published = xmlTag(block, 'published').slice(0, 10)
+    const published = xmlTag(block, 'published')
     if (!title || !/^https?:\/\//.test(id)) continue
     hits.push({
       title: `${title} (arXiv)`,
@@ -1055,9 +1085,9 @@ async function arxivSearch(query: string, limit: number, signal?: AbortSignal): 
 async function crossrefSearch(query: string, limit: number, signal?: AbortSignal): Promise<SearchHit[]> {
   const url = `https://api.crossref.org/works?query=${encodeURIComponent(query)}&rows=${Math.min(6, limit)}`
   const res = await fetch(url, { headers: { 'user-agent': RESEARCH_UA }, signal: combinedSignal(signal, 7_000) })
-  if (!res.ok) return []
-  const json: any = await res.json().catch(() => null)
-  return (json?.message?.items ?? [])
+  requireSearchResponse(res)
+  const json: any = await res.json()
+  return resultRows(json?.message?.items)
     .filter((it: any) => Array.isArray(it?.title) && it.title[0] && it.URL)
     .map((it: any): SearchHit => {
       const year = it.published?.['date-parts']?.[0]?.[0] ?? it.issued?.['date-parts']?.[0]?.[0]
@@ -1076,17 +1106,18 @@ async function crossrefSearch(query: string, limit: number, signal?: AbortSignal
 async function pubmedSearch(query: string, limit: number, signal?: AbortSignal): Promise<SearchHit[]> {
   const searchUrl = `https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&term=${encodeURIComponent(query)}&retmode=json&retmax=${Math.min(5, limit)}`
   const res = await fetch(searchUrl, { headers: { 'user-agent': RESEARCH_UA }, signal: combinedSignal(signal, 6_000) })
-  if (!res.ok) return []
-  const json: any = await res.json().catch(() => null)
-  const ids: string[] = Array.isArray(json?.esearchresult?.idlist) ? json.esearchresult.idlist : []
+  requireSearchResponse(res)
+  const json: any = await res.json()
+  const ids: string[] = resultRows(json?.esearchresult?.idlist)
   if (!ids.length) return []
   const sumRes = await fetch(`https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi?db=pubmed&id=${ids.join(',')}&retmode=json`, {
     headers: { 'user-agent': RESEARCH_UA },
     signal: combinedSignal(signal, 6_000),
   })
-  if (!sumRes.ok) return []
-  const sumJson: any = await sumRes.json().catch(() => null)
-  const result = sumJson?.result ?? {}
+  requireSearchResponse(sumRes)
+  const sumJson: any = await sumRes.json()
+  const result = sumJson?.result
+  if (!result || typeof result !== 'object') throw new SyntaxError('PubMed devolvió un resumen inválido.')
   return ids
     .map((id): SearchHit | undefined => {
       const it = result[id]
@@ -1105,9 +1136,9 @@ async function pubmedSearch(query: string, limit: number, signal?: AbortSignal):
 async function polymarketSearch(query: string, limit: number, signal?: AbortSignal): Promise<SearchHit[]> {
   const url = `https://gamma-api.polymarket.com/public-search?q=${encodeURIComponent(query)}&limit_per_type=${Math.min(4, limit)}`
   const res = await fetch(url, { headers: { 'user-agent': RESEARCH_UA }, signal: combinedSignal(signal, 5_000) })
-  if (!res.ok) return []
-  const json: any = await res.json().catch(() => null)
-  const events: any[] = Array.isArray(json?.events) ? json.events : []
+  requireSearchResponse(res)
+  const json: any = await res.json()
+  const events: any[] = resultRows(json?.events)
   const queryTokens = query
     .toLowerCase()
     .normalize('NFD')
@@ -1147,7 +1178,7 @@ async function polymarketSearch(query: string, limit: number, signal?: AbortSign
 
 export function fuseAndRank(
   lists: SearchHit[][],
-  opts: { query: string; domains?: string[]; excludeDomains?: string[]; maxResults: number; perDomainCap?: number },
+  opts: { query: string; domains?: string[]; excludeDomains?: string[]; maxResults: number; perDomainCap?: number; recency?: SearchRecency },
 ): SearchHit[] {
   const queryTokens = opts.query
     .toLowerCase()
@@ -1156,13 +1187,18 @@ export function fuseAndRank(
     .split(/[^a-z0-9]+/)
     .filter((t) => t.length >= 3)
 
+  const days = recencyToDays(opts.recency ?? 'any')
+  const nowMs = Date.now()
+  const since = days ? nowMs - days * 86_400_000 : undefined
   const bucket = new Map<string, { hit: SearchHit; score: number; sources: Set<string> }>()
   for (const list of lists) {
     for (let rank = 0; rank < list.length; rank++) {
       const h = list[rank]!
-      if (!h.url || !/^https?:\/\//.test(h.url)) continue
-      if (opts.domains?.length && !opts.domains.some((d) => hostMatches(h.url, d))) continue
-      if (opts.excludeDomains?.length && opts.excludeDomains.some((d) => hostMatches(h.url, d))) continue
+      if (!searchUrlsOf([h.url]).length || !matchesDomains(h.url, opts.domains, opts.excludeDomains)) continue
+      if (since) {
+        const stamp = h.published ? Date.parse(h.published) : NaN
+        if (!Number.isFinite(stamp) || stamp < since || stamp > nowMs) continue
+      }
       const key = canonicalUrlKey(h.url)
       const weight = h.weight ?? 1.0
       const rrf = weight / (60 + rank + 1)
@@ -1230,28 +1266,32 @@ async function extractTopPages(hits: SearchHit[], count: number, signal?: AbortS
   }
   const perPageChars = count >= 5 ? 2_200 : 2_800
   const fetched = await Promise.all(
-    candidates.map(async (c) => {
-      try {
-        const { res, body, url } = await safeFetch(
-          c.url,
-          {
-            headers: { 'user-agent': BROWSER_UA, accept: 'text/html,application/json,text/plain;q=0.9,*/*;q=0.5' },
-            signal: combinedSignal(signal, 8_000),
-          },
-          1_500_000,
-        )
-        if (!res.ok) return null
-        const type = res.headers.get('content-type') ?? ''
-        if (!type.includes('html') && !type.includes('text/') && !type.includes('json')) return null
-        if (type.includes('html')) {
-          const parsed = extractPageMarkdown(body, url, 'article')
-          if (!parsed.text || parsed.text.length < 120) return null
-          return { url, title: parsed.title || c.title, excerpt: truncate(parsed.text, perPageChars) }
+    candidates.map((c) => {
+      const readSignal = combinedSignal(signal, 8_000)
+      const read = async () => {
+        try {
+          const { res, body, url } = await safeFetch(
+            c.url,
+            {
+              headers: { 'user-agent': BROWSER_UA, accept: 'text/html,application/json,text/plain;q=0.9,*/*;q=0.5' },
+              signal: readSignal,
+            },
+            1_500_000,
+          )
+          if (!res.ok) return null
+          const type = res.headers.get('content-type') ?? ''
+          if (!type.includes('html') && !type.includes('text/') && !type.includes('json')) return null
+          if (type.includes('html')) {
+            const parsed = extractPageMarkdown(body, url, 'article')
+            if (!parsed.text || parsed.text.length < 120) return null
+            return { url, title: parsed.title || c.title, excerpt: truncate(parsed.text, perPageChars) }
+          }
+          return { url, title: c.title, excerpt: truncate(body.trim(), perPageChars) }
+        } catch {
+          return null
         }
-        return { url, title: c.title, excerpt: truncate(body.trim(), perPageChars) }
-      } catch {
-        return null
       }
+      return withinBudget(read(), readSignal, null)
     }),
   )
   return fetched.filter((x): x is { url: string; title: string; excerpt: string } => !!x)
@@ -1266,6 +1306,8 @@ interface GeneralWebContext {
   alone?: boolean
   privateMode: boolean
   signal?: AbortSignal
+  lang?: 'es' | 'en'
+  supplemental?: boolean
 }
 
 /** Discovers general web results using the highest-tier available backend(s). */
@@ -1288,31 +1330,32 @@ async function runGeneralWebQuery(
   }
 
   // Tier 1: Pro Search APIs (Tavily, Brave, Exa, SearXNG)
+  const tierSignal = combinedSignal(gctx.signal, opts.scale === 'quick' ? 2_000 : opts.scale === 'standard' ? 3_500 : 6_000)
   const tier1Tasks: Promise<SearchHit[] | undefined>[] = []
   if (!gctx.privateMode) {
-    tier1Tasks.push(tavilySearch(gctx.app, query, { ...opts, signal: gctx.signal }).catch((e) => (networkErrors.push(e), undefined)))
-    tier1Tasks.push(braveApiSearch(gctx.app, qualifiedQuery, { ...opts, signal: gctx.signal }).catch((e) => (networkErrors.push(e), undefined)))
-    tier1Tasks.push(exaApiSearch(gctx.app, query, { ...opts, signal: gctx.signal }).catch((e) => (networkErrors.push(e), undefined)))
+    tier1Tasks.push(tavilySearch(gctx.app, query, { ...opts, signal: tierSignal }).catch((e) => (networkErrors.push(e), undefined)))
+    tier1Tasks.push(braveApiSearch(gctx.app, qualifiedQuery, { ...opts, signal: tierSignal }).catch((e) => (networkErrors.push(e), undefined)))
+    tier1Tasks.push(exaApiSearch(gctx.app, query, { ...opts, signal: tierSignal }).catch((e) => (networkErrors.push(e), undefined)))
   }
   // SearXNG runs even in privateMode if user configured their own self-hosted instance
-  tier1Tasks.push(searxngSearch(gctx.app, qualifiedQuery, { ...opts, signal: gctx.signal }).catch((e) => (networkErrors.push(e), undefined)))
-  const tier1 = (await Promise.all(tier1Tasks)).filter((r): r is SearchHit[] => Array.isArray(r) && r.length > 0)
+  tier1Tasks.push(searxngSearch(gctx.app, qualifiedQuery, { ...opts, signal: tierSignal }).catch((e) => (networkErrors.push(e), undefined)))
+  const tier1 = (await Promise.all(tier1Tasks.map((task) => withinBudget(task, tierSignal, undefined)))).filter((r): r is SearchHit[] => Array.isArray(r) && r.length > 0)
   for (const r of tier1) {
     lists.push(r)
     sources.push(r[0]!.source)
   }
 
   // Tier 2: Native-search LLM providers (Venice, Google Gemini Grounding) if no Tier 1 API answered & not private
-  if (!lists.length && !gctx.privateMode && gctx.app) {
+  if (!lists.length && !gctx.signal?.aborted && !gctx.supplemental && !gctx.privateMode && gctx.app) {
     const by = { agentId: gctx.agentId, alone: gctx.alone }
     const viaVenice = await veniceSearch(gctx.app, qualifiedQuery, by, gctx.signal).catch(() => undefined)
-    if (viaVenice && (viaVenice.hits.length || viaVenice.answer)) {
+    if (viaVenice?.hits.length) {
       if (viaVenice.hits.length) lists.push(viaVenice.hits)
       if (viaVenice.answer) synthesis = viaVenice.answer
       sources.push('venice')
     } else {
       const viaGemini = await geminiGroundSearch(gctx.app, qualifiedQuery, by, gctx.signal).catch(() => undefined)
-      if (viaGemini && (viaGemini.hits.length || viaGemini.answer)) {
+      if (viaGemini?.hits.length) {
         if (viaGemini.hits.length) lists.push(viaGemini.hits)
         if (viaGemini.answer) synthesis = viaGemini.answer
         sources.push('google-grounding')
@@ -1321,7 +1364,7 @@ async function runGeneralWebQuery(
   }
 
   // Tier 3: Sandboxed open-source `ddgs` metasearch CLI (never in privateMode)
-  if (!gctx.privateMode && (!lists.length || opts.scale === 'deep' || opts.scale === 'exhaustive')) {
+  if (!gctx.signal?.aborted && !gctx.supplemental && !gctx.privateMode && (!lists.length || opts.scale === 'deep' || opts.scale === 'exhaustive')) {
     const cliHits = await ddgsCliSearch(gctx.app, qualifiedQuery, { kind: opts.focus === 'news' ? 'news' : 'text', recency: opts.recency, lang: opts.lang, limit: opts.limit, signal: gctx.signal })
     if (cliHits.length) {
       lists.push(cliHits)
@@ -1331,7 +1374,7 @@ async function runGeneralWebQuery(
 
   // Tier 4 fallback: DuckDuckGo HTML (only if general search still has 0 hits — respects `duck` rate-limiter!)
   let limited = false
-  if (!lists.length) {
+  if (!lists.length && !gctx.signal?.aborted) {
     try {
       const d = await duckSearch(qualifiedQuery, gctx.signal)
       if (d.limited) limited = true
@@ -1351,21 +1394,34 @@ async function runGeneralWebQuery(
 export function makeRedditDiscoverer(app: App | undefined, gctx: Partial<GeneralWebContext> = {}) {
   const privateMode = Boolean(gctx.privateMode ?? (app && gctx.agentId ? staysOnMac(app, { agentId: gctx.agentId, conversationId: gctx.conversationId }) : false))
   return async (query: string, opts: { recency?: RedditTime; limit?: number; signal?: AbortSignal }): Promise<SearchHit[]> => {
-    const recency: SearchRecency = opts.recency === 'all' || !opts.recency ? 'year' : opts.recency
+    const recency: SearchRecency = opts.recency === 'all' || !opts.recency ? 'any' : opts.recency
     const limit = opts.limit ?? 12
+    const lang = gctx.lang ?? detectLang(query)
     const [webRes, newsHits] = await Promise.all([
       runGeneralWebQuery(
         query,
-        { scale: 'quick', focus: 'general', recency, lang: 'en', limit },
-        { app, agentId: gctx.agentId, conversationId: gctx.conversationId, alone: gctx.alone, privateMode, signal: opts.signal },
+        { scale: 'quick', focus: 'general', recency, lang, limit },
+        { ...gctx, app, privateMode, signal: opts.signal },
       ).catch(() => ({ hits: [] as SearchHit[] })),
-      googleNewsSearch(query, recency, 'en', 6, opts.signal).catch(() => [] as SearchHit[]),
+      googleNewsSearch(query, recency, lang, 6, opts.signal).catch(() => [] as SearchHit[]),
     ])
     return [...webRes.hits, ...newsHits].filter((h) => /reddit\.com\/r\/|redd\.it\//i.test(h.url))
   }
 }
 
 // ── Main Multi-Scale Research Orchestrator ──────────────────────────────────────────────────────────────────
+
+function redditHit(post: RedditPost): SearchHit {
+  const comment = post.topComments?.[0]
+  return {
+    title: `[r/${post.subreddit}] ${post.title}`,
+    url: post.url,
+    snippet: comment ? `${post.selftext.slice(0, 140)} | u/${comment.author}: ${comment.body.slice(0, 140)}` : post.selftext.slice(0, 240),
+    source: 'reddit',
+    meta: redditPostStats(post).join(' · ') || undefined,
+    published: post.createdUtc ? new Date(post.createdUtc * 1_000).toISOString() : undefined,
+  }
+}
 
 function formatHit(h: SearchHit): string {
   const tags: string[] = []
@@ -1391,40 +1447,47 @@ export async function runWebResearch(
   const domains = (req.domains ?? []).map(cleanDomainFilter).filter((d): d is string => !!d)
   const excludeDomains = (req.excludeDomains ?? []).map(cleanDomainFilter).filter((d): d is string => !!d)
   const privateMode = Boolean(ctx.app && ctx.agentId ? staysOnMac(ctx.app, { agentId: ctx.agentId, conversationId: ctx.conversationId }) : false)
-  const deadlineSignal = combinedSignal(ctx.signal, preset.deadlineMs)
+  ctx.signal?.throwIfAborted()
+  const totalSignal = combinedSignal(ctx.signal, preset.deadlineMs)
+  const collecting = new AbortController()
+  const collectMs = scale === 'quick' ? 5_500 : scale === 'standard' ? 9_000 : preset.deadlineMs - (extractTop ? 6_000 : 0)
+  const deadlineSignal = AbortSignal.any([combinedSignal(totalSignal, collectMs), collecting.signal])
+  const acceptUrl = (url: string) => matchesDomains(url, domains, excludeDomains)
+  const allowReddit = acceptUrl('https://www.reddit.com') ||
+    (domains.includes('redd.it') && acceptUrl('https://redd.it') && !excludeDomains.includes('reddit.com'))
   const gctx: GeneralWebContext = {
     app: ctx.app,
     agentId: ctx.agentId,
     conversationId: ctx.conversationId,
     alone: ctx.alone,
     privateMode,
+    lang,
     signal: deadlineSignal,
   }
 
-  // Focus = 'reddit' delegates directly to our advanced Reddit engine (with comments in deep/exhaustive)
+  const getReddit = (signal: AbortSignal, limit: number, supplemental: boolean) => runRedditResearch({
+    action: 'search',
+    query: req.query,
+    time: recency === 'any' ? 'all' : recency,
+    includeComments: (focus === 'reddit' || focus === 'community') && (scale === 'deep' || scale === 'exhaustive'),
+    limit,
+    signal,
+    acceptUrl,
+    discoverUrls: makeRedditDiscoverer(ctx.app, { ...gctx, supplemental }),
+  })
+
   if (focus === 'reddit') {
-    const r = await runRedditResearch({
-      action: 'search',
-      query: req.query,
-      time: recency === 'any' ? 'year' : recency,
-      includeComments: scale === 'deep' || scale === 'exhaustive',
-      limit: Math.min(20, maxResults),
-      signal: deadlineSignal,
-      discoverUrls: makeRedditDiscoverer(ctx.app, gctx),
-    })
+    const result = allowReddit ? await getReddit(deadlineSignal, Math.min(20, maxResults), false) : null
+    ctx.signal?.throwIfAborted()
+    const hits = result?.posts.map(redditHit) ?? []
     return {
-      content: truncate(r.markdown, preset.maxChars),
-      urls: searchUrlsOf(r.urls),
-      hits: r.posts.map((p) => ({
-        title: `[r/${p.subreddit}] ${p.title}`,
-        url: p.url,
-        snippet: p.selftext.slice(0, 240),
-        source: 'reddit',
-        meta: `▲${p.score} · 💬${p.numComments}`,
-      })),
-      sourcesUsed: r.sourcesUsed.length ? r.sourcesUsed : ['reddit'],
-      scale,
-      focus,
+      content: truncate(result?.markdown ?? 'Reddit queda fuera de los dominios solicitados.', preset.maxChars),
+      urls: searchUrlsOf(hits.map((h) => h.url)),
+      hits,
+      sourcesUsed: hits.length ? result!.sourcesUsed : [],
+      redditStatus: !allowReddit ? 'excluded' : hits.length ? 'matched' : result?.limited ? 'unavailable' : 'empty',
+      scale, focus,
+      ...(result?.limited ? { limited: true } : {}),
     }
   }
 
@@ -1449,14 +1512,11 @@ export async function runWebResearch(
     .slice(0, preset.maxQueries)
 
   const lists: SearchHit[][] = []
-  const sourcesUsed = new Set<string>()
-  const syntheses: string[] = []
+  const syntheses: { text: string; source: string }[] = []
   const networkErrors: Error[] = []
   let duckWasLimited = false
-  let attemptedNetwork = 0
 
   const track = <T>(p: Promise<T>, fallback: T): Promise<T> => {
-    attemptedNetwork++
     return p.catch((e: any) => {
       if (e instanceof Error && e.name !== 'AbortError') networkErrors.push(e)
       return fallback
@@ -1465,6 +1525,9 @@ export async function runWebResearch(
 
   // Run primary & secondary queries + focus-matched structured vertical engines in parallel
   const jobs: Promise<void>[] = []
+  const collect = (work: Promise<SearchHit[]>) => {
+    jobs.push(track(work, []).then((hits) => { if (hits.length) lists.push(hits) }))
+  }
 
   for (let qi = 0; qi < allQueries.length; qi++) {
     const q = allQueries[qi]!
@@ -1478,10 +1541,10 @@ export async function runWebResearch(
           { hits: [], sources: [], networkErrors: [] },
         ).then((r) => {
           if (r.hits.length) lists.push(r.hits)
-          if (r.synthesis) syntheses.push(r.synthesis)
+          const grounding = r.sources.find((source) => source === 'venice' || source === 'google-grounding')
+          if (grounding && r.synthesis) syntheses.push({ text: r.synthesis, source: grounding })
           if (r.limited) duckWasLimited = true
           if (r.networkErrors.length) networkErrors.push(...r.networkErrors)
-          for (const s of r.sources) sourcesUsed.add(s)
         }),
       )
     }
@@ -1489,292 +1552,137 @@ export async function runWebResearch(
     // Focus-specific zero-key structured vertical engines
     if (focus === 'general') {
       if (primary) {
-        jobs.push(
-          track(wikipediaSearch(q, lang, 3, deadlineSignal), []).then((h) => {
-            if (h.length) {
-              lists.push(h)
-              sourcesUsed.add('wikipedia')
-            }
-          }),
-        )
+        collect(wikipediaSearch(q, lang, 3, deadlineSignal))
       }
       if (scale !== 'quick' || recency !== 'any') {
-        jobs.push(
-          track(googleNewsSearch(q, recency, lang, 5, deadlineSignal), []).then((h) => {
-            if (h.length) {
-              lists.push(h)
-              sourcesUsed.add('google-news')
-            }
-          }),
-        )
+        collect(googleNewsSearch(q, recency, lang, 5, deadlineSignal))
       }
-      if (primary && (scale === 'deep' || scale === 'exhaustive')) {
-        jobs.push(
-          track(hackerNewsSearch(q, recency, 5, deadlineSignal), []).then((h) => {
-            if (h.length) {
-              lists.push(h)
-              sourcesUsed.add('hackernews')
-            }
-          }),
-        )
-        jobs.push(
-          track(bingNewsSearch(q, 5, deadlineSignal), []).then((h) => {
-            if (h.length) {
-              lists.push(h)
-              sourcesUsed.add('bing-news')
-            }
-          }),
-        )
+      if (primary) {
+        collect(hackerNewsSearch(q, recency, 5, deadlineSignal, true))
       }
-      if (primary && scale === 'exhaustive') {
-        jobs.push(
-          track(
-            runRedditResearch({
-              action: 'search',
-              query: q,
-              time: recency === 'any' ? 'year' : recency,
-              limit: 5,
-              signal: deadlineSignal,
-              discoverUrls: makeRedditDiscoverer(ctx.app, gctx),
-            }),
-            null,
-          ).then((r) => {
-            if (r?.posts.length) {
-              lists.push(
-                r.posts.map((p) => ({
-                  title: `[r/${p.subreddit}] ${p.title}`,
-                  url: p.url,
-                  snippet: p.selftext.slice(0, 240),
-                  source: 'reddit',
-                  meta: `▲${p.score} · 💬${p.numComments}`,
-                  weight: 1.1,
-                })),
-              )
-              sourcesUsed.add('reddit')
-            }
-          }),
-        )
+      if (primary && scale !== 'quick') {
+        collect(bingNewsSearch(q, 5, deadlineSignal))
       }
     } else if (focus === 'news') {
-      jobs.push(
-        track(googleNewsSearch(q, recency, lang, 8, deadlineSignal), []).then((h) => {
-          if (h.length) {
-            lists.push(h)
-            sourcesUsed.add('google-news')
-          }
-        }),
-      )
-      jobs.push(
-        track(bingNewsSearch(q, 8, deadlineSignal), []).then((h) => {
-          if (h.length) {
-            lists.push(h)
-            sourcesUsed.add('bing-news')
-          }
-        }),
-      )
+      collect(googleNewsSearch(q, recency, lang, 8, deadlineSignal))
+      collect(bingNewsSearch(q, 8, deadlineSignal))
       if (primary) {
-        jobs.push(
-          track(hackerNewsSearch(q, recency === 'any' ? 'month' : recency, 5, deadlineSignal), []).then((h) => {
-            if (h.length) {
-              lists.push(h)
-              sourcesUsed.add('hackernews')
-            }
-          }),
-        )
+        collect(hackerNewsSearch(q, recency === 'any' ? 'month' : recency, 5, deadlineSignal))
         if (scale !== 'quick') {
-          jobs.push(
-            track(polymarketSearch(q, 3, deadlineSignal), []).then((h) => {
-              if (h.length) {
-                lists.push(h)
-                sourcesUsed.add('polymarket')
-              }
-            }),
-          )
+          collect(polymarketSearch(q, 3, deadlineSignal))
         }
       }
     } else if (focus === 'community') {
-      jobs.push(
-        track(hackerNewsSearch(q, recency, 8, deadlineSignal), []).then((h) => {
-          if (h.length) {
-            lists.push(h)
-            sourcesUsed.add('hackernews')
-          }
-        }),
-      )
+      collect(hackerNewsSearch(q, recency, 8, deadlineSignal))
       if (primary) {
-        jobs.push(
-          track(
-            runRedditResearch({
-              action: 'search',
-              query: q,
-              time: recency === 'any' ? 'year' : recency,
-              includeComments: scale === 'deep' || scale === 'exhaustive',
-              limit: 8,
-              signal: deadlineSignal,
-              discoverUrls: makeRedditDiscoverer(ctx.app, gctx),
-            }),
-            null,
-          ).then((r) => {
-            if (r?.posts.length) {
-              lists.push(
-                r.posts.map((p) => ({
-                  title: `[r/${p.subreddit}] ${p.title}`,
-                  url: p.url,
-                  snippet:
-                    p.topComments?.[0]
-                      ? `${p.selftext.slice(0, 140)} | u/${p.topComments[0].author} (▲${p.topComments[0].score}): ${p.topComments[0].body.slice(0, 140)}`
-                      : p.selftext.slice(0, 240),
-                  source: 'reddit',
-                  meta: `▲${p.score} · 💬${p.numComments}`,
-                  weight: 1.25,
-                })),
-              )
-              sourcesUsed.add('reddit')
-            }
-          }),
-        )
-        jobs.push(
-          track(devtoSearch(q, 4, deadlineSignal), []).then((h) => {
-            if (h.length) {
-              lists.push(h)
-              sourcesUsed.add('devto')
-            }
-          }),
-        )
+        collect(devtoSearch(q, 4, deadlineSignal))
       }
     } else if (focus === 'academic') {
-      jobs.push(
-        track(openAlexSearch(q, recency, 8, deadlineSignal), []).then((h) => {
-          if (h.length) {
-            lists.push(h)
-            sourcesUsed.add('openalex')
-          }
-        }),
-      )
-      jobs.push(
-        track(arxivSearch(q, 6, deadlineSignal), []).then((h) => {
-          if (h.length) {
-            lists.push(h)
-            sourcesUsed.add('arxiv')
-          }
-        }),
-      )
+      collect(openAlexSearch(q, recency, 8, deadlineSignal))
+      collect(arxivSearch(q, 6, deadlineSignal))
       if (scale !== 'quick') {
-        jobs.push(
-          track(crossrefSearch(q, 5, deadlineSignal), []).then((h) => {
-            if (h.length) {
-              lists.push(h)
-              sourcesUsed.add('crossref')
-            }
-          }),
-        )
-        jobs.push(
-          track(pubmedSearch(q, 4, deadlineSignal), []).then((h) => {
-            if (h.length) {
-              lists.push(h)
-              sourcesUsed.add('pubmed')
-            }
-          }),
-        )
+        collect(crossrefSearch(q, 5, deadlineSignal))
+        collect(pubmedSearch(q, 4, deadlineSignal))
       }
     } else if (focus === 'code') {
-      jobs.push(
-        track(githubSearch(q, scale !== 'quick', 6, deadlineSignal), []).then((h) => {
-          if (h.length) {
-            lists.push(h)
-            sourcesUsed.add('github')
-          }
-        }),
-      )
-      jobs.push(
-        track(stackExchangeSearch(q, 6, deadlineSignal), []).then((h) => {
-          if (h.length) {
-            lists.push(h)
-            sourcesUsed.add('stackoverflow')
-          }
-        }),
-      )
+      collect(githubSearch(q, scale !== 'quick', 6, deadlineSignal))
+      collect(stackExchangeSearch(q, 6, deadlineSignal))
       if (primary) {
-        jobs.push(
-          track(mdnSearch(q, 4, deadlineSignal), []).then((h) => {
-            if (h.length) {
-              lists.push(h)
-              sourcesUsed.add('mdn')
-            }
-          }),
-        )
+        collect(mdnSearch(q, 4, deadlineSignal))
         if (scale !== 'quick') {
-          jobs.push(
-            track(npmSearch(q, 4, deadlineSignal), []).then((h) => {
-              if (h.length) {
-                lists.push(h)
-                sourcesUsed.add('npm')
-              }
-            }),
-          )
-          jobs.push(
-            track(hackerNewsSearch(q, recency, 4, deadlineSignal), []).then((h) => {
-              if (h.length) {
-                lists.push(h)
-                sourcesUsed.add('hackernews')
-              }
-            }),
-          )
+          collect(npmSearch(q, 4, deadlineSignal))
+          collect(hackerNewsSearch(q, recency, 4, deadlineSignal))
         }
       }
     } else if (focus === 'reference') {
-      jobs.push(
-        track(wikipediaSearch(q, lang, 5, deadlineSignal), []).then((h) => {
-          if (h.length) {
-            lists.push(h)
-            sourcesUsed.add('wikipedia')
-          }
-        }),
-      )
+      collect(wikipediaSearch(q, lang, 5, deadlineSignal))
       if (lang === 'es' && scale !== 'quick') {
-        jobs.push(
-          track(wikipediaSearch(q, 'en', 3, deadlineSignal), []).then((h) => {
-            if (h.length) {
-              lists.push(h)
-              sourcesUsed.add('wikipedia-en')
-            }
-          }),
-        )
+        collect(wikipediaSearch(q, 'en', 3, deadlineSignal))
       }
     }
   }
 
-  await Promise.all(jobs)
+  // If the specialist indexes cannot answer, try the general index with the original filters and remaining budget.
+  if (allQueries.length && (scale === 'quick' || scale === 'standard') && ['academic', 'code', 'community'].includes(focus)) {
+    const specialist = withinBudget(Promise.all(jobs).then(() => undefined), combinedSignal(deadlineSignal, scale === 'quick' ? 1_400 : 2_500), undefined)
+    jobs.push(specialist.then(async () => {
+      if (deadlineSignal.aborted || fuseAndRank(lists, { query: req.query, domains, excludeDomains, maxResults: 1, recency }).length) return
+      const fallback = await runGeneralWebQuery(req.query, { scale, focus, recency, lang, domains, excludeDomains, limit: maxResults }, gctx)
+      if (fallback.hits.length) lists.push(fallback.hits)
+      if (fallback.limited) duckWasLimited = true
+      networkErrors.push(...fallback.networkErrors)
+    }))
+  }
 
+  let redditStatus: SearchOutcome['redditStatus'] = allowReddit ? 'unavailable' : 'excluded'
+  if (allowReddit && allQueries.length) {
+    const redditMs = scale === 'quick' ? 1_800 : scale === 'standard' ? 3_000 : 6_000
+    const signal = combinedSignal(deadlineSignal, redditMs)
+    jobs.push(getReddit(signal, focus === 'community' ? 8 : 4, true).then((result) => {
+      redditStatus = result.posts.length ? 'matched' : result.limited ? 'unavailable' : 'empty'
+      if (result.posts.length) lists.push(result.posts.map(redditHit))
+    }))
+  }
+
+  // Allow a short grace period for other sources once quick/standard has sufficient independent evidence.
+  let grace: ReturnType<typeof setTimeout> | undefined
+  const fast = scale === 'quick' || scale === 'standard'
+  const observe = () => {
+    if (!fast || grace || deadlineSignal.aborted) return
+    const coverage = fuseAndRank(lists, { query: req.query, domains, excludeDomains, maxResults, recency })
+    if (coverage.length < (scale === 'quick' ? 3 : 6)) return
+    if (new Set(coverage.map((h) => new URL(h.url).hostname)).size < (scale === 'quick' ? 2 : 3)) return
+    grace = setTimeout(() => collecting.abort(), scale === 'quick' ? 400 : 900)
+  }
+  try {
+    await withinBudget(Promise.all(jobs.map((job) => job.then(observe))), deadlineSignal, [])
+  } finally {
+    clearTimeout(grace)
+    collecting.abort()
+  }
+  ctx.signal?.throwIfAborted()
   const ranked = fuseAndRank(lists, {
     query: allQueries.join(' '),
     domains: domains.length ? domains : undefined,
     excludeDomains: excludeDomains.length ? excludeDomains : undefined,
     maxResults,
+    recency,
     perDomainCap: focus === 'academic' || focus === 'code' ? 6 : 3,
   })
 
-  // If every single backend failed with a network error and nothing returned, surface the network error cleanly.
-  if (!ranked.length && !syntheses.length && networkErrors.length > 0 && networkErrors.length >= attemptedNetwork) {
-    throw networkErrors[0]!
-  }
+  const sourcesUsed = new Set(ranked.map((h) => h.source))
+  const synthesis = !domains.length && !excludeDomains.length && recency === 'any'
+    ? syntheses.find((s) => sourcesUsed.has(s.source))?.text
+    : undefined
 
-  if (!ranked.length && !syntheses.length) {
+  if (!ranked.length) {
     if (duckWasLimited) {
-      return { content: DUCK_RESTS, urls: [], hits: [], sourcesUsed: [], scale, focus, limited: true }
+      return { content: DUCK_RESTS, urls: [], hits: [], sourcesUsed: [], redditStatus, scale, focus, limited: true, failure: 'rate-limit' }
     }
-    return { content: 'Sin resultados.', urls: [], hits: [], sourcesUsed: [...sourcesUsed], scale, focus }
+    if (deadlineSignal.reason?.name === 'TimeoutError') {
+      return { content: 'La búsqueda agotó su plazo sin obtener fuentes verificables.', urls: [], hits: [], sourcesUsed: [], redditStatus, scale, focus, limited: true, failure: 'timeout' }
+    }
+    if (networkErrors.length) {
+      const failure = networkErrors.some((e) => e instanceof SearchHttpError) ? 'http' : networkErrors.some((e) => e instanceof SyntaxError) ? 'invalid-response' : 'network'
+      const reason = failure === 'http' ? 'Las fuentes devolvieron errores HTTP.' : failure === 'invalid-response' ? 'Las fuentes devolvieron respuestas inválidas.' : 'No se pudo conectar con las fuentes.'
+      return { content: `${reason} No se obtuvieron resultados verificables.`, urls: [], hits: [], sourcesUsed: [], redditStatus, scale, focus, limited: true, failure }
+
+    }
+    return { content: 'Sin resultados.', urls: [], hits: [], sourcesUsed: [], redditStatus, scale, focus }
   }
 
   // Deep / Exhaustive parallel page extraction via `safeFetch`
-  const extracted = extractTop > 0 && ranked.length ? await extractTopPages(ranked, extractTop, deadlineSignal) : []
+  const extracted = extractTop > 0 && ranked.length ? (await extractTopPages(ranked, extractTop, totalSignal)).filter((p) => acceptUrl(p.url)) : []
+  ctx.signal?.throwIfAborted()
 
   const sections: string[] = []
   const metaHeader = `[escala: ${scale} · foco: ${focus}${recency !== 'any' ? ` · ventana: ${recency}` : ''} · fuentes: ${[...sourcesUsed].join(', ') || 'web'} · ${ranked.length} resultados]`
   sections.push(metaHeader)
+  if (redditStatus === 'unavailable') sections.push('La consulta complementaria a Reddit no produjo evidencia antes del cierre.')
 
-  if (syntheses.length) {
-    sections.push(syntheses[0]!)
+
+  if (synthesis) {
+    sections.push(synthesis)
   }
 
   if (ranked.length) {
@@ -1794,6 +1702,7 @@ export async function runWebResearch(
     urls: allUrls,
     hits: ranked,
     sourcesUsed: [...sourcesUsed],
+    redditStatus,
     scale,
     focus,
   }
