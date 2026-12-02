@@ -2,6 +2,11 @@
 
 # Faro roadmap
 
+**Current cycle, December 2, 2026.** Development focuses on the Mac base, iPhone and iPad. The detailed working plan tracks task isolation, reconnection, web research and Reddit, memory, tool use, skills and editable voice dictation. [Active roadmap and acceptance criteria in Spanish](ROADMAP.es.md#plan-de-trabajo)
+
+## Earlier release work
+
+
 **Updated November 30, 2026.** The payment check and the official Claude Code launcher ship in the Mac, Linux and container builds. The physical iPhone reconnected to Linux over Wi-Fi and cellular. The table tracks installed builds and pending release channels.
 
 This repository holds all of Faro: the Mac app and its native parts, the server, the interface and the mobile clients. Installers are published on its releases page. Mobile installers, the Mac ZIP, server packages and OCI images remain under review.
