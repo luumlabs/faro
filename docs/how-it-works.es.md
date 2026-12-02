@@ -15,7 +15,7 @@ flowchart LR
 
   subgraph mac["Tu Mac"]
     subgraph app["Faro.app, Electron"]
-      ui["Ventana, barra de menús, panel rápido<br/>Bitácora, Faro, Finanzas"]
+      ui["Ventana, barra de menús, panel rápido<br/>Bitácora y Faro"]
       browser["Navegador de los agentes<br/>Chromium propio, cookies propias"]
       vault["Cofre<br/>cifrado, clave en el Llavero"]
     end
@@ -73,10 +73,9 @@ Mac: Faro.app (Electron)                          faro-tsnet (tsnet: nodo propio
      ├─ apps de Apple (JXA): Mail, Contactos, Notas, Atajos, Recordatorios, Mensajes (leer, y enviar iMessages)
      ├─ calendario: el propio de Faro, que importa del de Apple
      ├─ Proton Mail, a través de Proton Mail Bridge
-     ├─ MCP: cualquier servidor (stdio, HTTP o SSE) y una galería de conectores
+     ├─ MCP: cualquier servidor (stdio, HTTP o SSE) y una galería de conectores (YNAB y PocketSmith para tu presupuesto)
      ├─ plugins: habilidades y herramientas en JavaScript dentro de una caja (los agentes pueden crearlos)
-     ├─ caja de seguridad (Seatbelt): la terminal, los plugins y los servidores MCP locales
-     └─ dinero: datos del banco, solo lectura, y Actual Budget
+     └─ caja de seguridad (Seatbelt): la terminal, los plugins y los servidores MCP locales
 ```
 
 </details>

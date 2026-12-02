@@ -10,9 +10,9 @@ import { bankAccess } from './bank-context.ts'
  * gets these facts beside the alert and judges. The alert only says which sites, amounts and times to look up; it never
  * adds to what is found. When it says when (a time, a day), only what Faro did then is told. An incognito chat leaves
  * no trace here, nor a routine scheduled from one: a payment made there says so on its row (ledger.incognito), since
- * the chat itself is gone when it ends. What another agent paid is a movement of hers: once she gives access to her bank
- * in Finanzas, an agent she gives no access to her movements is told only that it paid there, not how much, and never
- * finds it by the amount (services/bank-context.ts).
+ * the chat itself is gone when it ends. What another agent paid is a movement of hers: only the main agent may receive
+ * her movements, so any other is told only that it paid there, not how much, and never finds it by the amount
+ * (services/bank-context.ts).
  */
 
 const MINUTE_MS = 60_000
@@ -178,8 +178,8 @@ export function ownActivity(db: Db, text: string, opts: { agentId: string; at?: 
   }
 
   const money = moneyOn(text)
-  // Until she gives any agent access to her bank in Finanzas there is no access to respect: every agent hears it all.
-  const movements = bankAccess(db, opts.agentId) >= 2 || !Object.keys(db.setting<Record<string, unknown>>('banking.grants', {}) ?? {}).length
+  // Her movements reach only the main agent (services/bank-context.ts).
+  const movements = bankAccess(db, opts.agentId) >= 2
   // A routine scheduled from an incognito chat runs in a conversation of its own that is not: what it paid is as private
   // as the chat it was born in (services/vault.ts marks it so; one paid before that was kept, by its routine).
   const paid = db.all<{ merchant: string; domain: string | null; amount_cents: number; currency: string; status: string; created_at: string; agent_id: string; title: string | null; kind: string | null; incognito: number | null }>(

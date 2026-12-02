@@ -2,7 +2,6 @@
 // VM stand-ins, while imports of Faro modules keep their real types checked by tsconfig.test.json.
 import { createRequire } from 'node:module'
 import { test } from 'node:test'
-import { AgentOpened } from '../src/agent-profile.ts'
 import { browserStorageFixture } from './support/browser-storage-fixture.ts'
 const require = createRequire(import.meta.url)
 const fs = require('node:fs');
@@ -76,10 +75,10 @@ const context: any = {
   Map,Set,Date,Promise,JSON,String,Number,Math,URL,Error,Boolean,encodeURIComponent,
   setInterval:()=>0,clearInterval:()=>{},setTimeout:()=>({unref(){}}),clearTimeout:()=>{},
   harden:()=>storageSession,LEGACY_PARTITION:'synthetic', ...require('../src/live-frame.ts'),MAX_WINDOWS:6,IDLE_MS:1800000,ROOMY_IDLE_MS:7200000,
-  tx:(x: any)=>x,collaborationPages:new Map(),agentOpened:new AgentOpened(),ownLocalUrl:()=>false,privateProfiles:new Set(),NEEDS_PAGE: new Set(),
+  tx:(x: any)=>x,collaborationPages:new Map(),privateProfiles:new Set(),NEEDS_PAGE: new Set(),
   ...require('../../shared/verification-providers.ts'), ...require('../../shared/vault-hosts.ts'), takeChallengeResponse: () => undefined,
   withoutValues: require('../src/agent-page.ts').withoutValues, holdsValue: null,
-  hostOf:(raw: any)=>new URL(raw).hostname,siteOf:require('../src/agent-profile.ts').siteOf,setOwnLocal:()=>{},
+  hostOf:(raw: any)=>new URL(raw).hostname,siteOf:require('../src/agent-profile.ts').siteOf,
   passPicture:(p: any)=>({file:`/datos/pass-web/${p}.json`,partition:p}),passPictures:()=>'/datos/pass-web',oldPassPictures:()=>'/datos/viejo-pass-web',agentPartition:()=>true,endLeftoverWebSessions:async()=>{},flushSoon:()=>{},DIALOGS:'',STAYS:'',stillborn:new Set(),...require('../src/agent-popup.ts'),
   // Page scripts are named here, never run: these pages answer none of them.
   pageScript:()=>'page-script',viewState:null,tapPoint:null,wheelTrack:null,

@@ -36,7 +36,6 @@ export default {
   pegarConElMismoEstilo: 'Paste and Match Style',
   seleccionarTodo: 'Select All',
   ver: 'View',
-  finanzas: 'Finances',
   bitacora: 'Logbook',
   pantallaCompleta: 'Enter Full Screen',
   recargar: 'Reload',

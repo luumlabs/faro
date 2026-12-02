@@ -8,13 +8,12 @@
   "scripts": {
     "dev": "node --watch src/main.ts",
     "start": "node dist/main.js",
-    "build": "esbuild src/main.ts src/cli/faro-server.ts src/cli/faro-research.ts src/services/attachment-reader.ts src/services/article-reader.ts src/services/backup-scrub.ts src/services/opened-host.ts --bundle --platform=node --format=esm --target=node22 --outdir=dist \"--entry-names=[name]\" --metafile=build/meta-server.json --external:@actual-app/api --external:sherpa-onnx-node --external:bufferutil --external:utf-8-validate --banner:js=\"import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);\" --sourcemap && cp src/services/sensevoice-worker.cjs dist/ && cp src/services/embed-worker.mjs dist/ && cp -R src/services/connector-preload dist/ && npm run build:mcp",
+    "build": "esbuild src/main.ts src/cli/faro-server.ts src/cli/faro-research.ts src/services/attachment-reader.ts src/services/article-reader.ts src/services/backup-scrub.ts src/services/opened-host.ts --bundle --platform=node --format=esm --target=node22 --outdir=dist \"--entry-names=[name]\" --metafile=build/meta-server.json --external:sherpa-onnx-node --external:bufferutil --external:utf-8-validate --banner:js=\"import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);\" --sourcemap && cp src/services/sensevoice-worker.cjs dist/ && cp src/services/embed-worker.mjs dist/ && cp -R src/services/connector-preload dist/ && npm run build:mcp",
     "typecheck": "tsc --noEmit -p . && tsc --noEmit -p mcp",
     "test": "node test/hermetico.mjs test/*.test.ts",
     "build:mcp": "node scripts/build-proton.mjs"
   },
   "dependencies": {
-    "@actual-app/api": "26.11.0",
     "@modelcontextprotocol/sdk": "1.32.2",
     "ical.js": "2.2.1",
     "imapflow": "2.5.5",

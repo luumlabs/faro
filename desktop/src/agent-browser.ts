@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import WebSocket from 'ws'
 import { dialUrl } from './bridge-socket'
 import { opening } from './agent-popup'
-import { AgentOpened, assertExpectedDomain, belongsTo, cookieUrl, LEGACY_PARTITION, originsFor, partitionDir, partitionFor, ownServiceAllowed, secretHostAllowed, secretHosts, SITE_RE, siteOf, sitesFrom } from './agent-profile'
+import { assertExpectedDomain, belongsTo, cookieUrl, LEGACY_PARTITION, originsFor, partitionDir, partitionFor, secretHostAllowed, secretHosts, SITE_RE, siteOf, sitesFrom } from './agent-profile'
 import { startAgentProxy, type AgentProxy, type RefusedWhy } from './agent-proxy'
 import { IncognitoTraces } from './incognito-traces'
 import { ProfileOrigins } from './profile-origins'
@@ -46,54 +46,6 @@ export { outlineDiff, parseKeyCombo }
  */
 const LOCAL_NAME = /(^|\.)(localhost|local|internal|home\.arpa|ts\.net)$/i
 
-/*
- * Faro's own services on this Mac the agents may open: its Actual Budget, at exactly http://127.0.0.1:<the port Faro
- * runs it on>, as the server says (BrowserBridge.ownOrigins, `{type: 'local'}`). Only its own pages reach it: an
- * address the agent opens, or a request Actual's own page makes; a request from any other page (a site fetching
- * 127.0.0.1 behind the agent's back) is refused like the rest of this Mac. Never a name, localhost, [::1], Faro's own
- * server nor another port.
- */
-let ownLocal = new Set<string>()
-const FARO_SERVER_PORTS = [47820, 47821, 47822]
-
-/** What the server says Faro's own services are; anything that is not `http://127.0.0.1:<port>` is ignored. */
-export function setOwnLocal(origins: unknown, serverUrl?: string) {
-  let serverPort = 0
-  try {
-    serverPort = Number(new URL(String(serverUrl)).port)
-  } catch {}
-  const next = new Set<string>()
-  for (const o of Array.isArray(origins) ? origins.slice(0, 4) : []) {
-    const m = /^http:\/\/127\.0\.0\.1:(\d{4,5})$/.exec(String(o))
-    const port = Number(m?.[1])
-    if (!m || port < 1024 || port > 65535 || port === serverPort || FARO_SERVER_PORTS.includes(port)) continue
-    next.add(`127.0.0.1:${port}`)
-  }
-  ownLocal = next
-  verdicts.clear()
-}
-
-/** `raw` is on one of Faro's own services (http or ws, 127.0.0.1, its exact port). */
-function ownLocalUrl(raw: string | undefined): boolean {
-  if (!raw || !ownLocal.size) return false
-  try {
-    const u = new URL(raw)
-    return /^(http|ws):$/.test(u.protocol) && u.hostname === '127.0.0.1' && ownLocal.has(`127.0.0.1:${u.port || '80'}`)
-  } catch {
-    return false
-  }
-}
-
-/**
- * A request to Faro's own service is let through only when the agent itself opened it in that window (browser_open:
- * `agentOpened`) or it comes from that same service's pages: another site's page never reaches it, not through a
- * `window.open` nor through a redirect of an address the agent opened elsewhere (agent-profile.ts ownServiceAllowed).
- */
-const agentOpened = new AgentOpened()
-function ownLocalAllowed(details: { url: string; initiatorOrigin?: string; resourceType?: string; webContentsId?: number }): boolean {
-  return ownServiceAllowed(details, ownLocalUrl, agentOpened.origin(details.webContentsId))
-}
-
 /**
  * Chromium connects with its own DNS lookup, so the check below can be answered with a public address and the
  * connection with an inside one (DNS rebinding). The agents' profiles therefore go through agent-proxy.ts, which
@@ -125,7 +77,6 @@ const agentProxy = () =>
     isLocalName: (h) => LOCAL_NAME.test(h),
     resolve: resolveHost,
     reach: testNet?.reach,
-    ownLocal: (host, port) => host === '127.0.0.1' && ownLocal.has(`127.0.0.1:${port}`),
     onRefused: (host, why) => {
       refusals.set(host.toLowerCase(), { why, at: Date.now() })
       if (refusals.size > 500) refusals.delete(refusals.keys().next().value!)
@@ -359,18 +310,6 @@ function harden(partition: string): ElectronSession {
     if (ALLOW_LOCAL) {
       track(details)
       return cb({})
-    }
-    // Faro's own Actual: from its own pages or opened by the agent, never from another site's page.
-    if (ownLocalUrl(details.url)) {
-      const ok = ownLocalAllowed(details)
-      void (proxied.get(partition) ?? Promise.resolve(false)).then(
-        (through) => {
-          if (through && ok) track(details)
-          cb({ cancel: !through || !ok })
-        },
-        () => cb({ cancel: true }),
-      )
-      return
     }
     Promise.all([proxied.get(partition) ?? Promise.resolve(false), outsideVerdict(details.url)]).then(
       ([through, why]) => {
@@ -768,8 +707,6 @@ export class AgentBrowser {
     }
     this.ws = ws
     ws.on('open', () => {
-      // A server that (re)starts says again which of Faro's own services exist (none until it does).
-      setOwnLocal([], this.serverUrl)
       ws.send(JSON.stringify({ type: 'auth', token: this.token() }))
     })
     ws.on('message', async (raw) => {
@@ -785,7 +722,6 @@ export class AgentBrowser {
       if (msg.type === 'watch') return this.watch(String(msg.sessionKey), !!msg.on, msg.drive === true)
       if (msg.type === 'input') return this.input(String(msg.sessionKey), msg.events, msg)
       if (msg.type === 'viewport') return this.viewport(String(msg.sessionKey), clampViewport(msg.width, msg.height), msg)
-      if (msg.type === 'local') return setOwnLocal(msg.origins, this.serverUrl)
       if (!msg.id) return
       try {
         const result = await this.handle(String(msg.op), msg.params ?? {})
@@ -1188,7 +1124,7 @@ export class AgentBrowser {
     wc.on('will-redirect', (e, url) => refuse(url) && e.preventDefault())
     wc.on('will-frame-navigate', (e: any) => refuse(e.url) && e.preventDefault())
     collaborationPages.set(contentsId, () => s.collaboration ? { lease: s.collaboration, human: s.control === 'person' } : undefined)
-    wc.once('destroyed', () => (collaborationPages.delete(contentsId), agentOpened.forget(contentsId)))
+    wc.once('destroyed', () => collaborationPages.delete(contentsId))
     // A page whose renderer died is a dead picture for her and nothing to read for the agent: it is loaded again,
     // once per death and not in a loop (a page that dies on loading stays as it is, and the stream says so).
     let revived = 0
@@ -1220,7 +1156,6 @@ export class AgentBrowser {
       if (at) at.refusedPage = refused
     })
     wc.on('did-navigate', (_e, url) => {
-      agentOpened.navigated(contentsId, url)
       // What this document is was said by its own response, before any of it ran; the previous document's mark goes.
       const mark = takeChallengeResponse(contentsId, url)
       const at = page()
@@ -1773,10 +1708,6 @@ export class AgentBrowser {
     wc.on('did-fail-load', onFail)
     wc.on('dom-ready', onReady)
     wc.once('destroyed', onGone)
-    // Only what goes through here is «the agent opened it» for Faro's own Actual (ownLocalAllowed): a page's
-    // window.open and redirects are loads too, but nobody in Faro asked for them.
-    const id = wc.id
-    agentOpened.begin(id, url, ownLocalUrl(url))
     try {
       await Promise.race([
         wc.loadURL(url).then(
@@ -1799,7 +1730,6 @@ export class AgentBrowser {
       wc.off('did-fail-load', onFail)
       wc.off('dom-ready', onReady)
       wc.off('destroyed', onGone)
-      agentOpened.end(id, wc.isDestroyed() ? '' : wc.getURL())
     }
     return failed
   }
@@ -3223,17 +3153,14 @@ export class AgentBrowser {
         // A card: the site (its subdomains too) or a payment provider's frame (agent-profile.ts secretHosts).
         const rule = secretHosts(p.kind, expected)
         if (!(rule.exact ? secretHostAllowed(hostOf(wc.getURL()), rule) : within(hostOf(wc.getURL()), expected))) throw new Error('El sitio cambió; no relleno secretos aquí')
-        // Over plain http the secret would cross the network in clear text (only the dev test shop is exempt, and Faro's
-        // own Actual on this Mac, whose plain http never leaves it).
-        const own = ownLocalUrl(wc.getURL())
-        if (!ALLOW_LOCAL && !own && !wc.getURL().startsWith('https://')) throw new Error('La página no usa https; no relleno secretos aquí')
+        // Over plain http the secret would cross the network in clear text (only the dev test shop is exempt).
+        if (!ALLOW_LOCAL && !wc.getURL().startsWith('https://')) throw new Error('La página no usa https; no relleno secretos aquí')
         const t = this.target(wc, p.ref)
         // The frame's site as Chromium knows it, checked here: the check inside the frame below runs in the frame's
         // own JavaScript, which a hostile frame can rewrite.
         const frameOrigin = t.frame.origin || t.frame.url || ''
         if (!secretHostAllowed(hostOf(frameOrigin), rule)) throw new Error('Ese campo pertenece a otro sitio; no relleno secretos ahí')
-        const ownFrame = own && ownLocalUrl(frameOrigin)
-        if (!ALLOW_LOCAL && !ownFrame && !frameOrigin.startsWith('https://')) throw new Error('Ese campo no usa https; no relleno secretos ahí')
+        if (!ALLOW_LOCAL && !frameOrigin.startsWith('https://')) throw new Error('Ese campo no usa https; no relleno secretos ahí')
         this.assertDocument(wc, p.expectedDocumentId)
         const pointer = await this.exec<any>(t.frame, pageScript(clickProbe, { ref: t.ref }))
         if (pointer) await this.pointCursor(s, t.frame, Number(pointer.x), Number(pointer.y), false)
@@ -3246,7 +3173,7 @@ export class AgentBrowser {
         const result = await this.exec<string>(
           t.frame,
           `(() => { const host = location.hostname.replace(/^www\\./, '').toLowerCase(); const ok = ${rule.exact} ? ${JSON.stringify(rule.allowed)}.includes(host) : ${JSON.stringify(rule.allowed)}.some((d) => host === d || host.endsWith('.' + d));
-            if (!ok || (${!ALLOW_LOCAL && !ownFrame} && location.protocol !== 'https:')) return 'origin';
+            if (!ok || (${!ALLOW_LOCAL} && location.protocol !== 'https:')) return 'origin';
             return ${pageScript(writeSecret, { ref: t.ref, value: String(p.value ?? '') })} })()`,
         )
         // The write can put another window in front before it returns (a field whose `oninput` opens a pop-up, or

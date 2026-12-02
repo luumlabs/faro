@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { appendFileNoFollow, readPlainFile, writeFileReplacing } from '../src/safe-write.ts'
+import { appendFileNoFollow, readPlainFile, readPlainPieces, writeFileReplacing } from '../src/safe-write.ts'
 import { RotatingLog, scrubOldLines } from '../src/server-files.ts'
 import { markRefused, markStayRunning } from '../src/stay-running.ts'
 
@@ -69,6 +69,32 @@ test('a link is not read as if it were the file', () => {
     assert.equal(readPlainFile(file), undefined)
     assert.equal(readPlainFile(join(p.dir, 'missing')), undefined)
     assert.equal(readPlainFile(p.victim), 'her database')
+  } finally {
+    p.done()
+  }
+})
+
+test('a file read in pieces: all of it, in order; nothing through a link, from a folder, a pipe, or past its limit', async () => {
+  const p = place()
+  try {
+    const pieces = async (file: string, piece?: number, max?: number) => {
+      const got: string[] = []
+      for await (const b of readPlainPieces(file, piece, max)) got.push(b.toString('latin1'))
+      return got
+    }
+    const file = join(p.dir, 'store.log')
+    writeFileSync(file, 'abcdefghij')
+    assert.deepEqual(await pieces(file, 4), ['abcd', 'efgh', 'ij'])
+    assert.deepEqual(await pieces(file, 4, 9), [], 'over its limit: nothing')
+    assert.deepEqual(await pieces(join(p.dir, 'missing')), [])
+    symlinkSync(p.victim, join(p.dir, 'link'))
+    assert.deepEqual(await pieces(join(p.dir, 'link')), [])
+    mkdirSync(join(p.dir, 'folder'))
+    assert.deepEqual(await pieces(join(p.dir, 'folder')), [])
+    // A pipe nobody writes to: in a child with a time limit, so a read that waits ends in red instead of hanging.
+    execFileSync('/usr/bin/mkfifo', [join(p.dir, 'pipe')])
+    const code = `const { readPlainPieces } = await import(${JSON.stringify(new URL('../src/safe-write.ts', import.meta.url).href)}); let n = 0; for await (const _ of readPlainPieces(${JSON.stringify(join(p.dir, 'pipe'))})) n++; console.log(n)`
+    assert.equal(execFileSync(process.execPath, ['--disable-warning=MODULE_TYPELESS_PACKAGE_JSON', '--input-type=module', '-e', code], { encoding: 'utf8', timeout: 15_000, killSignal: 'SIGKILL' }).trim(), '0')
   } finally {
     p.done()
   }

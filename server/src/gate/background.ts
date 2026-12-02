@@ -47,7 +47,6 @@ export function passRefusal(tool: Pick<Tool, 'name' | 'group'>, args: any, actio
   if (verdict.effect === 'ask') {
     return `${PASS_REFUSAL} no le pido permisos: no hice «${action.title}». Si hace falta, propónselo con ask_person (en entonces, lo que harás) y lo harás en su chat cuando responda.`
   }
-  const financeBookkeeping = ['finance_categorize', 'finance_confirm_categories'].includes(tool.name) && action.category === 'finance' && action.tier === 1 && !!ctx?.app.financeReview?.canBookkeep(ctx)
-  if (own || looks || rule || financeBookkeeping) return null
+  if (own || looks || rule) return null
   return `${PASS_REFUSAL} solo miro: no hice «${action.title}». Si conviene hacerlo, propónselo con ask_person (en entonces, lo que harás) y lo harás en su chat cuando responda; si no hace falta que decida, cuéntaselo en el resumen con notify_user.`
 }

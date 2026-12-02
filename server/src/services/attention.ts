@@ -889,56 +889,7 @@ function noticeButtons(askId: string, options: AskOption[], replyPolicy: Ask['re
 }
 
 /** Validates and stores a question, supersedes older ones on its subject, and delivers it. */
-export function createAsk(app: AttentionApp & Pick<App, 'agents'>, input: NewAsk) {
-  return createAskInner(app, input)
-}
-
-/** Finance may ask about a new scope only after an explicit, durable review retired earlier answers. */
-export function createFinanceAsk(app: AttentionApp & Pick<App, 'agents'>, input: NewAsk) {
-  return app.db.tx(() => {
-    const review = app.db.get<{ ask_id: string | null; agent_id: string; conversation_id: string }>('SELECT ask_id,agent_id,conversation_id FROM banking_reviews WHERE id = ?', app.db.setting<string>('banking.review.current', ''))
-    if (!review || review.ask_id || review.agent_id !== input.agentId || review.conversation_id !== input.conversationId) throw new UserError('La aclaración no pertenece a esta revisión financiera.', 409)
-    const reviewed = new Set<string>()
-    for (const receipt of app.db.all<{ ask_id: string; answer_at: string }>('SELECT ask_id,answer_at FROM banking_review_answer_receipts WHERE agent_id = ? AND conversation_id = ?', input.agentId, input.conversationId)) {
-      const parent = app.db.get<AskRow>('SELECT * FROM asks WHERE id = ?', receipt.ask_id)
-      if (!parent || parent.status !== 'answered' || parent.agent_id !== input.agentId || parent.conversation_id !== input.conversationId || parseJson<Ask['answer']>(parent.answer, null)?.at !== receipt.answer_at || replyPolicy(app.db, parent.id)) continue
-      for (const ancestor of answeredChain(app.db, parent)) reviewed.add(ancestor)
-    }
-    return createAskInner(app, input, reviewed)
-  })
-}
-
-function answeredChain(db: Db, parent: AskRow) {
-  const ancestors = new Set<string>([parent.id])
-  let cursor = parent.id
-  for (;;) {
-    const link = db.get<{ previous_ask_id: string | null; answer_at: string }>('SELECT previous_ask_id,answer_at FROM ask_followups WHERE ask_id = ?', cursor)
-    if (!link?.previous_ask_id || ancestors.has(link.previous_ask_id)) break
-    const ancestor = db.get<AskRow>('SELECT * FROM asks WHERE id = ?', link.previous_ask_id)
-    if (!ancestor || ancestor.status !== 'answered' || ancestor.agent_id !== parent.agent_id || ancestor.conversation_id !== parent.conversation_id || ancestor.thread !== parent.thread || parseJson<Ask['answer']>(ancestor.answer, null)?.at !== link.answer_at || replyPolicy(db, ancestor.id)) throw new UserError('La cadena de aclaraciones cambió.', 409)
-    ancestors.add(ancestor.id); cursor = ancestor.id
-  }
-  return ancestors
-}
-
-/** Internal continuation after a coordinator has consumed an answer's resolved scope. Never a tool option. */
-export function continueFinanceAsk(app: AttentionApp & Pick<App, 'agents'>, input: NewAsk, previous: { askId: string; answerAt: string }) {
-  return app.db.tx(() => {
-    const parent = app.db.get<AskRow>('SELECT * FROM asks WHERE id = ?', previous.askId)
-    const answer = parent && parseJson<Ask['answer']>(parent.answer, null)
-    const thread = threadKey(input.asunto, clip(input.question, 200))
-    const review = app.db.get<{ ask_id: string; agent_id: string; conversation_id: string }>('SELECT ask_id,agent_id,conversation_id FROM banking_reviews WHERE id = ?', app.db.setting<string>('banking.review.current', ''))
-    if (!review || review.ask_id !== previous.askId || review.agent_id !== input.agentId || review.conversation_id !== input.conversationId || replyPolicy(app.db, previous.askId)) throw new UserError('La aclaración no pertenece a esta revisión financiera.', 409)
-    if (!parent || parent.status !== 'answered' || !answer || answer.at !== previous.answerAt || parent.agent_id !== input.agentId || !input.conversationId || parent.conversation_id !== input.conversationId || parent.thread !== thread
-      || app.db.get('SELECT 1 FROM ask_followups WHERE previous_ask_id = ?', parent.id)) throw new UserError('La aclaración anterior cambió. Lee su respuesta vigente antes de continuar.', 409)
-    const ancestors = answeredChain(app.db, parent)
-    const result = createAskInner(app, input, ancestors)
-    app.db.run('INSERT INTO ask_followups (ask_id,previous_ask_id,answer_at) VALUES (?,?,?)', result.ask.id, parent.id, previous.answerAt)
-    return result
-  })
-}
-
-function createAskInner(app: AttentionApp & Pick<App, 'agents'>, input: NewAsk, answeredAncestors = new Set<string>()): { ask: Ask; delivered: 'chat' | 'ahora' | 'resumen'; held: string | null; nightHeld?: string } {
+export function createAsk(app: AttentionApp & Pick<App, 'agents'>, input: NewAsk): { ask: Ask; delivered: 'chat' | 'ahora' | 'resumen'; held: string | null; nightHeld?: string } {
   assertSafeAsk(input)
   const at = input.at ?? new Date()
   const question = clip(input.question, 200)
@@ -984,7 +935,6 @@ function createAskInner(app: AttentionApp & Pick<App, 'agents'>, input: NewAsk, 
   // A proposed agent has its own «never again», by theme (agent_suggestions): its questions all read alike.
   for (const r of input.agentSuggestion ? [] : app.db.all<AskRow>("SELECT * FROM asks WHERE created_at >= ? AND status IN ('expired', 'answered') AND agent_suggestion IS NULL ORDER BY created_at DESC", since)) {
     if (!sameSubject(r, { thread, question })) continue
-    if (r.status === 'answered' && answeredAncestors.has(r.id)) continue
     if (r.status === 'expired') {
       // She wrote in that chat while it was open: not ignored (read what she wrote there before asking again).
       if (r.seen_at && !r.replied_at) throw new UserError(`Ya se lo preguntaste el ${shortDay(r.created_at)}, lo vio y no respondió: no lo repitas. Decide tú lo prudente, o déjalo para el resumen con notify_user.`)
@@ -1250,10 +1200,9 @@ export function answerAsk(app: AttentionApp & Pick<App, 'runtime' | 'tasks' | 'c
   let conversationId: string
   app.db.tx(() => {
     // Legacy ordinary cards may have no surviving chat. Bind their existing fallback before sealing the
-    // human receipt, atomically with the answer. Finance decisions keep their original review scope.
+    // human receipt, atomically with the answer.
     const conversation = fresh.conversation_id ? app.db.get<{ id: string; agent_id: string }>('SELECT id, agent_id FROM conversations WHERE id = ?', fresh.conversation_id) : undefined
     if (conversation && conversation.agent_id !== fresh.agent_id) throw new UserError(say('attention.humanDecisionRequired'), 409)
-    if (!conversation && app.db.get('SELECT id FROM banking_reviews WHERE ask_id = ?', askId)) throw new UserError(say('attention.humanDecisionRequired'), 409)
     conversationId = conversation?.id ?? app.conversations.current(fresh.agent_id).id
     if (conversationId !== fresh.conversation_id) {
       app.db.run('UPDATE asks SET conversation_id = ? WHERE id = ?', conversationId, askId)

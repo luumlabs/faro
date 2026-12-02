@@ -20,7 +20,6 @@ export default {
   cat_mac_sensitive: 'sensitive apps (Mail, Terminal, browsers…)',
   cat_apps: 'Calendar, Reminders, Notes and Contacts',
   cat_messages: 'sending messages and emails',
-  cat_finance: 'finances',
   cat_images: 'creating images',
   cat_visuals: 'charts and tables',
   cat_plugins: 'plugins',

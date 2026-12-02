@@ -109,7 +109,7 @@ La receta comprueba el archivo de fuentes, las versiones y la biblioteca criptog
   *Aplicaciones* (de [trycua/cua](https://github.com/trycua/cua)), después de comprobar su firma y su hash. Sin él,
   `macctl` usa su propio motor de entrada.
 - Los modelos de dictado no están en el repositorio: Faro los descarga dentro de la app cuando se lo pides (*Ajustes ›
-  Cómo trabajo*). Igual que el servidor de Actual Budget, con Docker, OrbStack o Colima, o dentro de la caja de Faro.
+  Cómo trabajo*).
 
 ## iPhone y iPad
 
@@ -180,11 +180,11 @@ En el iPhone o iPad, configura Face ID o Touch ID, abre Faro e inicia sesión en
 | Carpeta | Qué es |
 |---|---|
 | `server/` | El servidor de Faro (Node; el TypeScript se ejecuta tal cual): agentes, herramientas, la puerta de permisos, memoria, proveedores y servicios. `server/mcp/proton` es el conector de Proton; `server/plugins` guarda los dos plugins que vienen de serie. |
-| `ui/` | La interfaz (React, Vite), compartida por la Mac, el iPhone y el iPad: Bitácora, Faro, Finanzas y Ajustes. En `ui/src/art` están el faro y la acuarela. |
+| `ui/` | La interfaz (React, Vite), compartida por la Mac, el iPhone y el iPad: Bitácora, Faro y Ajustes. En `ui/src/art` están el faro y la acuarela. |
 | `desktop/` | La app de la Mac (Electron): ventana, barra de menús, panel de <kbd>⌥</kbd> <kbd>Espacio</kbd>, el navegador de los agentes, el almacén de secretos, el túnel y las actualizaciones. `desktop/scripts` arma `Faro.app`. |
 | `mobile/` | La app de iPhone y iPad: una envoltura de Capacitor alrededor de `ui/dist`, con dos plugins nativos, `faro-secure` (llave en el Secure Enclave, Face ID) y `faro-tailscale` (el túnel). |
 | `native/` | Componentes nativos: `macctl`, `cua`, `tsnet`, `ios` (TailscaleKit), `voice`, `auth`, `pdftext`, `notices`, y `locked-use` con `protected-peer` (trabajar con la pantalla bloqueada). |
-| `shared/` | Código que comparten servidor, interfaz y escritorio para que no se separen: las pruebas firmadas, las reglas de ampliación, los modelos de calendario y de banca, la vista en vivo. |
+| `shared/` | Código que comparten servidor, interfaz y escritorio para que no se separen: las pruebas firmadas, las reglas de ampliación, el modelo del calendario, la vista en vivo. |
 | `scripts/` | El supervisor que mantiene Faro encendido, el buscador de textos sin traducir y el corto animado (`scripts/film/`). |
 
 **Trabajar en la interfaz desde un navegador**, contra un servidor de desarrollo con su propia carpeta de datos (los

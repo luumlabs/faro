@@ -13,7 +13,7 @@ server on your Mac enforces that in code, whatever the model says.
 | What you write and the documents you attach | Your passwords and your card numbers |
 | The pages, emails and app windows it reads to do the job | One-time codes you type into a page yourself |
 | The memories that matter for this message | A password you write in the chat as a password: it goes to the Vault and leaves the conversation |
-| Your balances and transactions, only as far as you allow | Your bank credentials, API keys and sign-in tokens |
+| What the connectors you added answer (your budget, if you connected YNAB or PocketSmith) | Your API keys and sign-in tokens |
 | The names of your saved accounts: label, site, username, last four digits | What a password manager's page shows: hidden from what it reads, and no screenshots there |
 
 With a cloud model, the left column travels to the provider you chose. With a model on your Mac, nothing leaves it.
@@ -43,7 +43,7 @@ Every action with an effect is described by the server, not by the model, as an 
 
 | Tier | Examples | Automatic (default) | "Ask me first" |
 |---|---|---|---|
-| 0 · look | search, read pages, see balances, look at an app | does it | does it |
+| 0 · look | search, read pages, look at an app | does it | does it |
 | 1 · reversible | type into a form, create a reminder, press in an app | does it, and logs it | does it, and logs it |
 | 2 · leaves your hands | send a message or a form, delete, the terminal, sensitive apps | does it | asks you |
 | 3 · money | pay | asks you, with Face ID or Touch ID | asks you, with Face ID or Touch ID |
@@ -71,11 +71,10 @@ Every action with an effect is described by the server, not by the model, as an 
 ## Face ID and Touch ID, only where it counts
 
 Faro does not ask you to prove who you are in order to get work done. Proof is kept for money and secrets: paying,
-saving a password or a card, connecting a model's key, raising the spending cap, connecting a bank or letting Faro see
-more of your money, and exporting or erasing everything. On the iPhone and iPad that proof is Face ID (or Touch ID); on
-the Mac it is Touch ID, or macOS's own owner authentication (an Apple Watch or your login password) when the Mac has no
-Touch ID. It is never a plain OK button. One rule sits under all of it: narrowing what Faro may do is free from
-anywhere; widening it is yours to prove.
+saving a password or a card, connecting a model's key, raising the spending cap, and exporting or erasing everything.
+On the iPhone and iPad that proof is Face ID (or Touch ID); on the Mac it is Touch ID, or macOS's own owner
+authentication (an Apple Watch or your login password) when the Mac has no Touch ID. It is never a plain OK button.
+One rule sits under all of it: narrowing what Faro may do is free from anywhere; widening it is yours to prove.
 
 ## A private tunnel, not a public door
 
@@ -96,13 +95,11 @@ anywhere; widening it is yours to prove.
   any of them is marked, and from then on only your own words can become facts about you.
 - After reading outside content, the agent does not open an address it put together itself: a path or a query it
   wrote could carry your data to someone else's site. It opens links exactly as they came from outside (your words, a
-  search result, a page, an email), the home page of a site that came up (in Automatic, of any site), any page of
+  search result, a page, an email), the home page of a site that came up (in Automatic, of any site) and any page of
   your own sites (one Faro opened for you before reading anything from outside, one with a login in the Vault, one
-  where you took control) and the Actual Budget Faro runs for you. When it turns an address down, the agent is told
-  what it can open instead.
+  where you took control). When it turns an address down, the agent is told what it can open instead.
 - Faro's web tools and its own browser reach the public internet only. Every address and every redirect is resolved
-  and refused if it points at your Mac or your local network. The one exception is the Actual Budget server Faro runs
-  for you on your Mac.
+  and refused if it points at your Mac or your local network.
 - The terminal, the plugins and local connectors run inside the macOS sandbox (Seatbelt), and without it nothing runs.
   The Keychain and Faro's own database and secrets are closed to them in every mode. The one exception is Faro's own
   Proton connector, which can use the Keychain, where Proton's official tools keep their sessions. Plugins and
@@ -126,7 +123,7 @@ anywhere; widening it is yours to prove.
 
 - **Signatures.** Approving from the iPhone signs `faro-approval:v2:<id>:<decision>:<action hash>:<rule limits>`. A
   change made from the iPhone that widens what Faro may do signs `faro:<METHOD> <path>:v1`, a one-use nonce and the
-  SHA-256 of the request body, so a card number or a bank token is signed without being written anywhere. On the Mac,
+  SHA-256 of the request body, so a card number or a model's key is signed without being written anywhere. On the Mac,
   the proof unlocks a token that only Electron's main process holds.
 - **"Always" on a card** creates the rule from the action itself (its site, app and currency); only the money limits
   are yours to choose. Paying without asking needs a rule tied to one exact site.

@@ -24,7 +24,7 @@ COPY shared/ shared/
 COPY ui/ ui/
 RUN npm run build -w ui
 
-# npm must install and exercise SQLite on the target architecture.
+# The server's build, on the target architecture. Its database uses Node's own SQLite, checked here first.
 FROM ${NODE_IMAGE} AS build
 WORKDIR /src
 COPY server/package.json server/package.json
@@ -33,17 +33,16 @@ COPY server/scripts/prepare-linux-dependencies.mjs server/scripts/prepare-linux-
 RUN node server/scripts/prepare-linux-dependencies.mjs /tmp/faro-linux-npm \
     && mv /tmp/faro-linux-npm/package*.json . && rmdir /tmp/faro-linux-npm \
     && npm ci --ignore-scripts --no-audit --no-fund \
-    && node -e "const db = require('better-sqlite3')(':memory:'); db.prepare('select 1').get(); db.close()"
+    && node -e "const { DatabaseSync } = require('node:sqlite'); const db = new DatabaseSync(':memory:'); db.prepare('select 1').get(); db.close()"
 COPY shared/ shared/
 COPY server/ server/
 COPY scripts/licenses.mjs scripts/licenses.mjs
-RUN npm --prefix server run build && node server/scripts/vendor.mjs --headless-linux
-COPY desktop/licenses/GPL-3.0.txt desktop/licenses/GPL-3.0.txt
+# On Linux the server loads nothing outside its bundle: no package is copied beside it.
+RUN npm --prefix server run build
 RUN find server/dist -name '*.map' -delete \
     && mkdir -p /out/server/mcp/proton/dist \
-    && cp -r server/dist server/build/vendor/node_modules /out/server/ \
-    && cp server/mcp/proton/dist/index.mjs /out/server/mcp/proton/dist/ \
-    && node server/scripts/clean-package-metadata.mjs /out/server/node_modules
+    && cp -r server/dist /out/server/ \
+    && cp server/mcp/proton/dist/index.mjs /out/server/mcp/proton/dist/
 COPY LICENSE.md NOTICE.md TRADEMARKS.md THIRD_PARTY_NOTICES.md /out/
 COPY --chmod=755 server/deploy/faro-server server/deploy/claude-login.command /out/bin/
 
@@ -56,8 +55,7 @@ RUN --mount=type=bind,from=build,source=/src,target=/src \
     --mount=type=bind,from=tunnel,source=/out,target=/tunnel \
     PATH="/usr/local/go/bin:$PATH" GOMODCACHE=/go/pkg/mod GOTOOLCHAIN=local \
     node scripts/licenses.mjs --strict --out /THIRD_PARTY_LICENSES.md --texts server/licenses/packages.json \
-    --meta server:build/meta-server.json --meta server:build/meta-proton.json \
-    --copied server/build/vendor/node_modules --copied server/build/vendor/bundled --go /tunnel/faro-tsnet
+    --meta server:build/meta-server.json --meta server:build/meta-proton.json --go /tunnel/faro-tsnet
 
 FROM ${NODE_IMAGE} AS runtime
 RUN apt-get update && apt-get install -y --no-install-recommends libvips-tools \

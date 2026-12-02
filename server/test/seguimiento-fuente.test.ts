@@ -121,7 +121,7 @@ function follow(app: AppType, agentId: string, event: { id: string }, revision: 
 test('P0.1 · plan_check with a source is validated and projected: kind, id, revision and what would end it', t => {
   const { app, agent } = setup(t)
   const { event, revision } = appointment(app)
-  assert.throws(() => V.planCheck(app, { agentId: agent.id, conversationId: null, inMinutes: 60, reason: 'x', what: 'y', source: { tipo: 'rss', id: 'feed' } }), /calendar, mail, finance o connector/)
+  assert.throws(() => V.planCheck(app, { agentId: agent.id, conversationId: null, inMinutes: 60, reason: 'x', what: 'y', source: { tipo: 'rss', id: 'feed' } }), /calendar, mail o connector/)
   assert.throws(() => V.planCheck(app, { agentId: agent.id, conversationId: null, inMinutes: 60, reason: 'x', what: 'y', source: { tipo: 'calendar', id: '   ' } }), /necesita un id/)
   // What would end it is kept with or without a source (it is words for the look to come): first calls used to be
   // refused for lacking one.

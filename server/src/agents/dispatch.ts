@@ -8,7 +8,7 @@ import { outboundLeak } from '../gate/privacy.ts'
 import { scopeLeak } from '../memory/scope.ts'
 import { sleepClock } from '../services/sleep.ts'
 import { language, say } from '../i18n/index.ts'
-import { bankCarried, bankCeiling, bankLevel, bankRefusal, carryBank } from '../services/bank-context.ts'
+import { bankCarried, bankCeiling, bankLevel, bankRefusal, carryBank, mayReceiveBank } from '../services/bank-context.ts'
 
 /*
  * The dispatcher (docs/jueces/13 §3): runs delegated tasks on their own queue so the person's chat never waits on
@@ -1012,7 +1012,7 @@ export class Dispatcher {
       return false
     }
     // What it carries of her bank data only reaches an agent with that access (services/bank-context.ts).
-    if (art.agentId !== agent.id && this.app.banking && !this.app.banking.mayReceive(agent.id, art.bank)) return false
+    if (art.agentId !== agent.id && !mayReceiveBank(this.app, agent.id, art.bank)) return false
     if (art.agentId === agent.id) return true
     if (!art.taskId) return false
     const task = this.tasks.find(art.taskId)

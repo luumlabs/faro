@@ -1754,8 +1754,7 @@ export async function runWebResearch(
     perDomainCap: focus === 'academic' || focus === 'code' ? 6 : 3,
   })
 
-  // If every single backend failed with a network error and nothing returned, surface the network error cleanly
-  // (also keeps `finance-auto-consult.test.ts` synthetic network failure semantics intact).
+  // If every single backend failed with a network error and nothing returned, surface the network error cleanly.
   if (!ranked.length && !syntheses.length && networkErrors.length > 0 && networkErrors.length >= attemptedNetwork) {
     throw networkErrors[0]!
   }

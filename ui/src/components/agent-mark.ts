@@ -1,5 +1,5 @@
 import { isAgentGlyph } from '../../../shared/agent-glyphs.ts'
-import type { MarkRef } from '../finanzas/marks.ts'
+import type { MarkRef } from '../art/marks.ts'
 
 /**
  * The drawing beside an agent's name: its emblem (agents.glyph), drawn in the hand of the lighthouse (art/marks-data.ts

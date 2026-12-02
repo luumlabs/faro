@@ -12,7 +12,7 @@ import '../styles/explore.css'
 export type { Kind, Plot }
 
 /*
- * The one layer that makes a chart explorable, for the chat and for Money (critica.md §3.3): it listens to the
+ * The one layer that makes a chart explorable, for every chart of the chat (critica.md §3.3): it listens to the
  * mouse, the pen, the fingers and the keys, turns them into what she is looking at (components/explore: gesture.ts →
  * state.ts), and draws the light over the chart (Light.tsx) and the ficha (Ficha.tsx). The chart underneath is
  * `children`, drawn once by its owner and never again while she explores: only the few nodes of the light and the
@@ -43,7 +43,7 @@ export interface ExploreProps {
   read: (s: Exploring) => Readout | undefined
   kind: Kind
   where: Where
-  /** float: the paper slip; center: a ring writes it in its middle; none: the caller shows it (Money's big figure). */
+  /** float: the paper slip; center: a ring writes it in its middle; none: the caller shows it (a calendar, say). */
   ficha?: 'float' | 'center' | 'none'
   zoom?: boolean
   maxPicked?: 1 | 2

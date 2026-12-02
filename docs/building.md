@@ -108,7 +108,7 @@ The recipe checks the source archive, lockfile and cryptography library. It comp
   *Applications* (from [trycua/cua](https://github.com/trycua/cua)), after checking its signature and hash. Without it,
   `macctl` uses its own input engine.
 - The dictation models are not in the repository: Faro downloads them inside the app when you ask (*Settings › How I
-  work*). So is the Actual Budget server, through Docker, OrbStack or Colima, or inside Faro's sandbox.
+  work*).
 
 ## iPhone and iPad
 
@@ -179,11 +179,11 @@ On the iPhone or iPad, set up Face ID or Touch ID, open Faro and sign in to the 
 | Folder | What it is |
 |---|---|
 | `server/` | The Faro server (Node; TypeScript run as it is): agents, tools, the permission gate, memory, providers and services. `server/mcp/proton` is the Proton connector; `server/plugins` holds the two bundled plugins. |
-| `ui/` | The interface (React, Vite), shared by the Mac, the iPhone and the iPad: Logbook, Faro, Money and Settings. `ui/src/art` holds the lighthouse and the watercolor. |
+| `ui/` | The interface (React, Vite), shared by the Mac, the iPhone and the iPad: Logbook, Faro and Settings. `ui/src/art` holds the lighthouse and the watercolor. |
 | `desktop/` | The Mac app (Electron): window, menu bar, <kbd>⌥</kbd> <kbd>Space</kbd> panel, the agents' browser, the secret store, the tunnel and updates. `desktop/scripts` assembles `Faro.app`. |
 | `mobile/` | The iPhone and iPad app: a Capacitor shell around `ui/dist`, with two native plugins, `faro-secure` (Secure Enclave key, Face ID) and `faro-tailscale` (the tunnel). |
 | `native/` | Native helpers: `macctl`, `cua`, `tsnet`, `ios` (TailscaleKit), `voice`, `auth`, `pdftext`, `notices`, and `locked-use` with `protected-peer` (working with the screen locked). |
-| `shared/` | Code that server, interface and desktop share so they cannot drift: proofs, widening rules, the calendar and banking models, the live view. |
+| `shared/` | Code that server, interface and desktop share so they cannot drift: proofs, widening rules, the calendar model, the live view. |
 | `scripts/` | The stay-running supervisor, the scanner for untranslated text, and the short film (`scripts/film/`). |
 
 **Work on the interface in a browser**, against a development server with its own data folder (the tokens here are

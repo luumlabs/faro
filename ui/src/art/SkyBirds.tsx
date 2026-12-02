@@ -55,7 +55,7 @@ export function SkyBirds({ variant = 'header' }: { variant?: 'header' | 'chat' }
   const gusting = !!travel && !!viewPlace && travel.target === viewPlace && travel.seq > 0
   const gustParity = gusting ? (travel.seq % 2 === 0 ? 'a' : 'b') : undefined
   const gustStyle = gusting
-    ? ({ ['--gust-dir' as string]: travel.dir, ['--gust-span' as string]: travel.span } as CSSProperties)
+    ? ({ ['--gust-dir' as string]: travel.dir } as CSSProperties)
     : undefined
   const reduced =
     typeof window !== 'undefined' &&

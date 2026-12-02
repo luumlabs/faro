@@ -2,7 +2,6 @@ import { forgetCodeHostHistory, openedCodeHost } from '../services/code-host-his
 import { domainToUnicode } from 'node:url'
 import { ToolError, type ToolContext } from './types.ts'
 import { autonomyOf } from '../gate/policy.ts'
-import { isOwnOrigin } from '../services/own-origins.ts'
 import { SHARED_HOSTING, webHosts, writtenHosts } from '../services/sites.ts'
 import { say } from '../i18n/index.ts'
 import { herWord, isPersonSaid } from '../../../shared/her-words.ts'
@@ -20,8 +19,7 @@ import { refsSaid } from '../services/refs.ts'
  *
  * In automatic mode (her choice: the whole Mac) the rule keeps only what carries data out: a path or a query the
  * agent put together. The home page of any registrable site opens, and so does a link read on a page of a host that
- * came up from outside anywhere (not only first). Faro's own Actual (http://127.0.0.1:<its port>) opens in every
- * mode: what goes there stays on this Mac, in her own app.
+ * came up from outside anywhere (not only first).
  */
 
 type Origin = 'person' | 'read' | 'agent'
@@ -59,7 +57,7 @@ function argumentsText(raw: string): string {
 
 export { isPersonSaid }
 
-const AGENT_ANSWERS = new Set(['agent_collaborate', 'agent_collaboration_status', 'finance_consult', 'agent_ask'])
+const AGENT_ANSWERS = new Set(['agent_collaborate', 'agent_collaboration_status', 'agent_ask'])
 
 /**
  * What a conversation said, kept between checks: a long chat is read and parsed once, then only the messages added
@@ -551,8 +549,6 @@ export function urlOrigin(ctx: ToolContext, raw: string, known?: Said[]): UrlOri
   }
   // Opened before anything untrusted was read: opening it again carries nothing new.
   if (openedClean.get(ctx.conversationId)?.has(u.href)) return 'read'
-  // Faro's own Actual: what an address carries there stays on this Mac, in her own app.
-  if (isOwnOrigin(ctx.app?.db, u.href)) return 'site'
   const auto = autonomyOf(ctx.app) === 'auto'
   // `known`: the conversation already read by the caller (several addresses judged at once).
   const said = known ?? conversationSaid(ctx)

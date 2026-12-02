@@ -209,7 +209,7 @@
 .row.his:empty {
   display: none;
 }
-/* Faro habla en la misma letra que en la Bitácora y en Finanzas: sus frases, en serif; lo de ella, en sans. */
+/* Faro habla en la misma letra que en la Bitácora: sus frases, en serif; lo de ella, en sans. */
 .prose {
   min-width: 0;
   max-width: 100%;
@@ -1852,7 +1852,7 @@
   transition: transform var(--quick) var(--ease);
 }
 @media (max-width: 720px) {
-  /* La cápsula de los tres lugares vive abajo (54 de alto, a 14 del borde): el campo queda 20 por encima. */
+  /* La cápsula de los dos lugares vive abajo (54 de alto, a 14 del borde): el campo queda 20 por encima. */
   .composer-wrap {
     padding-bottom: calc(88px + var(--safe-bottom));
   }

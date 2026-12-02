@@ -32,7 +32,6 @@ export default {
   atajos: 'Atajos',
   pagar: 'Pagar',
   usarElCofre: 'Usar el cofre',
-  tusCuentas: 'Tus cuentas',
   hacerImagenes: 'Hacer imágenes',
   tablasYGraficas: 'Tablas y gráficas',
   crearHerramientas: 'Crear herramientas',

@@ -22,7 +22,6 @@ import { checkOutboundUrl, codeHost, knownSite, nameFitsEnding, personGave, reme
 import { autoMode, channelCode, checkHandoff, CODE_REFUSED, givenSecret, HANDOFF_MOTIVO, HIDDEN, secretMayBeTyped, showsMoney } from './whole-mac.ts'
 import { assertNotMasked, asTyped, CURSOR, cursorLost, noteTyped, rememberMasked, startsOver, typedByAgent, typedSoFar } from './masked-secrets.ts'
 import { codeIsFrom, codeJustWritten, codeSent, herCodeIn, isMoneyCode, noteCodeWritten, noteHerCodes, webChannel } from './her-codes.ts'
-import { isOwnOrigin } from '../services/own-origins.ts'
 import { guardBatchStep } from '../agents/step-guards.ts'
 import { clearHandoffNotices, handoffThread } from '../services/handoff.ts'
 import { ControlRefusal } from '../services/bridge.ts'
@@ -45,8 +44,7 @@ import { asksForCode } from '../../../shared/code-given.ts'
  * Secrets are only written into fields of the right kind on the right site, and are never read back. In «Automático»
  * a password or a code she wrote in the conversation goes into its field the same way (the desktop's `fill`), never
  * one the agent made up; and a one-time code Faro read in her Mensajes or her mail goes into a one-time-code field
- * (her-codes.ts), never into a password's. Faro's own Actual (http://127.0.0.1:<its port>) opens like any site
- * (services/own-origins.ts).
+ * (her-codes.ts), never into a password's.
  */
 
 const REF_RE = /^(f\d{1,2}:)?e\d+$/
@@ -196,9 +194,8 @@ const browserOpen = defineTool<{ url: string }>({
     return { tool: 'browser_open', category: 'browser', tier: 0, title: say('browserTools.abrirUrl', { url: a.url }), details: {}, domain: domainOf(a.url) }
   },
   async run(a, ctx) {
-    // This Mac is never opened, except Faro's own Actual at exactly the address Faro runs it on (the desktop's proxy
-    // lets through that one port, and only for its own pages).
-    if (!isOwnOrigin(ctx.app.db, a.url)) await assertPublicUrl(a.url)
+    // This Mac is never opened.
+    await assertPublicUrl(a.url)
     // Opened before anything untrusted was read, or named by the person: a site she knows (browser_handoff).
     const clean = !ctx.tainted || urlOrigin(ctx, a.url) === 'person'
     const r = await ctx.app.bridge.call<{ url: string; title: string }>('open', { sessionKey: ctx.conversationId, url: a.url, ...openJar(ctx) }, { signal: ctx.signal })
@@ -329,7 +326,7 @@ const HOST = String.raw`(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+`
 const WHOLE_EMAIL = new RegExp(String.raw`^[\p{L}\p{N}._%+-]+@${HOST}[a-z]{2,24}$`, 'iu')
 /** A host the way sites write theirs (lower case, a common ending, a port if it has one), and what follows it. */
 const HOST_AND_REST = new RegExp(String.raw`^(${HOST}(?:com|net|org|me|es|io|co|app|dev|eu|uk|us|de|fr|it|pt|nl|ch|mx|ar|cl|pe|br|ca|ai|tv|info|edu|gov|xyz|cat)(?::\d{1,5})?)([/?#].*)?$`)
-/** This Mac or a numbered host, as a web address names them (Faro's own Actual is one). */
+/** This Mac or a numbered host, as a web address names them. */
 const LOCAL_HOST = /^(?:localhost|\d{1,3}(?:\.\d{1,3}){3})(?::\d{1,5})?$/
 /** The full stop or comma a sentence puts after a word. */
 const SENTENCE_END = /[.,;:]$/
@@ -1211,7 +1208,7 @@ const browserClick = defineTool<{ ref?: string; x?: number; y?: number; efecto: 
 
 /**
  * «Automático»: her password or her code into its field, as the Cofre's is written: by the desktop's `fill`, on the
- * page's own site, over https (or Faro's own Actual on this Mac), tagged so that it is never read back nor captured.
+ * page's own site, over https (or plain http on this Mac's own address), tagged so that it is never read back nor captured.
  * Whose it is is looked at again here (secretSource): a step approved a while ago, a code that expired meanwhile.
  * `channel`: it was a code read in her Mensajes or her mail.
  */

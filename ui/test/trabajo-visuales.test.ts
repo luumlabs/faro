@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import type { Message } from '../src/api/store.ts'
 import { burstLine, stepRows, workSummary } from '../src/components/chat/work.ts'
 import { describeStep, sayStep, words } from '../src/components/chat/steps.ts'
+import { outsideKey } from '../src/components/approval-model.ts'
 import { tIn } from '../src/i18n/index.ts'
 
 process.env.FARO_SECRETS = 'file'
@@ -70,7 +71,7 @@ test('ask_person is a question put to her, said so while it waits and when it is
 })
 
 test('each new set of words is written in Spanish and in English, and the English is not the Spanish', () => {
-  const keys = ['preguntoAlgo', 'preguntoNCosas', 'preguntandoteAlgo', 'cerroUnaPregunta', 'cerrandoUnaPregunta', 'miroComoEstaFaro', 'mirandoComoEstaFaro', 'cambioUnAjusteDeFaro', 'cambiandoUnAjusteDeFaro', 'usoElCofre', 'usandoElCofre', 'cambioTuCalendario', 'cambiandoTuCalendario', 'guardoTuArchivo', 'guardandoTuArchivo', 'preparoTusFinanzas', 'preparandoTusFinanzas', 'tePregunte', 'cambie']
+  const keys = ['preguntoAlgo', 'preguntoNCosas', 'preguntandoteAlgo', 'cerroUnaPregunta', 'cerrandoUnaPregunta', 'miroComoEstaFaro', 'mirandoComoEstaFaro', 'cambioUnAjusteDeFaro', 'cambiandoUnAjusteDeFaro', 'usoElCofre', 'usandoElCofre', 'cambioTuCalendario', 'cambiandoTuCalendario', 'guardoTuArchivo', 'guardandoTuArchivo', 'tePregunte', 'cambie']
   for (const key of keys) {
     const [es, en] = [tIn('es', `chat.${key}` as never), tIn('en', `chat.${key}` as never)]
     assert.ok(es && en, key)
@@ -92,6 +93,21 @@ test('no tool is named by its raw name in the line over an answer', async () => 
       assert.doesNotMatch(text, /_/, `${name} (${kind}) says «${text}»`)
     }
   }
+})
+
+test('a step of a tool Faro no longer has (its own Finanzas and Actual) is a step in the generic words, never its old name', () => {
+  // Conversations she kept may still hold them; drawing them must not throw.
+  for (const name of ['finance_accounts', 'finance_transactions', 'finance_sync', 'finance_create_account', 'finance_review_candidates', 'actual_status', 'actual_open', 'actual_point']) {
+    assert.equal(words(name)[0], 'other', name)
+    assert.equal(sayIt(name), 'Hice un paso más', name)
+    assert.equal(describeStep({ id: 'x', name, args: { account: 'Cuenta corriente', paso: 'banco' }, result: { content: 'Hecho' } } as never, new Map()).title, 'Hice un paso más', name)
+    assert.equal(describeStep({ id: 'x', name, args: {}, pending: true } as never, new Map()).title, 'Trabajando', name)
+  }
+  const old = turn([call('k1', 'finance_transactions', { account: 'Cuenta corriente' }), call('k2', 'actual_open', { paso: 'banco' })], 'Hecho')
+  assert.deepEqual(stepRows({ conversationId: 'c', messages: old }).map((r) => r.view.title), ['Hice un paso más', 'Hice un paso más'])
+  assert.equal(workSummary(old).text, 'Hice 2 pasos más')
+  // What it read is outside text in the general words.
+  assert.equal(outsideKey('finance_transactions'), null)
 })
 
 // ── What each piece is ──────────────────────────────────────────────────────────────────────────────────

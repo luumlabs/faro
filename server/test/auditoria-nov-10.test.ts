@@ -325,7 +325,7 @@ test('A7: with Anthropic, a tool call let go after endTurn is not replayed witho
   t.after(() => server.close())
   const e = setup({ provider: 'anthropic', model: 'claude-3-haiku' })
   await e.app.providers.configure('anthropic', { apiKey: 'test-key', baseUrl: `http://127.0.0.1:${(server.address() as any).port}`, enabled: true })
-  // The first step answers as browser_handoff, vault_edit or finance_ask do: the turn closes after it.
+  // The first step answers as browser_handoff or vault_edit do: the turn closes after it.
   const execute = (e.app.runtime as any).execute.bind(e.app.runtime)
   let k = 0
   ;(e.app.runtime as any).execute = async (...a: any[]) => (++k === 1 ? { content: 'Hecho; termina el turno.', endTurn: true } : execute(...a))
@@ -628,7 +628,7 @@ test('a tool that is not there to run is marked as not done, never left to read 
   const { toolOutcome } = await import('../../shared/tool-outcome.ts')
   const src = (await import('node:fs')).readFileSync(new URL('../src/agents/runtime.ts', import.meta.url), 'utf8')
   // The runtime's answer for a missing tool carries the structured mark the interface reads.
-  assert.match(src, /if \(!tool\) return \{ content: [^\n]+missingToolNote\([^\n]+outcome: 'blocked', effect: 'none' \}/)
+  assert.match(src, /if \(!tool\) return \{ content: [^\n]*missingToolNote\([^\n]+outcome: 'blocked', effect: 'none' \}/)
   const message = toolResultMessage({ content: 'La herramienta shell_run no está disponible ahora.', outcome: 'blocked', effect: 'none' })
   assert.equal(toolOutcome(message.meta?.outcome), 'blocked')
   assert.equal(message.meta?.effect, 'none')

@@ -1,5 +1,5 @@
 import type { Ask } from '../api/asks.ts'
-import type { MarkRef } from '../finanzas/marks.ts'
+import type { MarkRef } from '../art/marks.ts'
 import { list } from '../fmt.ts'
 import { t } from '../i18n/index.ts'
 import { toolName } from '../words.ts'

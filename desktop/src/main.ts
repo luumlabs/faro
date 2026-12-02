@@ -1,7 +1,7 @@
 import { MARK_BOX, ROOF, TOWER, LIGHT, GALLERY, SHORE } from '../../shared/faro-mark.ts'
 // SPDX-License-Identifier: AGPL-3.0-only
 // With the additional terms under section 7 of the license in NOTICE.md, at the root of the repository.
-import { app, BaseWindow, BrowserWindow, crashReporter, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, Notification, powerMonitor, safeStorage, screen, session, shell, systemPreferences, Tray, WebContentsView, type MenuItemConstructorOptions, type WebContents, type WebFrameMain } from 'electron'
+import { app, BrowserWindow, crashReporter, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, Notification, powerMonitor, safeStorage, screen, session, shell, systemPreferences, Tray, type MenuItemConstructorOptions, type WebContents, type WebFrameMain } from 'electron'
 import { spawn } from 'node:child_process'
 import { join } from 'node:path'
 import { createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeSync, type WriteStream } from 'node:fs'
@@ -33,8 +33,7 @@ import { appBundleOf, leftWhereItLanded } from './update-core'
 import { RENDERER_LOG_MAX, RotatingLog } from './server-files'
 import { appendFileNoFollow, readPlainFile, writeFileReplacing } from './safe-write'
 import { MacNotices } from './notifications'
-import { ActualView } from './actual-view'
-import { fitOutline, outline, pageScript } from './agent-page'
+import { forgetActualInAgents, forgetActualView } from './forget-actual'
 import { currentLocale, isLang, pickLang, setLanguage, t as tx } from './i18n/index.ts'
 import { clientCertificateHandler } from './client-certificate'
 import { appLeft, FilesWatch, isSelfCheck, MANIFEST_NAME, recordPlace, verifyManifest, verifyManifestSync, type IntegrityResult } from './integrity'
@@ -220,9 +219,7 @@ function saveBounds(now = false) {
   const write = () => {
     if (!win || win.isDestroyed() || win.isFullScreen() || win.isMinimized()) return
     try {
-      // While Actual's view sits beside it, Faro is moved and narrowed for a moment: its own place is kept instead.
-      const resting = actualView.restingBounds()
-      writeFileReplacing(windowFile(), JSON.stringify(resting ? { ...resting, maximized: false } : { ...win.getNormalBounds(), maximized: win.isMaximized() }))
+      writeFileReplacing(windowFile(), JSON.stringify({ ...win.getNormalBounds(), maximized: win.isMaximized() }))
     } catch {}
   }
   if (now) write()
@@ -493,10 +490,9 @@ function buildMenu() {
     {
       label: tx('main.ver'),
       submenu: [
-        // The three places of the interface, in its own order.
+        // The two places of the interface, in its own order.
         { label: tx('main.bitacora'), accelerator: 'CmdOrCtrl+1', click: go('bitacora') },
         { label: 'Faro', accelerator: 'CmdOrCtrl+2', click: go('faro') },
-        { label: tx('main.finanzas'), accelerator: 'CmdOrCtrl+3', click: go('finanzas') },
         ...(agents.length ? [{ type: 'separator' } as const, ...agents] : []),
         { type: 'separator' },
         { role: 'togglefullscreen', label: tx('main.pantallaCompleta') },
@@ -831,31 +827,6 @@ const openTailnetLogin = tailnetSignIn({
   openExternal: (url) => (opensOutside(url) ? shell.openExternal(url) : undefined),
   onChange: (fn) => tailnet.onChange(fn),
   ready: () => new Notification({ title: tx('main.redPrivadaLista'), body: tx('main.tuIphoneYaPuedeLlegarAEsta') }).show(),
-})
-
-// ── Actual inside Faro (actual-view.ts) ──────────────────────────────────────
-
-/**
- * Actual Budget beside the chat, signed in through the server over IPC. The server opens it for an agent (actual_open)
- * and reads or points at it.
- */
-const actualView = new ActualView({
-  electron: { BaseWindow, WebContentsView, screen, shell, session },
-  page: { pageScript, outline, fitOutline },
-  parent: () => (win && !win.isDestroyed() ? win : undefined),
-  session: () => server.actualSession(),
-  done: (conversationId) => server.tellActual({ type: 'actual.done', conversationId }),
-  closed: () => server.tellActual({ type: 'actual.closed' }),
-  log: (m) => serverLog(`actual: ${m}`),
-})
-
-server.onActual(async (m) => {
-  if (m.type === 'actual.close') return actualView.close(false)
-  if (m.type === 'actual.screen') return actualView.screen()
-  if (m.type === 'actual.point') return actualView.point(String(m.target ?? ''), typeof m.step === 'string' ? m.step : undefined)
-  // actual.open: the window comes forward first, so the view lands beside it.
-  revealWindow()
-  return actualView.open({ place: m.place, step: m.step, conversationId: m.conversationId })
 })
 
 /**
@@ -1296,7 +1267,6 @@ if (primary) {
     spawn('/bin/sh', ['-c', `sleep 14; kill -9 ${process.pid} 2>/dev/null`], { detached: true, stdio: 'ignore' }).unref()
     clearInterval(pollTimer)
     clearTimeout(attentionTimer)
-    actualView.close(false)
     closeProtectedSetup()
     keepAwake?.stop()
     notices.stop()
@@ -1366,6 +1336,8 @@ if (primary) {
     registerIpc()
     buildMenu()
     forgetOldTailnetLogin()
+    // Finances' Actual Budget window kept her budget in a partition of its own: emptied and removed, once (forget-actual.ts).
+    void forgetActualView({ dataDir: paths.data(), fromPartition: (partition) => session.fromPartition(partition), log: serverLog })
     // The window's disk cache: older versions kept her pictures there for a year (the server now says no-store), past
     // a deleted chat and «Borrar todo». Emptied at every start; the window's own files do not come from it.
     void session.defaultSession.clearCache().catch(() => undefined)
@@ -1429,6 +1401,10 @@ if (primary) {
       void server.call('PUT', '/api/system/network', s).catch(() => undefined)
     })
     tailnet.start()
+    // Before the agents' browser opens any page, and before their cookies are written back: whatever Faro's own Actual
+    // Budget left in their profiles goes, once (forget-actual.ts). It waits 30 s at most, without holding the main
+    // process meanwhile; what is left, the next start does.
+    await forgetActualInAgents({ dataDir: paths.data(), fromPartition: (partition) => session.fromPartition(partition), log: serverLog })
     // Before the agents' browser opens any page: their saved cookies are written back encrypted, once.
     await encryptAgentCookies()
     // Both connect only over a connection that proved it reaches Faro's own server (server-proof.ts).

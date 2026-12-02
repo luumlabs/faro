@@ -30,7 +30,7 @@ export function moneyRoutes(app: App, port: number): MoneyRoute[] {
       path: '/api/model-usage',
       handler: ({ query }) => getModelUsage(app, { agentId: query.get('agentId') || undefined, refresh: query.get('refresh') === '1' }),
     },
-    // «Tus IAs» in Finanzas: what her AIs cost, by day and provider (?from=&to=, AAAA-MM-DD). A read of what is hers
+    // «Tus IAs»: what her AIs cost, by day and provider (?from=&to=, AAAA-MM-DD). A read of what is hers
     // that moves no money: no proof.
     { method: 'GET', path: '/api/budget/history', handler: ({ query }) => budget().history(query.get('from'), query.get('to')) },
     // A lower cap, or a cap where there was none, is hers from anywhere. Raising one or taking it away lets Faro

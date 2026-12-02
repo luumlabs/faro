@@ -14,8 +14,8 @@
 //                                                      Luego: cp scripts/film/work/media-en/*.png .github/media/
 //                                                      (y tour/*.gif a .github/media/tour/; las de español, a .github/media/es/)
 //   node scripts/film/render.ts --score                solo la música → work/faro-corto-musica.wav, y sus niveles
-//   node scripts/film/render.ts --cut 37.0:79.5 --title-card --size 720 --bitrate 1500000 --audio 96000 --lang en
-//                                                      el recorrido del README (≈ 43,5 s, menos de 10 MB): un tramo con
+//   node scripts/film/render.ts --cut 37.0:74.4 --title-card --size 720 --bitrate 1500000 --audio 96000 --lang en
+//                                                      el recorrido del README (≈ 38,4 s, menos de 10 MB): un tramo con
 //                                                      su propia música y su tarjeta de título → work/faro-tour-en.mp4
 //   node scripts/film/render.ts --media --clips --lang en   los GIF de cada momento → work/media-en/tour/*.gif
 //                                                      (--only navega,pagar: solo esos)

@@ -34,12 +34,8 @@ import { ChallengeSessions } from './services/challenge-session.ts'
 import { retireVerificationClicks } from './services/browser-verification.ts'
 import { sweepStaleHandoffs, wireHandoffs } from './services/handoff.ts'
 import { BrowserProfiles } from './services/profiles.ts'
-import { Finance } from './services/finance.ts'
-import { Banking } from './services/banking.ts'
-import { FinanceReview } from './services/finance-review.ts'
 import { Collaboration } from './services/collaboration.ts'
-import { actualInstaller } from './services/actual-install.ts'
-import { ownOrigins } from './services/own-origins.ts'
+import { financeFarewell, financeFarewellLater } from './services/finance-farewell.ts'
 import { McpHub } from './services/mcp.ts'
 import { passExpiryNotice, protonSetup } from './services/proton-setup.ts'
 import { Runtimes } from './services/runtimes.ts'
@@ -57,7 +53,6 @@ import { stopPushService } from './services/push.ts'
 import { migrateProfileVoice } from './memory/view.ts'
 import { migrateMemoryScopes } from './memory/scope.ts'
 import { migrateMemoryOrganization } from './memory/organize-migration.ts'
-import { migrateBankExposure, migrateBankProvenance } from './services/bank-context.ts'
 import type { Agent } from './agents/agents.ts'
 import { Backups } from './services/backups.ts'
 import { embedPolicy, isOnDevice, mainProvider, staysOnMac } from './services/side-providers.ts'
@@ -134,9 +129,6 @@ export class App {
   readonly challenge: ChallengeSessions
   /** Each agent's own browser profile: which one, what it is signed in to, wiping it. */
   readonly profiles: BrowserProfiles
-  readonly finance: Finance
-  readonly banking: Banking
-  readonly financeReview: FinanceReview
   readonly collaboration: Collaboration
   readonly mcp: McpHub
   readonly runtimes: Runtimes
@@ -165,6 +157,8 @@ export class App {
   /** Rotating copies of faro.db (services/backups.ts). */
   readonly backups: Backups
   private storageNoticeAt = 0
+  /** The farewell to Finanzas' longer part, while it runs (services/finance-farewell.ts): stop() waits for it a moment. */
+  private farewell?: Promise<unknown>
   private timers: NodeJS.Timeout[] = []
   private unwatchNotices?: () => void
   private unwatchPresence?: () => void
@@ -209,15 +203,11 @@ export class App {
     // The human verification lease issued here, never by the desktop: frozen geometry, single use, typed verdict.
     this.challenge = new ChallengeSessions({ db: this.db, bridge: this.bridge })
     this.bridge.challengeHit = (sessionKey, info) => this.challenge.noteTap(sessionKey, info)
-    // The agents' browser may open Faro's own Actual (exactly its port), and hears when that changes.
-    this.bridge.ownOrigins = () => ownOrigins(this.db)
     this.profiles = new BrowserProfiles(this.db, this.bridge, () => {
       this.notifications.send({ agentId: null, title: say('profiles.limpiezaIncompletaTitulo'), body: say('profiles.limpiezaIncompletaCuerpo') })
     }, () => {
       this.notifications.send({ agentId: null, title: say('profiles.privadoPendienteTitulo'), body: say('profiles.privadoPendienteCuerpo') })
     })
-    this.finance = new Finance(this.db, this.secrets, options.dataDir)
-    this.banking = new Banking(this.db, this.secrets)
     this.runtimes = new Runtimes(options.dataDir, { db: this.db })
     this.mcp = new McpHub(this.db, this.secrets, this.runtimes, () => protonSetup(this).connectorEnv())
     // A Pass-linked login in the Cofre trusts the same pass-cli Proton's setup does (after a brew upgrade, too).
@@ -240,7 +230,6 @@ export class App {
       this.notifications.send({ agentId: null, title: say('app.copiaNoHechaTitulo'), body: say('app.copiaNoHechaCuerpo'), urgency: 'high' })
       this.activity.add(null, 'backup', say('app.copiaNoHechaLinea'))
     }
-    this.financeReview = new FinanceReview(this)
     this.collaboration = new Collaboration(this)
     this.bridge.collaborationScope = (op, params) => this.collaboration.browserScope(op, params)
     this.bridge.certificateAsk = (request) => askClientCertificate(this, request)
@@ -317,8 +306,6 @@ export class App {
       // The bus is one per process and this listener lives from the constructor: an App whose database was closed
       // without stop() (tests open many) stops listening here instead of failing on every other App's events.
       if (!this.db.raw.isOpen) return void this.unwatchForgets?.()
-      // Faro's Actual was installed, moved to another port or removed: the agents' browser hears it.
-      if ((e.type as string) === 'actual.install') return this.bridge.refreshOwnOrigins()
       if (e.type !== 'run.finished' || typeof e.conversationId !== 'string') return
       try {
         this.memory.settleTurn(e.conversationId)
@@ -332,13 +319,12 @@ export class App {
     }
     // What she revoked (a rule, a phone, an agent) does not come back with a restored copy either.
     this.policy.afterDelete = () => this.backups.refreshSoon()
-    // The same for what she removes from the other places: a bank, a Cofre item, a connector, a routine, a standing
+    // The same for what she removes from the other places: a Cofre item, a connector, a routine, a standing
     // instruction. The log of the database forgets it too, like for a conversation.
     const removed = () => {
       this.db.shrinkWal()
       this.backups.refreshSoon()
     }
-    this.banking.afterDelete = removed
     this.vault.afterDelete = removed
     this.mcp.afterDelete = removed
     this.tasks.afterDelete = removed
@@ -640,13 +626,6 @@ export class App {
     migrateProfileVoice(this)
     // Every memory has a scope (Compartido · Solo de un agente · Sensible): existing ones are classified once.
     migrateMemoryScopes(this)
-    // Her bank data follows what read it, not the agent: the old mark per agent becomes marks on what holds it, and
-    // what the word list once let go is marked again by where it was written.
-    migrateBankExposure(this)
-    // The corrective one runs once on her real data and nothing ever unmarks: it waits until its dry run has been read
-    // on a copy of her database (migrateBankProvenance(app, { dryRun: true })) and the setting says it may go
-    // (banking.provenanceReady). Its last review (23 Nov) left one over-mark open, which is why it waits.
-    if (this.db.setting<boolean>('banking.provenanceReady', false) || process.env.FARO_BANK_PROVENANCE === '1') migrateBankProvenance(this)
     migrateMemoryOrganization(this)
     // The team thinks with the main agent's model (agents.ts teamFollowsMain): a team that drifted is put right.
     this.agents.teamFollowsMain()
@@ -731,6 +710,10 @@ export class App {
     try {
       if (process.env.FARO_IMPORT_ENV_KEYS === '1') await this.importKeysFromEnv()
       this.seed()
+      // Finanzas left Faro (1 Dec 2026): what it kept of her money goes, once. Here only what is quick (its secrets and
+      // settings, a few seconds at most); the rest once Faro is up (below). What cannot be done now, like a container
+      // whose engine is closed, is retried at the next start.
+      await financeFarewell(this)
       // Answers the person waited for and connections to sign in to become notices on every device.
       this.unwatchNotices ??= watchNotices(this)
       // Her messages and approvals count as presence; checks cut by a restart go back to pending.
@@ -796,7 +779,6 @@ export class App {
           this.sweepPreviews()
         }, 15_000),
       )
-      this.financeReview.tick()
       // Search by meaning on this Mac: she said yes and Faro closed while its model came down, so it comes down again;
       // when it is already here and in use, its worker warms in the background so her first question does not wait.
       try {
@@ -809,8 +791,13 @@ export class App {
       // after migrations, then at most one a day.
       this.backups.resumeOwed()
       this.scheduleCopies()
-      // Actual Budget installed from Faro starts with Faro (or its cut install resumes).
-      if (!this.banking.enabled()) void actualInstaller(this).boot().catch(() => undefined)
+      // The farewell to Finanzas' longer part (Actual's server, container and folders, the review's chat, the finance
+      // tools' answers): once Faro is up, with the other timers (stop() clears it).
+      this.timers.push(
+        setTimeout(() => {
+          if (this.db.raw.isOpen) this.farewell = financeFarewellLater(this).finally(() => (this.farewell = undefined))
+        }, 3_000),
+      )
       this.tick()
     } catch (error) {
       // A failed boot never leaves its background work running against half-recovered state.
@@ -864,8 +851,6 @@ export class App {
     this.approvals.expireDue()
     this.runtime.pruneExpired()
     this.challenge.expireDue()
-    this.banking.tick()
-    this.financeReview.tick()
     // What a full disk refused earlier (approval outcomes, routines' next runs) is written now if it can be.
     this.approvals.retryWrites()
     this.runtime.settle()
@@ -921,7 +906,6 @@ export class App {
     this.unwatchNotices?.()
     this.unwatchPresence?.()
     this.unwatchCheckSources?.()
-    this.financeReview.stop()
     this.collaboration.stop()
     this.runtime.stopAll()
     // What a terminal command runs in the foreground does not outlive Faro; what it left in the background does.
@@ -929,8 +913,8 @@ export class App {
     // A moment for the cut turns to say so in their conversations (what stays queued is on disk already).
     for (let i = 0; i < 20 && this.runtime.running().length; i++) await sleep(50)
     await this.mcp.closeAll()
-    await this.banking.stop()
-    await actualInstaller(this).shutdown().catch(() => undefined)
+    // The farewell to Finanzas, if it is under way, a moment: what it has not done by then is done at the next start.
+    if (this.farewell) await Promise.race([this.farewell, sleep(3_000)])
     // The cut turns have ended (and settled what a forget owed them).
     this.unwatchForgets?.()
     await backupsStopped

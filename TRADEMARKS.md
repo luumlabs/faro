@@ -34,7 +34,7 @@ not part of that grant**. They are reserved, so that people always know which ap
 ## Other people's names and marks
 
 Faro shows the names and logos of the services it works with (banks, model providers, mail and calendar services,
-apps on your Mac), redrawn in its own style in `ui/src/art/brands.ts` and `ui/src/finanzas/marks.ts`, only to identify
+apps on your Mac), redrawn in its own style in `ui/src/art/brands.ts` and `ui/src/art/marks.ts`, only to identify
 each service. The code that draws them is Faro's and is licensed under the AGPL-3.0 like the rest. The brands they
 depict are trademarks of their owners: no right to use those marks is granted, and they appear only to identify the
 service. Faro is not affiliated with or endorsed by any of them. More in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md#third-party-marks).

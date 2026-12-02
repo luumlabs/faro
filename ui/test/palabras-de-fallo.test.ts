@@ -50,8 +50,6 @@ test('every screen that showed an error\'s message goes through the one rule', (
     ['chat/Slides.tsx', 'chat.noPudeResponder'],
     ['chat/Handoff.tsx', 'chat.noPudeDevolverla'],
     ['chat/Composer.tsx', 'chat.noPudeEscribirLoQueDijiste'],
-    ['finanzas/Movements.tsx', 'dinero.algoFallo'],
-    ['finanzas/useBanking.ts', 'dinero.algoFallo'],
   ] as const) {
     const s = src(file)
     assert.ok(s.includes(`ownWords(e, '${key}')`), `${file} ${key}`)

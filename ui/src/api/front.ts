@@ -1,5 +1,5 @@
 /*
- * Whether she can see the conversation right now. The three places stay mounted (App.tsx), so «the page is
+ * Whether she can see the conversation right now. The two places stay mounted (App.tsx), so «the page is
  * visible» is no longer enough for what lives in the conversation and costs something while it runs (the live view
  * of the Mac or of the browser asks for pictures): it also has to be the place in front.
  */

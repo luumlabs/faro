@@ -54,8 +54,6 @@ function connectedLines(app: App): string[] {
   lines.push(`- Modelos: ${models.length ? models.join(', ') : 'ningún proveedor con clave'}`)
   const connectors = app.mcp.servers().map((s) => `${s.name} (${CONNECTOR_STATE[s.state] ?? s.state}${s.state === 'ready' ? `, ${s.toolCount} herramientas` : ''})`)
   lines.push(`- Conectores: ${connectors.length ? connectors.join('; ') : 'ninguno'}`)
-  const banks = app.banking.enabled() ? app.banking.status().connected : 0
-  lines.push(`- Finanzas: ${banks ? `${banks} ${banks === 1 ? 'conexión bancaria' : 'conexiones bancarias'}` : app.banking.enabled() ? 'bancos sin conectar' : app.finance.status().configured ? 'Actual Budget conectado' : 'sin conectar'}`)
   const phones = Number(app.db.get<{ n: number }>('SELECT COUNT(*) AS n FROM devices WHERE revoked = 0')?.n ?? 0)
   const push = app.db.setting<{ enabled?: boolean } | null>('push.apns', null)?.enabled === true
   lines.push(`- iPhone: ${phones ? `${phones} emparejado${phones === 1 ? '' : 's'}` : 'ninguno emparejado'}; avisos push ${push ? 'configurados' : 'sin configurar'}`)

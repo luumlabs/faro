@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { AgentOpened, LEGACY_PARTITION, PAYMENT_FRAMES, belongsTo, cookieUrl, originsFor, partitionDir, ownServiceAllowed, partitionFor, secretHostAllowed, secretHosts, siteOf, sitesFrom } from '../src/agent-profile.ts'
+import { LEGACY_PARTITION, PAYMENT_FRAMES, belongsTo, cookieUrl, originsFor, partitionDir, partitionFor, secretHostAllowed, secretHosts, siteOf, sitesFrom } from '../src/agent-profile.ts'
 
 /*
  * Each agent's own browser profile (src/agent-profile.ts): one Chromium partition per agent, the old shared one
@@ -95,77 +95,6 @@ test('a vault login goes only to the exact site she approved, page and frame; a 
     assert.ok(!secretHostAllowed('example.com', secretHosts(kind, '')))
     assert.ok(!secretHostAllowed('example.com', secretHosts(kind, undefined)))
   }
-})
-
-/*
- * Faro's own Actual on this Mac (http://127.0.0.1:<port>): only the agent's own browser_open, and Actual's own pages,
- * reach it. A page load with no initiator used to count as «the agent opened it», but a page's window.open (which
- * the browser turns into a load of its own) and a redirect have none either (audit 2026-11-10).
- */
-const ACTUAL = 'http://127.0.0.1:5007'
-const isOwn = (url: string | undefined) => !!url && (url.startsWith(`${ACTUAL}/`) || url === ACTUAL || url.startsWith('ws://127.0.0.1:5007/'))
-const page = (url: string, initiatorOrigin?: string) => ({ url, resourceType: 'mainFrame', ...(initiatorOrigin ? { initiatorOrigin } : {}) })
-
-test('own service: a page load reaches it only when the agent itself opened it in that window', () => {
-  const opened = new AgentOpened()
-  // Nothing opened by the agent: a load with no initiator (window.open → loadURL, a redirect) is refused.
-  assert.equal(ownServiceAllowed(page(`${ACTUAL}/budget`), isOwn, opened.origin(7)), false)
-  assert.equal(ownServiceAllowed(page(`${ACTUAL}/budget`), isOwn, opened.origin(undefined)), false)
-
-  // browser_open on Actual: that load, its own redirects (/ → /login) and a reload go through; in that window only.
-  opened.begin(7, `${ACTUAL}/`, true)
-  assert.equal(ownServiceAllowed(page(`${ACTUAL}/`), isOwn, opened.origin(7)), true)
-  assert.equal(ownServiceAllowed(page(`${ACTUAL}/login`), isOwn, opened.origin(7)), true)
-  assert.equal(ownServiceAllowed(page(`${ACTUAL}/`), isOwn, opened.origin(8)), false)
-  // Another port of this Mac is not that service.
-  assert.equal(ownServiceAllowed(page('http://127.0.0.1:5008/'), isOwn, opened.origin(7)), false)
-  opened.end(7, `${ACTUAL}/login`)
-  opened.navigated(7, `${ACTUAL}/budget`)
-  assert.equal(ownServiceAllowed(page(`${ACTUAL}/budget`), isOwn, opened.origin(7)), true)
-
-  // The window leaves for another site: that site cannot send it back (window.open, a redirect).
-  opened.navigated(7, 'https://evil.example/')
-  assert.equal(ownServiceAllowed(page(`${ACTUAL}/budget`), isOwn, opened.origin(7)), false)
-})
-
-test('own service: opening another site, or a load that ends elsewhere, never counts as opening it', () => {
-  const opened = new AgentOpened()
-  // browser_open on a site that redirects to Actual.
-  opened.begin(3, 'https://evil.example/go', false)
-  assert.equal(ownServiceAllowed(page(`${ACTUAL}/budget`), isOwn, opened.origin(3)), false)
-  opened.end(3, 'https://evil.example/go')
-  assert.equal(opened.origin(3), undefined)
-  // The agent's own load of Actual is on its way while an earlier navigation lands: still its own.
-  opened.begin(3, `${ACTUAL}/`, true)
-  opened.navigated(3, 'https://slow.example/')
-  assert.equal(opened.origin(3), ACTUAL)
-  // …but if that load ends somewhere else (it failed, or was replaced), it is over.
-  opened.end(3, 'https://slow.example/')
-  assert.equal(opened.origin(3), undefined)
-  // Opening another site after Actual forgets it; so does the window closing.
-  opened.begin(3, `${ACTUAL}/`, true)
-  opened.begin(3, 'https://tienda.example/', false)
-  assert.equal(opened.origin(3), undefined)
-  opened.begin(4, `${ACTUAL}/`, true)
-  opened.forget(4)
-  assert.equal(opened.origin(4), undefined)
-})
-
-test('own service: its own pages reach it, another site\'s never, whatever the kind of request', () => {
-  const opened = new AgentOpened()
-  const req = (url: string, initiatorOrigin: string | undefined, resourceType: string) => ({ url, initiatorOrigin, resourceType })
-  assert.equal(ownServiceAllowed(req(`${ACTUAL}/sync`, ACTUAL, 'xhr'), isOwn, undefined), true)
-  assert.equal(ownServiceAllowed(req('ws://127.0.0.1:5007/echo', ACTUAL, 'webSocket'), isOwn, undefined), true)
-  for (const kind of ['xhr', 'image', 'subFrame', 'mainFrame', 'webSocket']) {
-    assert.equal(ownServiceAllowed(req(`${ACTUAL}/sync`, 'https://evil.example', kind), isOwn, undefined), false, kind)
-    assert.equal(ownServiceAllowed(req(`${ACTUAL}/sync`, 'null', kind), isOwn, undefined), false, kind)
-    // Even in a window the agent opened Actual in: a page of another site there is still another site.
-    opened.begin(1, `${ACTUAL}/`, true)
-    assert.equal(ownServiceAllowed(req(`${ACTUAL}/sync`, 'https://evil.example', kind), isOwn, opened.origin(1)), false, kind)
-  }
-  // No initiator and not a page load (a fetch nobody can be named for): refused.
-  assert.equal(ownServiceAllowed(req(`${ACTUAL}/sync`, undefined, 'xhr'), isOwn, ACTUAL), false)
-  assert.equal(ownServiceAllowed(req('not a url', undefined, 'mainFrame'), isOwn, ACTUAL), false)
 })
 
 test('sign-out includes visited storage-only subdomains and ports, but no neighboring site', async () => {

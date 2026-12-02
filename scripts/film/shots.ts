@@ -5,8 +5,8 @@
 //   …  --readme    la ventana de la Mac a 1280×800 (las del README) → work/assets/readme-<idioma>/
 //                  (sin ella va a 1100×688: la misma app en una ventana más recogida, que en el corto se lee mejor)
 //   …  --build     vuelve a construir la interfaz (work/ui) aunque ya exista
-//   …  --only a,b  solo esos pasos (ver shots/capture.mjs: bitacora, ajustes, finanzas, vacio, vivo, grafica, regalo,
-//                  macchat, archivos, pagar, encargo, iphone, sugiere, manana; con --readme también correo, modelo, oscuro)
+//   …  --only a,b  solo esos pasos (ver shots/capture.mjs: bitacora, ajustes, vacio, vivo, regalo, macchat, archivos,
+//                  pagar, encargo, iphone, sugiere, manana; con --readme también correo, modelo, oscuro)
 // Levanta su propio Faro (puerto 47831), su modelo (47993) y el navegador de los agentes, y los apaga al acabar.
 // La «Mac» del rodaje es una carpeta de work/.shots con lo que pinta el propio corto (render.ts --demo-media): una
 // acuarela del Teide, guardada en HEIC como las fotos de un iPhone, y el haz del faro en vídeo.
@@ -69,7 +69,7 @@ await build({ input: join(HERE, 'shots/browser.ts'), platform: 'node', external:
 const electron = require('electron') as unknown as string
 run(process.execPath, [join(HERE, 'demo/model.mjs')], HERE, { PORT: String(MODEL) }, 'modelo')
 run(process.execPath, [join(HERE, 'demo/server.ts')], join(ROOT, 'server'), {}, 'faro')
-// el Faro del rodaje tarda unos segundos en sembrar la semana, el banco y el Cofre
+// el Faro del rodaje tarda unos segundos en sembrar la semana y el Cofre
 for (let i = 0; i < 60; i++) {
   await sleep(500)
   const ok = await fetch(`http://127.0.0.1:${PORT}/api/today`, { headers: { authorization: 'Bearer devtoken' } }).then((r) => r.ok).catch(() => false)

@@ -81,13 +81,10 @@
   not a lock), contacts by name ("mum"), notes, Shortcuts, reading the
   Messages history (it needs Full Disk Access) and sending an iMessage. When macOS refuses a permission, the error says
   which switch to turn on.
-- **Money**: bank data arrives through SimpleFIN (United States and Canada), Enable Banking or GoCardless (Europe and
-  the UK; GoCardless only for accounts that already exist), Pluggy (Brazil) or Akahu (New Zealand), read-only. It is
-  stored encrypted, and you decide whether Faro sees nothing, balances only, or balances and transactions. Actual Budget
-  installs in one click, in a container engine you already run or inside Faro's sandbox, and opens in a window beside
-  the chat. When Faro reviews your movements and cannot settle one, it waits longer each time before trying that one
-  again, stops after three tries that settle nothing and says the review needs attention, and starts again when a new
-  movement arrives, you answer or you press *Review now*.
+- **Money**: Faro has no money screen and no bank feed of its own. Your budget reaches it through a connector from the
+  gallery, under personal finance: YNAB or PocketSmith, each on its own official server and with its own sign-in in your
+  browser. PocketSmith's server only reads; with YNAB you choose when you sign in whether Faro may only read, or also
+  add transactions and move money between categories.
 - **The Vault**: search your saved accounts by name or kind and edit one (a new password, the user, the sites, the
   agents allowed) without the saved secret ever being shown. On the iPhone and iPad Face ID signs the change, and a
   phone cannot widen which agents may use an entry.

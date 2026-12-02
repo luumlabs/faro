@@ -390,14 +390,9 @@ test('what is read when someone looks: an agent\'s provider without a key, the M
     app.db.setSetting('push.apns', { teamId: 'ABCDE12345', keyId: 'ABCDE12345', enabled: false, lastError: 'BadDeviceToken' })
     assert.equal((await healthView(app)).parts.find((p) => p.id === 'push'), undefined)
 
-    // The bank: a connection whose last update failed.
-    assert.equal(view.parts.find((p) => p.id === 'banking'), undefined, 'no bank connected: not a part')
-    const connection = { provider: 'simplefin', connectedAt: 'x', syncedAt: null, attemptedAt: 'x', error: 'No pude actualizar', warnings: [] }
-    app.db.setSetting('banking.config', { connections: [connection], syncHours: 12 })
-    view = await healthView(app, 'es')
-    assert.match(view.failing.find((p) => p.id === 'banking')!.detail, /La última actualización de una conexión con tu banco falló/)
-    app.db.setSetting('banking.config', { connections: [{ ...connection, error: null }], syncHours: 12 })
-    assert.equal((await healthView(app)).parts.find((p) => p.id === 'banking')!.state, 'ok')
+    // Finanzas left Faro: a bank connection left in the settings is no part of the board.
+    app.db.setSetting('banking.config', { connections: [{ provider: 'simplefin', connectedAt: 'x', syncedAt: null, attemptedAt: 'x', error: 'No pude actualizar', warnings: [] }], syncHours: 12 })
+    assert.equal((await healthView(app, 'es')).parts.find((p) => p.id === 'banking'), undefined)
   } finally {
     await app.stop().catch(() => undefined)
   }

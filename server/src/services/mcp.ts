@@ -1,5 +1,5 @@
 import { defaultDataDir } from '../host-paths.ts'
-import { moneyConnector } from './mcp-money.ts'
+import { bankConnector, moneyConnector } from './mcp-money.ts'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport, getDefaultEnvironment, type StdioServerParameters } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { CONFIGURE } from '../../mcp/proton/src/configuration.ts'
@@ -53,6 +53,8 @@ export interface McpServerConfig {
   createdAt: string
   /** Existing payment classification, preserved while command/address details stay private. */
   money?: boolean
+  /** Whether what it answers carries her bank data (services/mcp-money.ts bankConnector), kept the same way. */
+  bank?: boolean
 }
 
 export interface McpTool {
@@ -460,6 +462,10 @@ export class McpHub {
       const rawArgs = parseJson<string[]>(row.args as string, [])
       cfg.url = secret.url ?? rawUrl ?? null
       cfg.args = secret.args ?? rawArgs
+      // With the whole command line at hand (its arguments live in the secret store): whether its answers carry her
+      // bank data, for servers() to tell without them.
+      const bank = bankConnector(cfg)
+      if (bank !== this.db.setting<boolean | null>(`mcp.bank.${serverId}`, null) && this.db.get('SELECT 1 FROM mcp_servers WHERE id = ?', serverId)) this.db.setSetting(`mcp.bank.${serverId}`, bank)
       // The command arguments may contain arbitrary tokens, not only recognizable provider-key prefixes.
       // Store the whole argument vector privately; restoring it does not change the launched command or box.
       if ((rawUrl && rawUrl !== originOnly(rawUrl)) || rawArgs.length) {
@@ -480,7 +486,7 @@ export class McpHub {
 
   servers(): (McpServerConfig & { connected: boolean; connecting: boolean; toolCount: number; error: string | null; authUrl: string | null; state: McpServerState })[] {
     return this.db.all('SELECT * FROM mcp_servers ORDER BY name').map((r) => {
-      const c = { ...toConfig(r), money: this.db.setting<boolean>(`mcp.money.${r.id}`, false) }
+      const c = { ...toConfig(r), money: this.db.setting<boolean>(`mcp.money.${r.id}`, false), bank: this.db.setting<boolean>(`mcp.bank.${r.id}`, false) }
       const conn = this.connections.get(c.id)
       const error = this.errors.get(c.id) ?? null
       const authUrl = this.authUrls.get(c.id) ?? null
@@ -568,6 +574,8 @@ export class McpHub {
       created_at: now(),
     })
     this.db.setSetting(`mcp.money.${serverId}`, moneyConnector(input))
+    // The names of its variables, never their values.
+    this.db.setSetting(`mcp.bank.${serverId}`, bankConnector({ ...input, envKeys: Object.keys(env) }))
     await this.connect(serverId)
     bus.publish({ type: 'mcp.updated' })
     return this.servers().find((s) => s.id === serverId)
@@ -579,6 +587,7 @@ export class McpHub {
     this.db.run('DELETE FROM mcp_servers WHERE id = ?', serverId)
     this.db.run('DELETE FROM settings WHERE key = ?', `mcp.toolAliases.${serverId}`)
     this.db.run('DELETE FROM settings WHERE key = ?', `mcp.money.${serverId}`)
+    this.db.run('DELETE FROM settings WHERE key = ?', `mcp.bank.${serverId}`)
     await closing
     await this.moving.get(serverId)?.catch(() => undefined)
     this.db.shrinkWal()

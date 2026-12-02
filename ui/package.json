@@ -4,7 +4,7 @@
   "private": true,
   "license": "AGPL-3.0-only",
   "type": "module",
-  "description": "La interfaz de Faro: Bit\u00e1cora, Faro y Finanzas.",
+  "description": "La interfaz de Faro: Bit\u00e1cora y Faro.",
   "scripts": {
     "dev": "vite --port 5174 --host 127.0.0.1",
     "build": "vite build",

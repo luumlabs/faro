@@ -25,7 +25,7 @@ test('no stylesheet but shell.css styles the shell\'s bare classes', () => {
 
 test('the Mac window is dragged by the two sides of the top bar, never by the bar itself', () => {
   // A drag region swallows the clicks of everything it covers. On the whole bar, its veils (::before, ::after)
-  // carried it too and covered the three words and the gear again after their own «no-drag»: nothing up there could
+  // carried it too and covered the places and the gear again after their own «no-drag»: nothing up there could
   // be pressed in the Mac app, while a browser tab (which has no drag regions) worked.
   const css = readFileSync(new URL('../src/styles/shell.css', import.meta.url), 'utf8')
   const block = (selector: string) => css.slice(css.indexOf(`${selector} {`), css.indexOf('}', css.indexOf(`${selector} {`)))

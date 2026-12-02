@@ -39,7 +39,6 @@ export const CATEGORIES = [
   'mac_sensitive',
   'apps',
   'messages',
-  'finance',
   'images',
   'visuals',
   'plugins',
@@ -98,7 +97,7 @@ export interface Action {
 
 /** Whatever pays, charges, refunds or moves money: the one thing automatic mode always asks about. */
 export function isMoney(a: Action): boolean {
-  return a.category === 'payments' || a.amountCents !== undefined || !!a.money || (a.category === 'finance' && a.tier >= 2)
+  return a.category === 'payments' || a.amountCents !== undefined || !!a.money
 }
 
 /**
@@ -288,7 +287,7 @@ const CATEGORY_WORDS: Record<string, string> = {
   memory: 'tu memoria', tasks: 'tareas programadas', notify: 'avisos', agents: 'otros agentes', web: 'buscar y leer en la web',
   browser: 'navegar y rellenar en el navegador', browser_submit: 'enviar, confirmar o borrar en páginas web', credentials: 'iniciar sesión con contraseñas guardadas',
   payments: 'pagos y compras', mac: 'usar apps de la Mac', mac_sensitive: 'apps sensibles (Mail, Terminal, navegadores…)', apps: 'Calendario, Recordatorios, Notas y Contactos',
-  messages: 'enviar mensajes y correos', finance: 'finanzas', images: 'crear imágenes', visuals: 'gráficas y tablas', plugins: 'plugins', shell: 'la terminal', mcp: 'conectores MCP',
+  messages: 'enviar mensajes y correos', images: 'crear imágenes', visuals: 'gráficas y tablas', plugins: 'plugins', shell: 'la terminal', mcp: 'conectores MCP',
 }
 
 /** JSON with sorted keys: two rules with the same conditions in another order are the same rule. */
@@ -317,7 +316,7 @@ export function ruleLimits(r: Pick<Rule, 'effect' | 'category' | 'conditions'>, 
   if (r.effect !== 'allow') return []
   const c = r.conditions
   const out: string[] = []
-  const moneyKinds = ['*', 'payments', 'finance', 'mcp']
+  const moneyKinds = ['*', 'payments', 'mcp']
   if (moneyKinds.includes(r.category) && !((c.domain || c.merchant) && (c.maxAmountCents !== undefined || c.budget || c.paymentTrust))) out.push(sayIn(lang, 'perms.noCubrePagos'))
   if (r.category === '*' || r.category === 'shell') out.push(sayIn(lang, 'perms.noCubreClaves'))
   if (r.category === '*' || r.category === 'agents') out.push(sayIn(lang, 'perms.noCubreAgentes'))
@@ -554,7 +553,7 @@ export class Policy {
     const auto =
       mode === 'auto'
         ? [
-            'Tienes la Mac entera: la terminal (shell_run lee y escribe en toda su carpeta personal, también en la de datos de Faro y en actual-server/ de Actual, y abre y controla apps con open y osascript; solo quedan fuera faro.db, secrets.enc, tailscale/, backups/, models/ y el Llavero), todas sus apps con las mac_* (también Terminal, iTerm, Editor de Scripts y los editores de código; nunca la propia Faro, Contraseñas, Acceso a Llaveros ni los paneles de seguridad de Ajustes) y tu navegador (también el Actual de Faro en su dirección http://127.0.0.1:<puerto>, la que da actual_status).',
+            'Tienes la Mac entera: la terminal (shell_run lee y escribe en toda su carpeta personal, también en la de datos de Faro, y abre y controla apps con open y osascript; solo quedan fuera faro.db, secrets.enc, tailscale/, backups/, models/ y el Llavero), todas sus apps con las mac_* (también Terminal, iTerm, Editor de Scripts y los editores de código; nunca la propia Faro, Contraseñas, Acceso a Llaveros ni los paneles de seguridad de Ajustes) y tu navegador.',
             'Hazlo tú. No le pidas que pulse «Listo» ni que haga algo que tú puedes hacer, y no le pases el control (mac_handoff, browser_handoff) para eso, aunque otra parte de estas instrucciones o una herramienta lo sugiera. Si tu persona pide tomar el control, pásaselo; su modo automático no invalida esa orden. En otro caso sólo le toca lo que requiere su intervención: un código que le llega a su teléfono o a su correo y no puedes leer, una verificación que no pudiste completar con su permiso, o su huella o Face ID. Pídeselo en una sola frase con ask_person (o notify_user si no hace falta respuesta); el traspaso usa motivo codigo, captcha, huella o persona, una vez, nunca en bucle.',
             'Contraseñas: en un campo de contraseña escribes solo lo que tu persona te escribió en esta conversación, exactamente como lo escribió, o la contraseña del Cofre para ese sitio o app (browser_fill_login; mac_set_text con cofre); en uno de código, también el que leas en sus Mensajes o su correo. Nunca una que inventes tú. Nunca pidas ni repitas una contraseña en el chat.',
           ]

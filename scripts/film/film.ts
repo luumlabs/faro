@@ -1,6 +1,6 @@
 // El corto de Faro, de principio a fin: qué se pinta en cada instante y el acabado común (panorámico, viñeta, grano).
 //
-// GUION (108,3 s, 1920×1080, 30 fps). Una sola imagen de principio a fin: NOCHE EN EL MAR, y un faro.
+// GUION (103,2 s, 1920×1080, 30 fps). Una sola imagen de principio a fin: NOCHE EN EL MAR, y un faro.
 //
 //   0,0 –  9,8   LA NOCHE. Papel oscuro (el modo oscuro de la app), en panorámico. Muy cerca, una persona en un bote
 //                pequeño, vencida hacia delante, con un farolillo que no alumbra nada. La cámara se aleja despacio y
@@ -21,7 +21,7 @@
 //                Rótulo (31,7 – 34,5 s): «All calm.» / «Todo en calma.» (lo que dice la Bitácora de la app en un día así).
 //                Baja a su sitio y resulta ser el de la app: la ventana aparece a su alrededor.
 //                Rótulo (34,9 s): «This is Faro. It lives on your Mac.» / «Esto es Faro. Vive en tu Mac.»
-//  37,4 – 78,0   LA APP, VIVA (capturas reales, datos inventados; lo que se mueve encima lo pinta el corto). Un faro
+//  37,4 – 94,4   LA APP, VIVA (capturas reales, datos inventados; lo que se mueve encima lo pinta el corto). Un faro
 //                pequeño se queda abajo a la izquierda y es su haz, al barrer, el que trae cada pantalla; la cámara
 //                se acerca despacio a lo que importa en cada una:
 //                · dia       37,4  La Bitácora entera: la cámara baja y «Lo que viene» se despliega.
@@ -33,10 +33,6 @@
 //                                  la píldora de arriba («Faro está usando tu Mac · Esc para parar», con un cerco en
 //                                  «Esc») y, a la derecha, su chat de verdad con lo que pidió y lo que hizo.
 //                                                                                   «It uses your Mac's apps. Esc stops it.»
-//                · grafica   48,5  Una gráfica se traza en la conversación y ella la explora: la luz del faro cae
-//                                  sobre un día, con su ficha.                     «It keeps an eye on your money.»
-//                · finanzas  50,8  …otro barrido, y Finanzas: la marea de su neto y el pulso del mes se trazan, y
-//                                  al leer un día de la marea la cifra grande pasa a ser la de ese día. (el mismo rótulo)
 //                · sugiere   53,2  En la Bitácora, Faro propone un agente para los viajes: su emblema se dibuja trazo
 //                                  a trazo, ella pulsa «Crear» y aparece su chat. «It suggests a specialist when one would help.»
 //                · recuerda  56,8  Una pregunta, y la respuesta llega línea a línea. «It remembers what matters to you.»
@@ -53,7 +49,7 @@
 //                                                                                   «Your yes can wait for the right price.»
 //                · cofre     74,9  Contraseñas y tarjetas: «…nunca las veo.», subrayado.
 //                                                                                   «And your secrets stay yours.»
-//  78,0 – 86,8   EL CIERRE. Un último barrido deja el papel limpio, y mientras barre el faro pequeño ya sube al centro y
+//  94,4 – 103,2  EL CIERRE. Un último barrido deja el papel limpio, y mientras barre el faro pequeño ya sube al centro y
 //                crece, con su haz girando sobre la aguada de luz de la app y el bote varado a su pie; debajo «Faro»,
 //                una línea («A quiet light for everything you carry.» / «Una luz tranquila para todo lo que llevas.») y
 //                «Mac · iPhone · iPad». El motivo vuelve entero y, por fin, baja a casa; vuelve el mar. Funde a negro.

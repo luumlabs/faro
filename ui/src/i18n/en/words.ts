@@ -32,7 +32,6 @@ export default {
   atajos: 'Shortcuts',
   pagar: 'Pay',
   usarElCofre: 'Use the vault',
-  tusCuentas: 'Your accounts',
   hacerImagenes: 'Make images',
   tablasYGraficas: 'Tables and charts',
   crearHerramientas: 'Build tools',

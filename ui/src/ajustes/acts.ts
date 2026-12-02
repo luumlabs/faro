@@ -25,11 +25,11 @@ async function faceId(message: string, reason: string): Promise<string> {
 
 /**
  * Su regla: Face ID es para el dinero y para el Cofre, no para trabajar con Faro. Lo que toca dinero o secretos (un
- * tope más alto, un banco, ver más de su dinero, una tarjeta, una contraseña, la llave de un modelo) y exportarlo
- * todo: en la Mac es una petición corriente; en el iPhone lo firma ella con Face ID. La firma ata un número de un solo uso de la Mac a esa petición exacta (su
- * ruta y su cuerpo: shared/proof.ts), así que no sirve para otra cosa ni otra vez. `reason` es la frase que enseña
- * Face ID. `widens`: si el cambio da más mano (shared/widening.ts); lo que la quita nunca pide nada. El cuerpo va
- * derecho a la petición: aquí no se guarda ni se repite.
+ * tope más alto, una tarjeta, una contraseña, la llave de un modelo) y exportarlo todo: en la Mac es una petición
+ * corriente; en el iPhone lo firma ella con Face ID. La firma ata un número de un solo uso de la Mac a esa petición
+ * exacta (su ruta y su cuerpo: shared/proof.ts), así que no sirve para otra cosa ni otra vez. `reason` es la frase
+ * que enseña Face ID. `widens`: si el cambio da más mano (shared/widening.ts); lo que la quita nunca pide nada. El
+ * cuerpo va derecho a la petición: aquí no se guarda ni se repite.
  */
 export function signed<T = unknown>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body: unknown, reason: string, widens = true): Promise<T> {
   return api().signed<T>(method, path, body, reason, widens)

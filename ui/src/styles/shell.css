@@ -1,6 +1,6 @@
 /*
- * El armazón: una sola franja arriba y nada más. En el centro, los tres lugares; a sus lados, lo del lugar que está
- * delante (en Faro: de qué conversación se trata y la lámpara del modelo) y el ajuste. En el iPhone los tres lugares
+ * El armazón: una sola franja arriba y nada más. En el centro, los dos lugares; a sus lados, lo del lugar que está
+ * delante (en Faro: de qué conversación se trata y la lámpara del modelo) y el ajuste. En el iPhone los dos lugares
  * bajan a una cápsula de papel que flota. Ni barra lateral, ni pestañas, ni migas.
  */
 .app {
@@ -91,15 +91,16 @@
   -webkit-app-region: no-drag;
 }
 
-/* Los tres lugares: una tira de papel, y una hoja más clara que se desliza bajo el que está delante. */
+/* Los dos lugares: una tira de papel, y una hoja más clara que se desliza bajo el que está delante. Cada lugar mide
+   7,5rem: la tira abraza a los dos, sin aire de más entre ellos. */
 .places {
   --pad: 4px;
   --slot: 0;
   position: relative;
   isolation: isolate;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  width: 22.5rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: 15rem;
   max-width: 100%;
   padding: var(--pad);
   border-radius: 999px;
@@ -111,15 +112,12 @@
 .places[data-place='faro'] {
   --slot: 1;
 }
-.places[data-place='finanzas'] {
-  --slot: 2;
-}
 .places::before {
   content: '';
   position: absolute;
   pointer-events: none;
   inset: var(--pad) auto var(--pad) var(--pad);
-  width: calc((100% - var(--pad) * 2) / 3);
+  width: calc((100% - var(--pad) * 2) / 2);
   border-radius: inherit;
   background: var(--paper-raised);
   box-shadow: var(--edge), var(--edge-top), 0 1px 3px rgb(var(--shade) / 0.12), 0 6px 14px -8px rgb(var(--shade) / 0.3);
@@ -321,7 +319,7 @@
 }
 
 /*
- * El iPhone: los tres lugares bajan a una cápsula de papel que flota; arriba queda lo del lugar (a la izquierda) y el
+ * El iPhone: los dos lugares bajan a una cápsula de papel que flota; arriba queda lo del lugar (a la izquierda) y el
  * ajuste (a la derecha), en una fila que solo ocupa lo que lleva: el resto es de la página.
  */
 @media (max-width: 720px) {
@@ -352,7 +350,8 @@
     inset-inline: 0;
     margin-inline: auto;
     bottom: calc(12px + var(--safe-bottom));
-    width: min(21rem, calc(100% - 28px));
+    /* Como arriba, cada lugar con su medida (7rem): la cápsula abraza a los dos. */
+    width: min(14rem, calc(100% - 28px));
     background: color-mix(in srgb, var(--paper-raised) 86%, transparent);
     box-shadow: var(--edge), var(--edge-top), var(--lift-2);
     -webkit-backdrop-filter: blur(22px) saturate(1.2);

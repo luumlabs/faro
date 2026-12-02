@@ -60,20 +60,24 @@ check_language() {
 chat() {
   docker exec -i -w /opt/faro/server "$container" node - "$1" <<'JS'
 const assert = require('node:assert/strict')
-const db = require('better-sqlite3')(process.env.XDG_DATA_HOME + '/faro/faro.db', {fileMustExist: true})
+const { existsSync } = require('node:fs')
+const { DatabaseSync } = require('node:sqlite')
+const file = process.env.XDG_DATA_HOME + '/faro/faro.db'
+assert.ok(existsSync(file), 'the base has no database')
+const db = new DatabaseSync(file, { timeout: 5000 })
 const message = 'Faro OCI recovery fixture'
 if (process.argv[2] === 'write') {
   const agent = db.prepare('SELECT id FROM agents ORDER BY id LIMIT 1').get().id
   const now = new Date().toISOString()
-  db.transaction(() => {
-    db.prepare('INSERT INTO conversations (id, agent_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
-      .run('oci-chat', agent, 'Restore test', now, now)
-    db.prepare('INSERT INTO messages (id, conversation_id, role, content, created_at) VALUES (?, ?, ?, ?, ?)')
-      .run('oci-message', 'oci-chat', 'user', message, now)
-  })()
+  db.exec('BEGIN')
+  db.prepare('INSERT INTO conversations (id, agent_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
+    .run('oci-chat', agent, 'Restore test', now, now)
+  db.prepare('INSERT INTO messages (id, conversation_id, role, content, created_at) VALUES (?, ?, ?, ?, ?)')
+    .run('oci-message', 'oci-chat', 'user', message, now)
+  db.exec('COMMIT')
 }
 assert.equal(db.prepare('SELECT content FROM messages WHERE conversation_id = ? AND id = ?').get('oci-chat', 'oci-message')?.content, message)
-assert.equal(db.pragma('quick_check', { simple: true }), 'ok')
+assert.equal(db.prepare('PRAGMA quick_check').get().quick_check, 'ok')
 db.close()
 JS
 }

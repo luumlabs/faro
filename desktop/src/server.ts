@@ -11,7 +11,6 @@ import { serverArgs, serverEnv } from './launch-guard'
 import { provenSocket, requestOn } from './server-proof'
 import { newerDataFailure, pidFileText, readPidFile, RotatingLog, scrubOldLines } from './server-files'
 import { readPlainFile, writeFileReplacing } from './safe-write'
-import { withoutSecrets } from './actual-view'
 import { t } from './i18n/index.ts'
 import { stopRecordedServer, stopServerChild } from './server-stop'
 
@@ -96,10 +95,6 @@ export class ServerProcess {
   private logFile = ''
   private log?: RotatingLog
   private secrets?: SecretsHandler
-  /** The view of Actual (actual-view.ts): what the server asks of it (open, screen, point, close). */
-  private actualHandler?: (m: { type: string; [k: string]: unknown }) => Promise<unknown>
-  private actualSeq = 0
-  private actualWaits = new Map<number, { resolve: (v: { origin: string; token: string }) => void; reject: (e: Error) => void; timer: NodeJS.Timeout }>()
 
   constructor(secrets?: SecretsHandler) {
     this.secrets = secrets
@@ -270,8 +265,6 @@ export class ServerProcess {
       clearTimeout(this.startupTimer)
       this.clearPid(child)
       if (this.child === child) { this.up = false; this.child = undefined }
-      for (const w of this.actualWaits.values()) (clearTimeout(w.timer), w.reject(new Error(t('server.elServidorDeFaroSeReinicio'))))
-      this.actualWaits.clear()
       log.write(`\n[desktop] server ${why}\n`)
       if (this.stopping || this.failed) return
       const newer = newerDataFailure(code, t('server.datosDeUnaVersionMasNueva'))
@@ -297,7 +290,6 @@ export class ServerProcess {
       if (this.child !== child || this.stopping || this.failed) return
       if (m?.type === 'secret') return void this.secret(child, m)
       if (m?.type === 'place:changed') return void (this.child === child && this.placeChanged?.())
-      if (typeof m?.type === 'string' && m.type.startsWith('actual.')) return void this.actual(child, m)
       if (m?.type === 'starting' && m.phase === 'database') {
         // quick_check and the pre-migration VACUUM are synchronous: the database may legitimately take minutes.
         this.startupDeadline(10 * 60_000)
@@ -345,59 +337,6 @@ export class ServerProcess {
       throw new Error('Operación inválida')
     } catch (e: any) {
       reply({ ok: false, error: String(e?.message ?? e) })
-    }
-  }
-
-  // ── The view of Actual (actual-view.ts; server/src/services/finance.ts is the other end) ──
-
-  /** What the server asks of the view: `actual.open`, `actual.screen`, `actual.point`, `actual.close`. */
-  onActual(fn: (m: { type: string; [k: string]: unknown }) => Promise<unknown>) {
-    this.actualHandler = fn
-  }
-
-  /**
-   * A session on Faro's own Actual for the view, asked of the server over this channel: it stays in this process,
-   * never reaching a page or a URL that leaves Faro.
-   */
-  actualSession(): Promise<{ origin: string; token: string }> {
-    return new Promise((resolve, reject) => {
-      const child = this.child
-      if (!child?.connected || !this.up) return reject(new Error(t('server.elServidorDeFaroSeEsta')))
-      const id = ++this.actualSeq
-      const timer = setTimeout(() => {
-        this.actualWaits.delete(id)
-        reject(new Error('Actual no respondió a tiempo.'))
-      }, 20_000)
-      this.actualWaits.set(id, { resolve, reject, timer })
-      child.send({ type: 'actual.session', id })
-    })
-  }
-
-  /** «Listo» or a plain close: the server ends the view's sessions (and, for «Listo», resumes its conversation). */
-  tellActual(m: { type: 'actual.done'; conversationId: string | null } | { type: 'actual.closed' }) {
-    if (this.child?.connected) this.child.send(m)
-  }
-
-  private async actual(child: ChildProcess, m: any) {
-    if (m.type === 'actual.session:result') {
-      const w = this.actualWaits.get(m.id)
-      if (!w) return
-      this.actualWaits.delete(m.id)
-      clearTimeout(w.timer)
-      if (m.ok === true && typeof m.origin === 'string' && /^http:\/\/127\.0\.0\.1:\d+$/.test(m.origin) && typeof m.token === 'string') w.resolve({ origin: m.origin, token: m.token })
-      else w.reject(new Error(typeof m.error === 'string' && m.error ? m.error : t('server.noPudeAbrirActual')))
-      return
-    }
-    if (!['actual.open', 'actual.screen', 'actual.point', 'actual.close'].includes(m.type)) return
-    const reply = (r: { ok: true; value?: unknown } | { ok: false; error: string }) => {
-      if (Number.isSafeInteger(m.id) && child.connected) child.send({ type: 'actual.reply', id: m.id, ...r })
-    }
-    try {
-      if (!this.actualHandler) throw new Error(t('server.actualSeAbreDesdeFaroEnTuMac'))
-      reply({ ok: true, value: await this.actualHandler(m) })
-    } catch (e: any) {
-      // Never a session in what goes back (the agent reads it): a load error quotes its whole address.
-      reply({ ok: false, error: withoutSecrets(String(e?.message ?? e)).slice(0, 200) })
     }
   }
 

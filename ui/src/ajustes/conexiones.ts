@@ -394,7 +394,6 @@ const CAPABILITY: Record<string, Key> = {
   messages: 'conexiones.capMessages',
   images: 'conexiones.capImages',
   visuals: 'conexiones.capVisuals',
-  finance: 'conexiones.capFinance',
   credentials: 'conexiones.capCredentials',
   payments: 'conexiones.capPayments',
   plugins: 'conexiones.capPlugins',

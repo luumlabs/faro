@@ -35,7 +35,7 @@ import {
 
 /*
  * Avisos (src/api/notices/rules.ts): quién dice un aviso (la línea de la ventana, la Mac, la pantalla de bloqueo del
- * iPhone), con qué palabras, a cuál de los tres lugares lleva tocarlo y cuándo cuenta como visto.
+ * iPhone), con qué palabras, a cuál de los dos lugares lleva tocarlo y cuándo cuenta como visto.
  */
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
@@ -53,7 +53,9 @@ const notice = (over: Record<string, unknown> = {}): Notice =>
 
 const at = (place: Screen['place'], chat: Screen['chat'] = null, covered = false): Screen => ({ place, covered, chat })
 const chat1 = { agentId: 'faro', conversationId: 'cnv_1' }
-const moment = (over: Partial<Moment> = {}): Moment => ({ front: true, host: 'desktop', shown: false, screen: at('finanzas'), ...over })
+/** In front, and showing none of it: another agent's conversation. */
+const elsewhere = at('faro', { agentId: 'lia', conversationId: 'cnv_9' })
+const moment = (over: Partial<Moment> = {}): Moment => ({ front: true, host: 'desktop', shown: false, screen: elsewhere, ...over })
 
 // ── Who says it ──────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -75,7 +77,7 @@ test('what did not ring, was read, or this device already said is not said (agai
 
 test('a new device paired is said wherever she is: no place shows it by itself', () => {
   const paired = notice({ agentId: null, conversationId: null, kind: 'connector', title: 'Nuevo dispositivo: iPhone', body: 'Si no fuiste tú, revócalo en Ajustes.' })
-  for (const screen of [at('bitacora'), at('faro', chat1), at('finanzas'), at('bitacora', null, true)]) assert.equal(saysNotice(paired, moment({ screen })), 'line')
+  for (const screen of [at('bitacora'), at('faro', chat1), elsewhere, at('bitacora', null, true)]) assert.equal(saysNotice(paired, moment({ screen })), 'line')
   assert.deepEqual(targetOf(paired), { kind: 'settings' })
   assert.equal(placeOf(targetOf(paired)), 'ajustes')
 })
@@ -105,7 +107,7 @@ test("a question's card: the Bitácora shows every open one, the chat its own", 
   assert.equal(saysNotice(ask, moment({ screen: at('bitacora') })), 'seen')
   assert.equal(saysNotice(ask, moment({ screen: at('faro', chat1) })), 'seen')
   assert.equal(saysNotice(ask, moment({ screen: at('faro', { agentId: 'faro', conversationId: 'cnv_9' }) })), 'line')
-  assert.equal(saysNotice(ask, moment({ screen: at('finanzas') })), 'line')
+  assert.equal(saysNotice(ask, moment({ screen: elsewhere })), 'line')
   assert.equal(noticeLine(ask).urgent, true)
   assert.equal(noticeLine(ask).tap.askId, 'ask_1')
 })
@@ -114,7 +116,7 @@ test('a permission: its card in the Bitácora or in its chat is enough; elsewher
   assert.equal(saysApproval({ conversationId: 'cnv_1' }, moment({ screen: at('bitacora') })), 'seen')
   assert.equal(saysApproval({ conversationId: 'cnv_1' }, moment({ screen: at('faro', chat1) })), 'seen')
   assert.equal(saysApproval({ conversationId: 'cnv_2' }, moment({ screen: at('faro', chat1) })), 'line')
-  assert.equal(saysApproval({ conversationId: null }, moment({ screen: at('finanzas') })), 'line')
+  assert.equal(saysApproval({ conversationId: null }, moment({ screen: elsewhere })), 'line')
   assert.equal(saysApproval({ conversationId: null }, moment({ front: false })), 'mac')
   assert.equal(saysApproval({ conversationId: null }, moment({ front: false, host: 'mobile' })), 'lock')
 })
@@ -123,7 +125,7 @@ test('on the Mac the page and the main process never both speak, and never both 
   // The main process decides with what the page tells it (desktop/src/notifications-core.ts decide). In use, the
   // window is focused and the page says it; otherwise the main process does, except about the very conversation
   // the window shows while it is visible.
-  const screens = [at('bitacora'), at('faro'), at('faro', chat1), at('faro', { agentId: 'faro', conversationId: 'cnv_2' }), at('finanzas'), at('faro', chat1, true)]
+  const screens = [at('bitacora'), at('faro'), at('faro', chat1), at('faro', { agentId: 'faro', conversationId: 'cnv_2' }), elsewhere, at('faro', chat1, true)]
   const notices = [notice(), notice({ conversationId: null }), notice({ agentId: null, conversationId: null, kind: 'connector' }), notice({ kind: 'reply', conversationId: 'cnv_2' })]
   for (const screen of screens)
     for (const n of notices)
@@ -255,7 +257,7 @@ test("a notice's words in the window are plain: one line, no marks that format o
 
 // ── Where a tap leads ────────────────────────────────────────────────────────────────────────────────────────
 
-test('every target is one of the three places, or Ajustes', () => {
+test('every target is one of the two places, or Ajustes', () => {
   assert.equal(placeOf(targetOf(notice())), 'faro')
   assert.deepEqual(targetOf(notice()), { kind: 'conversation', agentId: 'faro', conversationId: 'cnv_1' })
   assert.deepEqual(targetOf(notice({ conversationId: null })), { kind: 'conversation', agentId: 'faro' })
@@ -343,7 +345,7 @@ test('coming back: one notice is its own line, several lead to the Bitácora, an
   const here = notice({ id: 'ntf_here' })
   const approval = { id: 'apr_1', agentId: 'faro', conversationId: null, category: 'payments', tier: 3 as const, action: { amountCents: 500, currency: 'EUR' } }
 
-  const one = catchUp([a], [], w(at('finanzas')))
+  const one = catchUp([a], [], w(elsewhere))
   assert.deepEqual([one.remember, one.seen, one.line?.tap.noticeId], [['ntf_a'], [], 'ntf_a'])
 
   // What the window already shows counts as seen and adds nothing.
@@ -351,7 +353,7 @@ test('coming back: one notice is its own line, several lead to the Bitácora, an
   assert.deepEqual([reading.remember, reading.seen, reading.line], [['ntf_here'], ['ntf_here'], null])
 
   // Several: one line to the Bitácora. They stay unseen until she reads them there.
-  const many = catchUp([a, b], [approval], w(at('finanzas')))
+  const many = catchUp([a, b], [approval], w(elsewhere))
   assert.deepEqual(many.remember, ['ntf_a', 'ntf_b', 'apr:apr_1'])
   assert.deepEqual(many.seen, [])
   assert.deepEqual(many.line, { title: 'Mientras no estabas', body: '2 avisos y 1 permiso pendiente', urgent: true, tap: { target: { kind: 'today' } } })
@@ -367,8 +369,8 @@ test('coming back: one notice is its own line, several lead to the Bitácora, an
   assert.deepEqual(asked.line!.tap, { approvalId: 'apr_1', target: { kind: 'today' } })
 
   // What this device already showed (its lock screen, Notification Center) is not announced again.
-  assert.deepEqual(catchUp([a, b], [approval], w(at('finanzas'), ['ntf_a', 'ntf_b', 'apr:apr_1'])), { remember: [], seen: [], told: [], line: null })
-  assert.equal(catchUp([a, b], [], w(at('finanzas'), ['ntf_a'])).line?.tap.noticeId, 'ntf_b')
+  assert.deepEqual(catchUp([a, b], [approval], w(elsewhere, ['ntf_a', 'ntf_b', 'apr:apr_1'])), { remember: [], seen: [], told: [], line: null })
+  assert.equal(catchUp([a, b], [], w(elsewhere, ['ntf_a'])).line?.tap.noticeId, 'ntf_b')
 })
 
 // ── This device ──────────────────────────────────────────────────────────────────────────────────────────────

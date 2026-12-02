@@ -14,7 +14,6 @@ import { ConversationService } from '../src/agents/conversations.ts'
 import { systemPrompt } from '../src/agents/prompt.ts'
 import { BrowserBridge } from '../src/services/bridge.ts'
 import { Vault } from '../src/services/vault.ts'
-import { actualOrigin, isOwnOrigin, ownOrigins } from '../src/services/own-origins.ts'
 import { browserTools, hideVaultSecrets, snapshotText } from '../src/tools/browser.ts'
 import { DENY, DENY_AUTO, MacEngine, computerTools, explain, EngineError, macctlEnv, setMacEngine, vaultPlace } from '../src/tools/computer.ts'
 import { CLOSED_TO_SHELL, closedToShell, shellTools } from '../src/tools/mac.ts'
@@ -28,7 +27,7 @@ import { waitFor } from './support/wait.ts'
  * «Control total de la Mac» (in «Automático», full control of the Mac with no «Listo» and no approval for anything;
  * a question only when money is involved). Each point in «Automático» and in «Pregúntame
  * antes» (where nothing changes): the terminal's wider box and what stays closed, the Mac's terminals for the agent,
- * the passwords she gave, no «Listo», Faro's own Actual in the agents' browser, provenance, and money still asking.
+ * the passwords she gave, no «Listo», this Mac closed to the agents' browser, provenance, and money still asking.
  * Everything runs against fakes and temporary folders: no real app, no macOS prompt, nothing of hers.
  */
 
@@ -1051,49 +1050,32 @@ test('4 no «Listo»: the prompt gives the whole Mac in «Automático» and only
   }
 })
 
-// ── 5. Faro's own Actual in the agents' browser ──
+// ── 5. This Mac, closed to the agents' browser ──
 
-test('5 own Actual: exactly the port Faro runs it on, in both modes; nothing else on this Mac', async () => {
+test('5 this Mac: the agents\' browser opens nothing on it, in both modes, not even where Faro\'s Actual used to run', async () => {
   for (const mode of ['ask', 'auto'] as Mode[]) {
     const w = browserWorld(mode)
     try {
-      assert.equal(actualOrigin(w.db), undefined, 'not installed: nothing')
+      // What an install with Faro's Actual left (the farewell deletes it at start): it opens nothing.
       w.db.setSetting('actual.install', { runtime: 'sandbox', engine: null, port: 5006, installed: true, job: false, version: 'x', installedAt: null })
-      assert.equal(actualOrigin(w.db), 'http://127.0.0.1:5006')
-      assert.deepEqual(ownOrigins(w.db), ['http://127.0.0.1:5006'])
-      assert.equal(isOwnOrigin(w.db, 'http://127.0.0.1:5006/budget?x=1'), true)
-      for (const u of ['http://127.0.0.1:5007/', 'http://localhost:5006/', 'http://[::1]:5006/', 'https://127.0.0.1:5006/', 'http://u:p@127.0.0.1:5006/']) assert.equal(isOwnOrigin(w.db, u), false, u)
-      const opened = await web('browser_open').run({ url: 'http://127.0.0.1:5006/' }, w.ctx)
-      assert.match(opened.content, /Entrar/)
-      assert.equal(w.ops('open').at(-1).params.url, 'http://127.0.0.1:5006/')
-      await assert.rejects(web('browser_open').run({ url: 'http://127.0.0.1:5007/' }, w.ctx), /red local/)
-      await assert.rejects(web('browser_open').run({ url: 'http://localhost:5006/' }, w.ctx), /red local/)
-      // Faro's own server port is never «its Actual».
-      w.db.setSetting('actual.install', { runtime: 'sandbox', engine: null, port: 47820, installed: true, job: false, version: 'x', installedAt: null })
-      assert.equal(actualOrigin(w.db), undefined)
+      for (const url of ['http://127.0.0.1:5006/', 'http://127.0.0.1:5007/', 'http://localhost:5006/']) await assert.rejects(web('browser_open').run({ url }, w.ctx), /red local/, url)
+      assert.equal(w.ops('open').length, 0)
     } finally {
       w.cleanup()
     }
   }
 })
 
-test('5 own Actual: the bridge tells the desktop which origin, when it connects and when it changes', () => {
+test('5 this Mac: the bridge tells the desktop of no local origin when it connects', () => {
   const bridge = new BrowserBridge()
-  let origins = ['http://127.0.0.1:5006']
-  bridge.ownOrigins = () => origins
   const desktop = new FakeDesktop()
   bridge.attach(desktop as any)
-  assert.deepEqual(desktop.sent.filter((m) => m.type === 'local'), [{ type: 'local', origins: ['http://127.0.0.1:5006'] }])
-  bridge.refreshOwnOrigins()
-  assert.equal(desktop.sent.filter((m) => m.type === 'local').length, 1, 'said again only when it changed')
-  origins = ['http://127.0.0.1:5010', 'http://evil.example:80']
-  bridge.refreshOwnOrigins()
-  assert.deepEqual(desktop.sent.filter((m) => m.type === 'local').at(-1), { type: 'local', origins: ['http://127.0.0.1:5010'] })
+  assert.deepEqual(desktop.sent.filter((m) => m.type === 'local'), [])
 })
 
 // ── 6. Provenance ──
 
-test('6 provenance: «Automático» opens any home page and links read on a site; a path or query the agent puts together stays refused; Actual always', () => {
+test('6 provenance: «Automático» opens any home page and links read on a site; a path or query the agent puts together stays refused', () => {
   for (const mode of ['ask', 'auto'] as Mode[]) {
     const w = world(mode, ['Resume esta web'])
     try {
@@ -1107,8 +1089,9 @@ test('6 provenance: «Automático» opens any home page and links read on a site
         assert.equal(urlOrigin(w.ctx, u), 'agent', u)
         assert.throws(() => checkOutboundUrl(w.ctx, u, 'browser_open'), /No abro esa dirección/)
       }
+      // Where Faro's Actual used to run is no exception any more.
       w.db.setSetting('actual.install', { runtime: 'sandbox', engine: null, port: 5006, installed: true, job: false, version: 'x', installedAt: null })
-      assert.equal(urlOrigin(w.ctx, 'http://127.0.0.1:5006/accounts?filtro=Lupe'), 'site', 'her own Actual, any page')
+      assert.equal(urlOrigin(w.ctx, 'http://127.0.0.1:5006/accounts?filtro=Lupe'), 'agent')
       assert.equal(urlOrigin(w.ctx, 'http://127.0.0.1:5007/x?d=Lupe'), 'agent')
     } finally {
       w.cleanup()

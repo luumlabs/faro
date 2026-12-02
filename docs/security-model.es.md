@@ -13,7 +13,7 @@ lo hace cumplir el servidor de tu Mac, en código, diga lo que diga el modelo.
 | Lo que escribes y los documentos que adjuntas | Tus contraseñas ni los números de tus tarjetas |
 | Las páginas, los correos y las ventanas que lee para hacer el encargo | Los códigos de un solo uso que escribes tú en la página |
 | Los recuerdos que vienen al caso en ese mensaje | Una contraseña que escribes en el chat como contraseña: va al Cofre y sale de la conversación |
-| Tus saldos y movimientos, solo hasta donde tú permitas | Las credenciales de tu banco, las llaves de API ni los tokens de sesión |
+| Lo que responden los conectores que añadiste (tu presupuesto, si conectaste YNAB o PocketSmith) | Las llaves de API ni los tokens de sesión |
 | Los nombres de tus cuentas guardadas: etiqueta, sitio, usuario, últimos cuatro dígitos | Lo que enseña la página de un gestor de contraseñas: se tapa en lo que lee, y ahí no hay capturas |
 
 Con un modelo en la nube, la columna izquierda viaja al proveedor que elegiste. Con un modelo en tu Mac, nada sale de
@@ -45,7 +45,7 @@ Cada acción con efectos la describe el servidor, no el modelo, como una acción
 
 | Nivel | Ejemplos | Automático (por defecto) | «Pregúntame antes» |
 |---|---|---|---|
-| 0 · mirar | buscar, leer páginas, ver saldos, mirar una app | lo hace | lo hace |
+| 0 · mirar | buscar, leer páginas, mirar una app | lo hace | lo hace |
 | 1 · reversible | escribir en un formulario, crear un recordatorio, pulsar en una app | lo hace y queda anotado | lo hace y queda anotado |
 | 2 · sale de tus manos | enviar un mensaje o un formulario, borrar, la terminal, apps sensibles | lo hace | te pregunta |
 | 3 · dinero | pagar | te pregunta, con Face ID o Touch ID | te pregunta, con Face ID o Touch ID |
@@ -73,11 +73,11 @@ Cada acción con efectos la describe el servidor, no el modelo, como una acción
 ## Face ID y Touch ID, solo donde importa
 
 Faro no te pide demostrar quién eres para trabajar. La prueba se guarda para el dinero y los secretos: pagar, guardar
-una contraseña o una tarjeta, conectar la llave de un modelo, subir el tope de gasto, conectar un banco o dejar que Faro
-vea más de tu dinero, y exportar o borrar todo. En el iPhone y el iPad esa prueba es Face ID (o Touch ID); en la Mac es
-Touch ID o, si la Mac no lo tiene, la autenticación del propietario de macOS (un Apple Watch o tu contraseña de inicio
-de sesión). Nunca es un simple botón de Aceptar. Debajo de todo hay una sola regla: reducir lo que Faro puede hacer es
-libre desde cualquier sitio; para ampliarlo tienes que probar que eres tú.
+una contraseña o una tarjeta, conectar la llave de un modelo, subir el tope de gasto y exportar o borrar todo. En el
+iPhone y el iPad esa prueba es Face ID (o Touch ID); en la Mac es Touch ID o, si la Mac no lo tiene, la autenticación
+del propietario de macOS (un Apple Watch o tu contraseña de inicio de sesión). Nunca es un simple botón de Aceptar.
+Debajo de todo hay una sola regla: reducir lo que Faro puede hacer es libre desde cualquier sitio; para ampliarlo
+tienes que probar que eres tú.
 
 ## Un túnel privado, no una puerta a internet
 
@@ -101,12 +101,11 @@ libre desde cualquier sitio; para ampliarlo tienes que probar que eres tú.
 - Después de leer contenido de fuera, el agente no abre una dirección que haya armado él: una ruta o una consulta
   escritas por él podrían llevar tus datos al sitio de otro. Abre los enlaces tal cual llegaron de fuera (tus palabras,
   un resultado de búsqueda, una página, un correo), la portada de un sitio que haya salido (en Automático, la de
-  cualquier sitio), cualquier página de tus propios sitios (uno que Faro abrió para ti antes de leer nada de fuera, uno
-  con un inicio de sesión en el Cofre, uno donde tomaste el control) y el Actual Budget que Faro corre para ti. Cuando
-  rechaza una dirección, el agente recibe lo que sí puede abrir.
+  cualquier sitio) y cualquier página de tus propios sitios (uno que Faro abrió para ti antes de leer nada de fuera, uno
+  con un inicio de sesión en el Cofre, uno donde tomaste el control). Cuando rechaza una dirección, el agente recibe lo
+  que sí puede abrir.
 - Las herramientas web de Faro y su propio navegador solo llegan a internet público. Cada dirección y cada
-  redirección se resuelve, y se rechaza si apunta a tu Mac o a tu red local. La única excepción es el servidor de
-  Actual Budget que Faro corre para ti en tu Mac.
+  redirección se resuelve, y se rechaza si apunta a tu Mac o a tu red local.
 - La terminal, los plugins y los conectores locales corren dentro de la caja de seguridad de macOS (Seatbelt), y sin
   ella no se ejecuta nada. El Llavero y la base de datos y los secretos de Faro están cerrados para ellos en cualquier
   modo. La única excepción es el conector de Proton del propio Faro, que puede usar el Llavero, donde las herramientas
@@ -132,7 +131,7 @@ libre desde cualquier sitio; para ampliarlo tienes que probar que eres tú.
 
 - **Firmas.** Aprobar desde el iPhone firma `faro-approval:v2:<id>:<decisión>:<hash de la acción>:<límites de la
   regla>`. Un cambio hecho desde el iPhone que amplía lo que Faro puede hacer firma `faro:<MÉTODO> <ruta>:v1`, un
-  número de un solo uso y el SHA-256 del cuerpo de la petición, así que el número de una tarjeta o el token de un banco
+  número de un solo uso y el SHA-256 del cuerpo de la petición, así que el número de una tarjeta o la llave de un modelo
   se firman sin quedar escritos en ningún sitio. En la Mac, la prueba desbloquea un token que solo tiene el proceso
   principal de Electron.
 - **«Siempre» en una tarjeta** crea la regla a partir de la acción misma (su sitio, su app y su moneda); solo los

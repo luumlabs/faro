@@ -51,7 +51,6 @@ export const EXPORTED_TABLES: Record<string, string> = {
   settings_history: 'settingsHistory',
   collaboration_grants: 'collaborationGrants', collaboration_requests: 'collaborations',
   agent_messages: 'agentMessages', agent_artifacts: 'agentArtifacts', agent_tasks: 'agentTasks', board_posts: 'boards', board_members: 'boards', boards: 'boards', agent_audit: 'agentAudit', agent_grants: 'agentGrants',
-  banking_reviews: 'bankingReviews',
   proactive_decisions: 'proactivity', messages: 'conversations', episodes: 'episodes', conversations: 'conversations',
   memory_categories: 'memoryCategories', memories: 'memories', entities: 'people', profile: 'profile',
   user_dossier_nodes: 'dossier', user_dossier_edges: 'dossier', user_research_runs: 'dossier',
@@ -67,7 +66,6 @@ export const NOT_EXPORTED: Record<string, string> = {
   faro_calendar_meta: 'sync bookkeeping of the calendar',
   calendar_event_receipts: 'receipts that stop an event from being created twice',
   agent_threads: 'which conversation a delegated task ran in; the tasks and their messages are in agentTasks',
-  banking_review_research: 'one-way hashes of what the review researched; no words',
   run_queue: 'what is waiting its turn to run: it is in the conversation once it runs',
   vault_create_requests: 'pending proposals to save something in the Cofre; what she accepted is in vault',
   memory_scope_changes: 'ids and times of when a memory\'s audience changed',
@@ -78,8 +76,6 @@ export const NOT_EXPORTED: Record<string, string> = {
   nonces: 'one-time numbers that expire in minutes',
   payment_trust_turns: 'internal marks that tie a payment to the message that asked for it',
   payment_attempts: 'idempotency keys that tie a payment request to its line in ledger',
-  banking_review_answer_receipts: 'receipts that stop an answer from being applied twice; the answer is in asks',
-  ask_followups: 'which question followed which; the questions are in asks',
   ask_reply_policy: 'how a question may be answered (a mark, not content)',
   vault_edit_proposals: 'pending proposals to change an item of the Cofre',
   ask_human_answers: 'the structured copy of each answer, which is in asks',
@@ -299,8 +295,6 @@ export function exportHead(db: Db) {
       items: db.all('SELECT id, kind, label, domains, username, brand, last4, created_at, updated_at FROM vault_items ORDER BY created_at').map((i) => ({ id: i.id, kind: i.kind, label: i.label, domains: parseJson<string[]>(i.domains, []), username: i.username, brand: i.brand, last4: i.last4, createdAt: i.created_at, updatedAt: i.updated_at })),
       use: db.all('SELECT id, item_id, agent_id, reason, result, created_at FROM vault_use ORDER BY created_at').map((u) => ({ id: u.id, itemId: u.item_id, agentId: u.agent_id, reason: u.reason, result: u.result, createdAt: u.created_at })),
     },
-    // The bank review's own record (counts and states; the movements are in `banking`, which the route adds).
-    bankingReviews: db.all(`SELECT id, agent_id, conversation_id, state, total, pending, classified, ask_id, reason, created_at, updated_at, reviewed_at FROM banking_reviews WHERE ${OUTSIDE_INCOGNITO} ORDER BY created_at`).map((r) => ({ id: r.id, agentId: r.agent_id, conversationId: r.conversation_id, state: r.state, total: r.total, pending: r.pending, classified: r.classified, askId: r.ask_id, reason: r.reason, createdAt: r.created_at, updatedAt: r.updated_at, reviewedAt: r.reviewed_at })),
     // Proactivity: the rules she keeps and every judgment about a follow-up (they quote her words).
     proactivity: {
       rules: parseJson(db.get<{ value: string }>("SELECT value FROM settings WHERE key = 'proactivity.rules'")?.value, null),
@@ -334,13 +328,12 @@ export function exportData(db: Db) {
 }
 
 /**
- * The export as JSON text in pieces, the same content as exportData with `banking` (her bank snapshot, which only the
- * banking service can open) added: the head, then each conversation with its messages a page at a time. Between
- * pages it lets the server do other work, so an export of a very large history neither freezes Faro nor holds the
- * whole history in memory, and it is not bound by the longest string V8 can build.
+ * The export as JSON text in pieces, the same content as exportData: the head, then each conversation with its
+ * messages a page at a time. Between pages it lets the server do other work, so an export of a very large history
+ * neither freezes Faro nor holds the whole history in memory, and it is not bound by the longest string V8 can build.
  */
 export async function* exportChunks(app: App): AsyncGenerator<string> {
-  const head = JSON.stringify({ ...exportHead(app.db), banking: await app.banking.exportData() })
+  const head = JSON.stringify(exportHead(app.db))
   yield `${head.slice(0, -1)},"conversations":[`
   let first = true
   for (const c of exportedConversations(app.db)) {
@@ -378,13 +371,13 @@ export const ERASED_TABLES = [
   'collaboration_grants', 'collaboration_requests', 'agent_messages', 'agent_artifacts', 'agent_tasks', 'agent_threads', 'board_posts', 'board_members', 'boards', 'agent_audit', 'agent_grants',
   // Conversations and what waited in their queues; memory (people cards, episodes, dossier, forgotten-fact hashes, profile) and
   // each agent's skills (their files, their ledger, the hashes of what she deleted).
-  'banking_review_research', 'banking_reviews', 'run_queue', 'proactive_decisions', 'vault_create_requests', 'branch_bridges', 'branch_meta', 'messages', 'episodes', 'conversations', 'user_dossier_edges', 'user_dossier_nodes', 'user_research_runs', 'memory_categories', 'memory_scope_changes', 'memory_evidence', 'memories', 'entities', 'memory_tombstones', 'profile',
+  'run_queue', 'proactive_decisions', 'vault_create_requests', 'branch_bridges', 'branch_meta', 'messages', 'episodes', 'conversations', 'user_dossier_edges', 'user_dossier_nodes', 'user_research_runs', 'memory_categories', 'memory_scope_changes', 'memory_evidence', 'memories', 'entities', 'memory_tombstones', 'profile',
   'skill_files', 'skill_events', 'skill_tombstones', 'skills',
   // What was done and asked: briefs, routines, rules, approvals, notices, the Bitácora, payments, one-time nonces.
   'briefs', 'tasks', 'rules', 'approvals', 'notice_deliveries', 'notifications', 'activity', 'ledger', 'nonces', 'payment_trust_turns', 'payment_attempts',
   // Proactivity: her presence (her rhythm is learned from it), questions, the checks agents planned, routine proposals,
   // and the record of background passes (when Faro looked, what it cost).
-  'presence', 'banking_review_answer_receipts', 'ask_followups', 'ask_reply_policy', 'vault_edit_proposals', 'ask_human_answers', 'asks', 'checks', 'automation_proposals', 'agent_suggestions', 'background_runs',
+  'presence', 'ask_reply_policy', 'vault_edit_proposals', 'ask_human_answers', 'asks', 'checks', 'automation_proposals', 'agent_suggestions', 'background_runs',
   // Who used which credential and when (the Cofre itself stays): the trace quotes nothing, so it goes with the rest.
   'vault_use',
 ] as const
@@ -413,8 +406,7 @@ export const KEPT_TABLES: Record<string, string> = {
 /**
  * Settings that say something about her: her name and city, the first run, the brief, the titles of profile
  * sections she wrote («Mi divorcio»), proactivity rules she wrote, the sites she opened with agents (browser.herHosts, browser.handoffSites, browser.handoffNewSites), the time zone her Mac was last in (system.zone), her rhythm (rhythm.*), the vigía's notes and
- * when Faro last tidied her memory, and what Finanzas and the bank review kept about her money (the sealed bank
- * snapshot with the categories she taught it, its audit, which movements a question was about). The defaults come back.
+ * when Faro last tidied her memory. The defaults come back.
  */
 export const ERASED_SETTINGS = [
   'user.name', 'user.city', 'onboarding', 'morningBrief.taskId', 'memory.profileLocked', 'proactivity.rules', 'proposals.lastDay',
@@ -424,14 +416,6 @@ export const ERASED_SETTINGS = [
   'browser.herHosts', 'browser.handoffSites', 'browser.handoffNewSites', 'system.zone',
   // The per-chat browser synchronization debt is replaced by whole-profile wipes in eraseAll.
   'browser.privatePending', 'browser.privatePendingNotified',
-  // Money: the encrypted snapshot (accounts, movements, balance history, her categories) and who read what from it;
-  // the review's pointers into her movements (banking.review.capabilities-migrated is a one-time flag, not hers).
-  'banking.sealed', 'banking.audit', 'banking.review.config', 'banking.review.current', 'banking.review.conversation', 'banking.review.traversal',
-  'banking.review.consultations', 'banking.review.consultationResults', 'banking.review.autoConsultAttempt', 'banking.review.worn', 'banking.review.wornAnswer',
-  'banking.review.candidateCooldowns', 'banking.review.tray',
-  // Which of her chats, memories and notes the bank marks were put back on, by id (services/bank-context.ts).
-  'banking.provenance.record',
-  'finance.seen',
   'dossier.lastResearchAt',
   'tree.activeBranch',
 ]
@@ -442,8 +426,9 @@ export const ERASED_SETTING_PREFIXES = [
   'resume.receipt:', 'browser.verificationClick29:', 'browser.verificationAttempt:', 'payment.trust.plan:',
   // Which message of a chat a turn that saw a key keeps screenshots out from (agents/conversations.ts keepNoCaptures).
   'keys.captureSince:',
-  // One per question about her bank movements: it holds the transaction ids and fingerprints.
-  'banking.review.questionConsultation.',
+  // Finanzas, retired on 1 Dec 2026: her banks, her movements, the review of them and Faro's own Actual Budget. The
+  // farewell deletes every one of them at the first start (services/finance-farewell.ts); «Borrar todo» would too.
+  'banking.', 'finance.', 'actual.',
 ]
 
 /**
@@ -452,21 +437,12 @@ export const ERASED_SETTING_PREFIXES = [
  * stands for the whole family.
  */
 export const KEPT_SETTINGS: Record<string, string> = {
-  'actual.': 'where the Finanzas server is and the migration marks; no budget data (the local copy is emptied)',
   'agents.rootBudgetUsd': 'her spending cap',
   'attention.maxAlertsPerDay': 'her setting',
   'autonomy': 'her setting',
   'backups.refreshOwed': 'a flag for the backup scheduler',
   'backup.checkFirst': 'a flag for the backup scheduler',
-  'banking.agent': 'which agent is Finanzas\' (set-up)',
-  'banking.config': 'the banks: emptied by Banking.eraseAll (connections and their credentials go; the refresh interval stays)',
-  'banking.enabled': 'that native Finanzas is the one chosen (set-up)',
-  'banking.exposure': 'the old mark per agent that had read bank data, read once at startup and turned into marks on what holds it (services/bank-context.ts), then removed',
-  'banking.grants': 'which agent may read the banks: set-up, like the Cofre\'s',
-  'banking.provenance': 'a one-time migration flag: the bank marks were put back by where things were written (services/bank-context.ts)',
-  'banking.provenanceReady': 'her go-ahead for that migration, given once its dry run was read on a copy of her data (app.ts)',
   'memory.observationsCanonicalized': 'completed receipt migration; independent of the erased contents',
-  'banking.review.capabilities-migrated': 'a one-time migration flag',
   'browser.legacyJarAgent': 'which agent owns the old shared browser profile',
   'browser.pass.enabled:': 'her choice of which browsers use the Pass extension',
   'browser.pendingWipes': 'the browser wipes still owed (eraseAll adds to it)',
@@ -479,11 +455,11 @@ export const KEPT_SETTINGS: Record<string, string> = {
   'context.budgetTokens': 'her setting',
   'digest.catchupAt': 'when the last digest ran',
   'forget.pendingReasoning': 'pointers to messages that are gone after the erase; read once and dropped',
-  'finance.actual': 'which Finanzas server and budget she connected (set-up, like a connector; no budget data in it)',
   'google.account': 'the signed-in Google account (set-up; its tokens are in the Keychain)',
   'health.': 'the state of Faro\'s own parts (permissions, helpers), nothing about her',
   'mac.': 'whether she allowed the Mac to be driven',
   'mcp.money.': 'whether a connector operates on money: a gate classification, not bank data; removing its connector deletes it',
+  'mcp.bank.': 'whether what a connector answers carries her bank data, so that it marks the chat that reads it (services/mcp-money.ts): a classification, not bank data; removing its connector deletes it',
   'mcp.signins': 'how many times each connector signed in',
   'memory.dailyBudgetUsd': 'her setting', 'memory.model': 'her setting', 'memory.organization.v1': 'a migration mark',
   'memory.localEmbeddings': 'her setting: search by meaning with the model on her Mac (the model, public data, stays in models/ like dictation\'s)',
@@ -530,8 +506,7 @@ const ERASED_SETTINGS_ARGS = [...ERASED_SETTINGS, ...ERASED_SETTING_PREFIXES.fla
  * each may know, and the files that hold the same: images, screenshots and attached documents (media/), the logs
  * (logs/), the icons of visited sites (favicons/), the page previews (previews/), the backups of faro.db (backups/), the
  * copies of what agents uploaded to a page (runtimes/subidas), what plugins saved in their data/ folders and — when
- * given — the agents' work folder (~/Faro/Trabajo). The bank snapshot's setting goes here; the banks' credentials and
- * Finanzas' local copy of the budget go in eraseAll(). Agents, providers, the vault (with which agent may use each item) and paired devices
+ * given — the agents' work folder (~/Faro/Trabajo). Agents, providers, the vault (with which agent may use each item) and paired devices
  * stay: they are set-up, not memory, and the privacy page says so. Each agent's browser is wiped by eraseAll().
  */
 export function eraseData(db: Db, dataDir: string, opts: { workDir?: string } = {}): EraseResult {
@@ -610,8 +585,7 @@ function removeFiles(dir: string, which: (name: string) => boolean) {
 
 /**
  * «Borrar todo», start to end: nothing running or queued goes on writing, a reflection in flight writes nothing,
- * every table and file in eraseData goes (with the agents' work folder), the bank snapshot goes with the bank
- * connections and their credentials, Finanzas' local copy of the budget is emptied, and each agent's browser profile
+ * every table and file in eraseData goes (with the agents' work folder), and each agent's browser profile
  * is wiped (sign-ins, cookies, cache, stored pages: now, or as soon as the Mac app connects). Each agent then says
  * hello again.
  */
@@ -631,9 +605,6 @@ export async function eraseAll(app: App, opts: { workDir?: string } = { workDir:
     // notification it showed, and the push relay works out what to clear on the iPhone from the delivery records, which
     // eraseData empties: so the event goes first.
     bus.publish({ type: 'notification.read', ids: 'all' })
-    // The banks go first: a read of the bank in flight ends before the snapshot is dropped, and none starts after.
-    await app.banking.eraseAll()
-    await app.finance.eraseLocalCopy()
     erased = eraseData(app.db, app.options.dataDir, opts)
   } finally {
     // Until here nothing starts (a result, a routine, a delegated task): what was cut by this erase reports nothing.
@@ -643,7 +614,7 @@ export async function eraseAll(app: App, opts: { workDir?: string } = { workDir:
   app.profiles.wipeAll()
   log.info('erased everything at the person\'s request', erased)
   for (const agent of app.agents.list()) app.introduce(agent)
-  for (const type of ['memory.updated', 'task.updated', 'rule.updated', 'conversation.updated', 'ledger.updated', 'check.updated', 'ask.updated', 'rhythm.updated', 'banking.updated'] as const) bus.publish({ type })
+  for (const type of ['memory.updated', 'task.updated', 'rule.updated', 'conversation.updated', 'ledger.updated', 'check.updated', 'ask.updated', 'rhythm.updated'] as const) bus.publish({ type })
   // The updates above carry no payload: a screen that holds the erased chats, cards and notes starts again from this.
   bus.publish({ type: 'data.erased' })
   return erased

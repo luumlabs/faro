@@ -128,7 +128,7 @@ export function bandHits(n: number, start: number, step: number, anchor: (i: num
   return hits
 }
 
-/** Points along x (a line over time, the tide): the nearest in x is lit, found by binary search. */
+/** Points along x (a line over time): the nearest in x is lit, found by binary search. */
 export function pointHits(xs: readonly number[], anchor: (i: number) => Anchor, o: { skip?: (i: number) => boolean } = {}): Hits {
   const n = xs.length
   return {

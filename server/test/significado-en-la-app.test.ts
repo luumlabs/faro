@@ -13,7 +13,7 @@ const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.ur
 
 test('the app carries the worker, node-llama-cpp and its prebuilt llama.cpp, signed and checked, with their licenses', () => {
   const vendor = read('scripts/vendor.mjs')
-  assert.match(vendor, /const macPackages = \['@actual-app\/api', 'sherpa-onnx-node', 'node-llama-cpp'\]/)
+  assert.match(vendor, /const macPackages = \['sherpa-onnx-node', 'node-llama-cpp'\]/)
   assert.match(vendor, /'@node-llama-cpp\/mac-arm64-metal\/bins\/mac-arm64-metal\/llama-addon\.node'/)
   // Not its command line nor its build from source: not even the llama.cpp sources it carries for that.
   assert.match(vendor, /only: \['package\.json', 'LICENSE', 'dist', 'llama\/binariesGithubRelease\.json'/)

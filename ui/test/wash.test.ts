@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
 // The wash is painted once to an image and that image is what is shown: on the iPhone the browser recomputed its
-// filter every time the Bitácora or Finanzas came to the front, and it felt like a page loading.
+// filter every time the Bitácora came to the front, and it felt like a page loading.
 
 test('a wash layer is a drawing of its own, with its colours written in, ready to be painted once', async () => {
   const { layerSvg } = await import('../src/art/wash-paint.ts')

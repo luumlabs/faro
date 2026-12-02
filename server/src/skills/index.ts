@@ -360,7 +360,7 @@ export class SkillService {
         return { ...report, reason: 'agent' }
       }
       // The very list the conversation's turns are sent (agents/runtime.ts): the review reuses their cached prefix.
-      const tools = toolsFor(app, agent, { conversationId })
+      const tools = toolsFor(app, agent)
       if (!tools.some((t) => t.name === 'skill_manage')) return { ...report, reason: 'no skills' }
       const info = await app.providers.modelInfo(agent.provider, agent.model)
       if (controller.signal.aborted) return { ...report, reason: 'aborted' }

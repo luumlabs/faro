@@ -184,7 +184,7 @@ export class Budget {
 
   /**
    * Whether something Faro would start by itself waits for tomorrow: what it spent by itself today reached its cap.
-   * Asked where such work begins (services/agenda.ts, vigia.ts, finance-review.ts), never in the middle of a run: a
+   * Asked where such work begins (services/agenda.ts, vigia.ts), never in the middle of a run: a
    * run that began finishes, nothing new starts, and she hears it once that day.
    */
   aloneHeld(agentId?: string): boolean {

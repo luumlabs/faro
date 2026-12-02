@@ -1,23 +1,18 @@
 // El «modelo» del corto: un servidor compatible con OpenAI que responde con guion, para que lo que se ve en las
 // capturas sea verosímil y siempre igual. No piensa nada ni llama a nadie.
 //   FILM_LANG=es PORT=47993 PACE=5000 node scripts/film/demo/model.mjs
-// Guiones (por una palabra del mensaje): «Teide» navega, «mes»/«month» dibuja gráficas, «mañana … maleta»/«tomorrow …
-// suitcase» pide la compra por adelantado y programa la búsqueda de mañana, «maleta»/«suitcase» pide una compra,
-// «ahora mismo»/«right now» paga ya (la tarjeta la pide la costura /corto/pagar del Faro del rodaje), «mañana»/«tomorrow»
-// cuenta el día, «regalo»/«gift» recuerda, «facturas»/«invoices» cuenta lo que hizo en la Mac, «fotos»/«photos» le pasa
-// una foto y un vídeo de la carpeta inventada de la Mac (FILM_MAC). Los títulos cortos de los chats salen de la misma
-// palabra. PACE: milisegundos entre paso y paso del navegador (para poder mirarlo).
-// Lo que cuenta de su mes (la gráfica y la frase) lo lee del banco inventado del Faro del rodaje (FILM_PORT), con las
-// mismas cuentas que Finanzas: el chat y la pantalla de Finanzas salen juntos en el corto y no pueden contradecirse.
+// Guiones (por una palabra del mensaje): «Teide» navega, «mañana … maleta»/«tomorrow … suitcase» pide la compra por
+// adelantado y programa la búsqueda de mañana, «maleta»/«suitcase» pide una compra, «ahora mismo»/«right now» paga ya
+// (la tarjeta la pide la costura /corto/pagar del Faro del rodaje), «mañana»/«tomorrow» cuenta el día, «regalo»/«gift»
+// recuerda, «facturas»/«invoices» cuenta lo que hizo en la Mac, «fotos»/«photos» le pasa una foto y un vídeo de la
+// carpeta inventada de la Mac (FILM_MAC). Los títulos cortos de los chats salen de la misma palabra. PACE: milisegundos
+// entre paso y paso del navegador (para poder mirarlo).
 import { createServer } from 'node:http'
-import { monthPace, rowsInCurrency } from '../../../ui/src/finanzas/model.ts'
 
 const PORT = Number(process.env.PORT ?? 47993)
 const PACE = Number(process.env.PACE ?? 5000)
 const EN = process.env.FILM_LANG === 'en'
 const L = (es, en) => (EN ? en : es)
-const FARO = `http://127.0.0.1:${process.env.FILM_PORT ?? 47831}`
-const LOCALE = EN ? 'en-GB' : 'es-ES'
 
 const sse = (res, chunks, delay = Number(process.env.DELAY ?? 30)) => {
   res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' })
@@ -49,55 +44,6 @@ const BROWSE = [
   ['browser_scroll', { direction: 'down', pages: 1 }],
   ['browser_scroll', { direction: 'down', pages: 1 }],
 ]
-/** Lo que el Faro del rodaje sabe de su dinero (GET /api/banking, lo mismo que pide Finanzas). */
-async function readBank() {
-  const r = await fetch(`${FARO}/api/banking`, { headers: { authorization: 'Bearer devtoken' } })
-  if (!r.ok) throw new Error(`/api/banking: ${r.status}`)
-  const view = await r.json()
-  if (!view.accounts?.length) throw new Error('el banco del rodaje aún no tiene cuentas')
-  return view
-}
-const pad2 = (n) => String(n).padStart(2, '0')
-/** Hoy en la hora de la Mac, como escribe los días el banco (AAAA-MM-DD). */
-const todayKey = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`
-/** La cuenta de la gráfica del mes (demo/server.ts la llama así). */
-const CHECKING = L('Cuenta corriente', 'Checking')
-/**
- * Su mes: el saldo de la cuenta corriente al final de cada día, del 1 a hoy (el de hoy menos lo que se movió después).
- * El día más alto es el de la nómina, el mismo que el de la marea de Finanzas.
- */
-async function monthChart() {
-  const view = await readBank()
-  const account = view.accounts.find((a) => a.name === CHECKING)
-  if (!account) throw new Error(`no está la cuenta «${CHECKING}»`)
-  const rows = view.transactions.filter((t) => t.accountId === account.id && !t.pending && t.date)
-  const now = new Date()
-  const month = todayKey(now).slice(0, 8)
-  const labels = []
-  const values = []
-  for (let d = 1; d <= now.getDate(); d++) {
-    const after = rows.filter((t) => t.date.slice(0, 10) > `${month}${pad2(d)}`).reduce((s, t) => s + t.amount, 0)
-    labels.push(String(d))
-    values.push(Math.round((account.balance - after) * 100) / 100)
-  }
-  return {
-    title: L('Tu mes en cifras', 'Your month in numbers'),
-    charts: [{ type: 'line', title: L('Saldo de la cuenta', 'Account balance'), labels, series: [{ name: CHECKING, values }], format: 'currency', currency: account.currency }],
-  }
-}
-/** Lo que lleva gastado este mes frente al anterior a estas alturas: la misma cuenta y la misma cifra que Finanzas. */
-async function monthWords() {
-  const view = await readBank()
-  const now = new Date()
-  const { spent, before, pace } = monthPace(rowsInCurrency(view.transactions, view.accounts, 'EUR'), new Date(`${todayKey(now)}T12:00:00`))
-  const eur = (n) => new Intl.NumberFormat(LOCALE, { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(Math.round(n))
-  const prev = new Intl.DateTimeFormat(LOCALE, { month: 'long' }).format(new Date(now.getFullYear(), now.getMonth() - 1, 1))
-  const diff = before === null ? 0 : Math.abs(before - spent)
-  if (pace === 'less' || pace === 'muchLess') return L(`Vas bien: llevas ${eur(spent)} este mes, ${eur(diff)} menos que en ${prev} a estas alturas.`, `You're doing well: ${eur(spent)} so far this month, ${eur(diff)} less than ${prev} by this point.`)
-  if (pace === 'more' || pace === 'muchMore') return L(`Llevas ${eur(spent)} este mes, ${eur(diff)} más que en ${prev} a estas alturas.`, `${eur(spent)} so far this month, ${eur(diff)} more than ${prev} by this point.`)
-  if (pace === 'same') return L(`Llevas ${eur(spent)} este mes, más o menos lo mismo que en ${prev} a estas alturas.`, `${eur(spent)} so far this month, about the same as ${prev} by this point.`)
-  return L(`Llevas ${eur(spent)} este mes.`, `${eur(spent)} so far this month.`)
-}
 /** Mañana a las 9:00 en la hora de la Mac, en ISO 8601 con su zona (lo que pide task_schedule). */
 function tomorrowAtNine() {
   const d = new Date()
@@ -233,7 +179,6 @@ const TITLES = [
   [/(mañana|tomorrow).*(maleta|suitcase)/, L('Maleta de cabina', 'Cabin suitcase')],
   [/maleta|suitcase/, L('Maleta de cabina', 'Cabin suitcase')],
   [/ahora mismo|right now/, L('Toalla y crema solar', 'Towel and sunscreen')],
-  [/\b(mes|month)\b/, L('Mi mes en cifras', 'My month so far')],
   [/regal|gift/, L('Regalo para mamá', 'A gift for Mum')],
   [/facturas|invoices/, L('Facturas de octubre', 'October invoices')],
   [/lucía|lucia/, L('Comida con Lucía', 'Lunch with Lucía')],
@@ -324,13 +269,6 @@ createServer((req, res) => {
     if (t.includes('ahora mismo') || t.includes('right now')) return sse(res, words(SAY.payNow), 55)
     // pasar siete facturas a la hoja lleva su rato (el corto lo pinta en la Mac): antes, solo lo que pidió y Faro trabajando
     if (t.includes('facturas') || t.includes('invoices')) return setTimeout(() => sse(res, words(SAY.invoices), 55), 2600)
-    if (/\b(mes|month)\b/.test(t)) {
-      return (ran ? monthWords().then((said) => sse(res, words(said), 55)) : monthChart().then((chart) => sse(res, call('show_chart', chart)))).catch((e) => {
-        console.log('[corto] el mes:', e?.message ?? e)
-        res.writeHead(500)
-        res.end()
-      })
-    }
     if (t.includes('maleta') || t.includes('suitcase')) return ran ? sse(res, words(SAY.buy), 55) : sse(res, call('purchase_authorize', { what: L('una maleta de cabina', 'a cabin suitcase'), max_amount: 60, currency: 'EUR' }))
     if (t.includes('mañana') || t.includes('tomorrow')) return sse(res, words(SAY.tomorrow), 55)
     if (t.includes('regal') || t.includes('gift')) return sse(res, words(SAY.gift), 55)

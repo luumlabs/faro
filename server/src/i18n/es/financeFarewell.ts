@@ -1,0 +1,15 @@
+export default {
+  titulo: 'Quité Finanzas',
+  bancos: 'Borré tus conexiones con los bancos y las cuentas y movimientos que Faro guardaba.',
+  bancosYActual: 'Borré tus conexiones con los bancos y las cuentas y movimientos que Faro guardaba, y desinstalé Actual Budget con su presupuesto.',
+  soloActual: 'Desinstalé Actual Budget y borré su presupuesto de tu Mac.',
+  soloCopia: 'Borré de tu Mac el presupuesto de Actual Budget.',
+  actualPendiente: 'Quitaré Actual Budget la próxima vez que abras Faro con {engine} en marcha.',
+  conversaciones: 'Las conversaciones en las que hablamos de tu dinero siguen ahí, por si quieres borrarlas tú.',
+  servidorPropio: 'Ya no me conecto a tu servidor de Actual Budget; ese servidor, y lo que guarda, siguen siendo tuyos.',
+  servidorPropioCopia: 'Ya no me conecto a tu servidor de Actual Budget y borré la copia de tu presupuesto que guardaba en tu Mac; ese servidor, y lo que guarda, siguen siendo tuyos.',
+  permiso: 'El permiso que diste en {providers} sigue allí hasta que lo retires en su web; Faro no puede retirarlo por ti.',
+  permisoActual: 'Si enlazaste bancos dentro de Actual Budget, ese permiso también sigue en su proveedor hasta que lo retires allí.',
+  permisoSoloActual: 'Si enlazaste bancos dentro de Actual Budget, el permiso que diste sigue en su proveedor hasta que lo retires allí; Faro no puede retirarlo por ti.',
+  contenedoresDeApple: 'los contenedores de Apple',
+}

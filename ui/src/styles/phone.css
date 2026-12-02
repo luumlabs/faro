@@ -1,8 +1,8 @@
 /*
  * El iPhone, más recogido. La misma página que en la Mac, con menos aire: en una pantalla estrecha y alta cada
- * renglón de más es un gesto de más, y lo que en la Mac respira aquí obliga a deslizar (Finanzas ocupaba 2,6
- * pantallas). Solo cambia la medida: letra un punto menor, cabeceras y huecos más cortos, renglones de lista de
- * 42 px. Nada se quita y nada baja de 44 px al tocar (styles/*.css, @media (pointer: coarse)).
+ * renglón de más es un gesto de más, y lo que en la Mac respira aquí obliga a deslizar. Solo cambia la medida: letra
+ * un punto menor, cabeceras y huecos más cortos, renglones de lista de 42 px. Nada se quita y nada baja de 44 px al
+ * tocar (styles/*.css, @media (pointer: coarse)).
  *
  * Va la última (main.tsx) y con «:root» delante para ganar a la hoja de cada pantalla sin depender del orden.
  */
@@ -38,38 +38,6 @@
   }
   :root .bt-label {
     margin-bottom: 10px;
-  }
-
-  /* ── Finanzas ── */
-  :root .fz-head {
-    padding-top: calc(var(--top) + 12px);
-    padding-bottom: 16px;
-  }
-  :root .fz-figure-num {
-    font-size: 2.125rem;
-  }
-  :root .fz-figure.second .fz-figure-num {
-    font-size: 1.5rem;
-  }
-  :root .fz-month {
-    margin-top: 12px;
-  }
-  :root .fz-body {
-    gap: 26px;
-  }
-  :root .fz-lines {
-    gap: 11px;
-  }
-  :root .fz-lines li,
-  :root .fz-mov-line {
-    font-size: 0.9375rem;
-  }
-  :root .fz-mov-line {
-    padding: 9px 0;
-  }
-  :root .fz-bank-name,
-  :root .fz-bank-open {
-    font-size: 1.0625rem;
   }
 
   /* ── Ajustes ── */

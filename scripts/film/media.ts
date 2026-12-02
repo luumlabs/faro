@@ -1,5 +1,5 @@
 // Las imágenes del README, hechas con lo mismo que el corto: el mejor fotograma (sin rótulo), las capturas de la Mac
-// reducidas y los tres iPhone lado a lado. Todas en PNG de paleta (engine/png8.ts) para que pesen poco. Se escriben en
+// reducidas y los dos iPhone lado a lado. Todas en PNG de paleta (engine/png8.ts) para que pesen poco. Se escriben en
 // work/media-<idioma>/ con los nombres que espera el README; de ahí se copian a mano a .github/media/ (las de inglés,
 // que es el idioma del README principal) y a .github/media/es/ (las de español).
 // También los GIF de cada momento (--clips → media-<idioma>/tour/), el de la cabecera (--hero-gif), los tres botones
@@ -66,17 +66,17 @@ export async function makeMedia(lang: Lang, load: Loader, hero: number, loop: bo
     const img = await createImageBitmap(await file.blob())
     await save(name, await fit(img, img.width, img.height, [1600, 1440, 1280], 340_000))
   }
-  // tres pantallas del iPhone, lado a lado, sobre el papel de la app
-  const PW = 1760
+  // las pantallas del iPhone, lado a lado, sobre el papel de la app (560 px cada una; el papel, a la escala de siempre)
+  const names = ['ph-bitacora', 'ph-regalo']
+  const PW = 80 + names.length * 560
   const PH = 1180
   const comp = sheet(PW, PH)
-  comp.ctx.drawImage(paperBackdrop(), 0, 0, W, H, 0, 0, PW, PH)
-  const names = ['ph-bitacora', 'ph-regalo', 'ph-finanzas']
+  comp.ctx.drawImage(paperBackdrop(), 0, 0, (W * PW) / 1760, H, 0, 0, PW, PH)
   for (const [i, n] of names.entries()) {
     const img = await createImageBitmap(await (await load(`readme-${lang}/${n}.png`)).blob())
-    phoneWith(comp.ctx, phoneBox(1.18, PW / 2 + (i - 1) * 560, PH / 2 - 6), img)
+    phoneWith(comp.ctx, phoneBox(1.18, PW / 2 + (i - (names.length - 1) / 2) * 560, PH / 2 - 6), img)
   }
-  await save('iphone.png', await fit(comp.canvas, PW, PH, [1760, 1600, 1440], 485_000))
+  await save('iphone.png', await fit(comp.canvas, PW, PH, [PW, PW - 160, PW - 320], 485_000))
   if (loop) {
     // el haz barriendo, en bucle: el cierre del corto, con el faro en su papel (una vuelta entera del haz)
     const LW = 800
@@ -119,7 +119,6 @@ const CLIPS: Clip[] = [
   { name: 'mac', beats: ['mac'], frame: 'desk', hold: 1.2, colors: 96, budget: 2_500_000 },
   { name: 'pagar', beats: ['pagar'], frame: 'phone', hold: 1.2, colors: 96, budget: 2_000_000 },
   { name: 'encargo', beats: ['encargo'], frame: 'phone', hold: 1.0, colors: 96, budget: 3_000_000 },
-  { name: 'dinero', beats: ['grafica', 'finanzas'], frame: 'mac', hold: 1.2, between: 0.9, colors: 128, budget: 3_000_000 },
   { name: 'sugiere', beats: ['sugiere'], frame: 'mac', hold: 1.4, colors: 96, budget: 2_000_000 },
   { name: 'archivos', beats: ['archivos'], frame: 'phone', hold: 1.2, colors: 128, budget: 2_500_000 },
 ]

@@ -288,8 +288,6 @@ async function mix(duration: number, solo?: Bus): Promise<Float32Array[]> {
     laminas: { pad: [45, 52, 57, 61, 64], fig: [73, 76, 81, 78], bass: 45 },
     mac: { pad: [40, 52, 55, 59, 62], fig: [71, 76, 79, 76], bass: 40 },
     prueba: { pad: [42, 54, 57, 62, 66], fig: [74, 78, 81], bass: 42 },
-    grafica: { pad: [43, 55, 59, 62], fig: [67, 71, 74], bass: 43 },
-    finanzas: { pad: [45, 57, 61, 64], fig: [69, 73, 76], bass: 45 },
     lampara: { pad: [50, 57, 62, 64, 69], fig: [74, 76, 81], bass: 38 },
     sugiere: { pad: [42, 54, 57, 61, 64], fig: [73, 76, 78, 81], bass: 42 },
     recuerda: { pad: [42, 54, 57, 62], fig: [74, 78, 81], bass: 42 },

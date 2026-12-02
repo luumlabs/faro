@@ -20,7 +20,7 @@ const { chatgpt, toInput, buildBody } = await import('../src/providers/chatgpt.t
 const { ProviderService } = await import('../src/providers/service.ts')
 const { friendlyProviderError } = await import('../src/agents/runtime.ts')
 const { vaultManage } = await import('../src/tools/vault-manage.ts')
-const { financeTools } = await import('../src/tools/finance.ts')
+const { askPerson } = await import('../src/tools/proactive.ts')
 const { specs } = await import('../src/tools/registry.ts')
 const { parseToolArgs } = await import('../src/tools/args.ts')
 
@@ -594,19 +594,18 @@ test('JSON directive preserves images, encrypted reasoning, paired calls and ord
 })
 
 test('responses optional arguments: preserve real root and nested omissions instead of implicit strict normalization', () => {
-  const ask = financeTools.find(t => t.name === 'finance_ask')!
-  const request = baseReq({ tools: specs([vaultManage, ask]) })
+  const request = baseReq({ tools: specs([vaultManage, askPerson]) })
   const original = structuredClone(request)
   const freeze = (value: any): any => { if (value && typeof value === 'object') { Object.values(value).forEach(freeze); Object.freeze(value) } return value }
   freeze(request)
   const body = buildBody(request) as any
-  const [vault, finance] = body.tools[0].tools
-  for (const tool of [vault, finance]) assert.equal(tool.strict, false, `${tool.name}: Responses must not turn omitted optional fields into required ones`)
+  const [vault, ask] = body.tools[0].tools
+  for (const tool of [vault, ask]) assert.equal(tool.strict, false, `${tool.name}: Responses must not turn omitted optional fields into required ones`)
   assert.deepEqual(vault.parameters.required, [])
   assert.deepEqual(vault.parameters.properties.propuesta.items.required, ['id'])
-  assert.deepEqual(finance.parameters.required, ['question', 'options'])
-  assert.deepEqual(finance.parameters.properties.options.items.required, ['label'])
-  assert.deepEqual(finance.parameters.properties.followUpOf.required, ['askId', 'answerAt'])
+  assert.deepEqual(ask.parameters.required, ['pregunta', 'opciones'])
+  assert.deepEqual(ask.parameters.properties.opciones.items.required, ['etiqueta', 'entonces'])
+  assert.deepEqual(ask.parameters.properties.rutina.required, ['titulo', 'instrucciones'])
   assert.deepEqual(body.tools[0].tools.map((t: any) => t.parameters), original.tools.map(t => t.parameters))
   assert.deepEqual(body.input, toInput(original.messages))
   assert.equal(body.text, undefined)
@@ -632,24 +631,18 @@ test('responses optional arguments: a no-argument vault_edit survives the wire a
   assert.equal(calls.filter(c => c.url.endsWith('/responses')).length, 1)
 })
 
-test('responses optional arguments: finance can ask a new free-text question with no follow-up or option categories', async () => {
-  const ask = financeTools.find(t => t.name === 'finance_ask')!
-  const args = { question: '¿Qué compraste en la tienda de prueba?', options: [{ label: 'Te explico' }, { label: 'No lo recuerdo' }] }
+test('responses optional arguments: a question with no routine, level or recommendation comes back with exactly what was sent', async () => {
+  const args = { pregunta: '¿Qué hacemos con la tienda de prueba?', opciones: [{ etiqueta: 'Te explico', entonces: 'Espero su explicación' }, { etiqueta: 'Nada', entonces: 'Lo dejo' }] }
   routes['https://api.openai.com/v1/responses'] = ({ json: body }) => {
     const tool = body.tools[0].tools[0]
     assert.equal(tool.strict, false)
-    assert.deepEqual(tool.parameters.required, ['question', 'options'])
-    assert.deepEqual(tool.parameters.properties.options.items.required, ['label'])
-    return sse([{ type: 'response.completed', response: { output: [{ type: 'function_call', call_id: 'new-finance-ask', name: 'finance_ask', namespace: 'faro', arguments: JSON.stringify(args) }], usage: { input_tokens: 10, output_tokens: 2 } } }])
+    assert.deepEqual(tool.parameters.required, ['pregunta', 'opciones'])
+    assert.deepEqual(tool.parameters.properties.opciones.items.required, ['etiqueta', 'entonces'])
+    return sse([{ type: 'response.completed', response: { output: [{ type: 'function_call', call_id: 'new-ask', name: 'ask_person', namespace: 'faro', arguments: JSON.stringify(args) }], usage: { input_tokens: 10, output_tokens: 2 } } }])
   }
-  const events = await collect(chatgpt.chat(baseReq({ tools: specs([ask]) }), cfg))
+  const events = await collect(chatgpt.chat(baseReq({ tools: specs([askPerson]) }), cfg))
   const done = events.at(-1) as Extract<StreamEvent, { type: 'done' }>
   const parsed = parseToolArgs(done.message.toolCalls![0]!.arguments)
   assert.ok('args' in parsed)
-  assert.deepEqual(parsed.args, args)
-  let received: unknown
-  const result = await ask.run(parsed.args, { app: { financeReview: { ask: async (_ctx: unknown, value: unknown) => { received = value; return { status: 'pending', id: 'fixture-ask' } } } } } as any)
-  assert.deepEqual(received, args, 'the real tool receives omission, not blank IDs, invented categories or null placeholders')
-  assert.equal(result.endTurn, true)
-  assert.equal(JSON.parse(result.content).status, 'pending')
+  assert.deepEqual(parsed.args, args, 'omission, not blank fields or null placeholders')
 })

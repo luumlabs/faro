@@ -1,5 +1,5 @@
 /*
- * What moves on its own, and when (critica.md §3.1: one «just arrived» for the three designs). Only what has just
+ * What moves on its own, and when (critica.md §3.1: one «just arrived» for every design). Only what has just
  * arrived draws itself in; the history is already drawn. Kept in memory for as long as the app is open, never stored.
  */
 
@@ -7,7 +7,6 @@
 export const FRESH_MS = 30_000
 
 const seen = new Set<string>()
-const entered = new Set<string>()
 
 /**
  * Whether a visual should draw itself in: its message arrived less than 30 s ago and it has not been drawn yet in
@@ -18,13 +17,6 @@ export function fresh(id: string, createdAt: string, now: number = Date.now()): 
   seen.add(id)
   const at = Date.parse(createdAt)
   return Number.isFinite(at) && now - at < FRESH_MS
-}
-
-/** True the first time a name is asked for in this session (Money's charts enter once, not on every visit). */
-export function firstTime(name: string): boolean {
-  if (entered.has(name)) return false
-  entered.add(name)
-  return true
 }
 
 /** Still: `?still` (screenshots and tests) or her system asks for less motion. What JavaScript moves jumps to the end. */

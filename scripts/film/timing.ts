@@ -27,8 +27,6 @@ export const BEATS = [
   { id: 'laminas', cap: 'laminas', len: 4.6, sweep: true },
   { id: 'mac', cap: 'mac', len: 4.4, sweep: true },
   { id: 'prueba', cap: 'prueba', len: 3.6, sweep: true },
-  { id: 'grafica', cap: 'cuentas', len: 2.5, sweep: true },
-  { id: 'finanzas', cap: 'cuentas', len: 2.6, sweep: true },
   { id: 'lampara', cap: 'lampara', len: 3.2, sweep: true },
   { id: 'sugiere', cap: 'sugiere', len: 3.8, sweep: true },
   { id: 'recuerda', cap: 'recuerda', len: 3.0, sweep: true },

@@ -16,7 +16,7 @@
   <img src="https://img.shields.io/badge/macOS%20%C2%B7%20Linux%20%C2%B7%20iPhone%20%C2%B7%20iPad%20%C2%B7%20Android-444039?style=flat-square" alt="Bases macOS y Linux, clientes iPhone, iPad y Android">
 </p>
 
-Tu base guarda las conversaciones y la memoria. Faro gestiona tu correo y tu calendario, consulta tus finanzas en modo de solo lectura y puede trabajar con un escritorio aislado. En el Mac también puede navegar y usar tus aplicaciones en segundo plano. Puedes conversar en el equipo o entrar desde el móvil por el túnel privado de Tailscale.
+Tu base guarda las conversaciones y la memoria. Faro gestiona tu correo y tu calendario, llega a tu presupuesto por conectores como YNAB y PocketSmith, y puede trabajar con un escritorio aislado. En el Mac también puede navegar y usar tus aplicaciones en segundo plano. Puedes conversar en el equipo o entrar desde el móvil por el túnel privado de Tailscale.
 
 ## Antes de instalar Faro Mobile
 
@@ -39,7 +39,7 @@ Elige primero dónde se guardarán tus conversaciones. Los instaladores disponib
 ## Qué hace diferente a Faro
 
 - **Solo Faro, sin ruido de múltiples agentes.** Un único asistente para todo — tu día, navegación, apps de la Mac,
-  correo, finanzas y memoria — sin tener que crear ni gestionar agentes aparte.
+  correo y memoria — sin tener que crear ni gestionar agentes aparte.
 - **Un chat continuo con ramas por tema.** El tronco reúne tu conversación en orden. Si mencionas otro tema,
   Faro contrasta las siguientes pistas con tu historial antes de cambiar de contexto. Puedes corregirlo con
   «me refiero al huerto» o tocar una rama para hablar solo de ella. Cada rama conserva su contexto, compactación y caché.
@@ -53,9 +53,10 @@ Elige primero dónde se guardarán tus conversaciones. Los instaladores disponib
   detiene al instante.
 - **Solo paga con tu sí.** Paga en el momento con Face ID o Touch ID, o autoriza un encargo por adelantado con tope y
   fecha límite. Contraseñas y tarjetas viven en un Cofre cifrado que el modelo nunca ve.
-- **Tu dinero, solo para mirar.** Conecta tu banco por SimpleFIN, Enable Banking, GoCardless, Pluggy o Akahu para ver
-  la marea de tu saldo día a día, tu ritmo de gasto y movimientos categorizados, además de gráficas interactivas,
-  presentaciones en láminas y lector de artículos dentro del chat.
+- **Tu dinero, desde tu app de presupuestos.** Conecta YNAB o PocketSmith, cada uno con su inicio de sesión oficial, y
+  pregúntale a Faro por tu presupuesto en el chat; Faro no tiene una pantalla de dinero propia. Las respuestas pueden
+  llegar como gráficas interactivas dibujadas a mano o como láminas, y los artículos se abren en un lector dentro del
+  chat.
 - **Trabaja mientras no estás.** Rutinas, seguimientos y una Bitácora serena con lo que pide tu mano, lo que hizo y lo
   que viene hoy.
 - **Privado por diseño.** Sin cuenta, sin telemetría y compatible con cualquier modelo, incluso uno 100 % local en tu
@@ -136,7 +137,7 @@ Español e inglés.
 ## Gracias
 
 Faro se apoya en proyectos de código abierto como Electron, React, Vite, Capacitor, Tailscale, Model Context Protocol
-SDK, Actual Budget, llama.cpp, node-llama-cpp, sherpa-onnx, Cua Driver, open-computer-use y Hermes Agent. Cada
+SDK, llama.cpp, node-llama-cpp, sherpa-onnx, Cua Driver, open-computer-use y Hermes Agent. Cada
 componente y su licencia figuran en [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 
 ## Licencia

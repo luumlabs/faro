@@ -1,5 +1,4 @@
 // Spanish, the source. One namespace per screen or module (scripts/i18n-extract.mjs writes them).
-import actualView from './actualView.ts'
 import agentBrowser from './agentBrowser.ts'
 import agentProfile from './agentProfile.ts'
 import launchGuard from './launchGuard.ts'
@@ -17,7 +16,6 @@ import updater from './updater.ts'
 
 export default {
   protectedAccess,
-  actualView,
   agentBrowser,
   agentProfile,
   launchGuard,

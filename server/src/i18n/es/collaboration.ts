@@ -30,7 +30,7 @@ export default {
   approvalTitle: 'Permitir esta colaboración de {from} con {to}',
   purposeLabel: 'Para qué',
   requiredPermissionLabel: 'Permiso pendiente',
-  financialPermission: 'Falta el permiso financiero del destinatario para recibir este contexto. Revísalo en los ajustes de acceso del agente; esta tarjeta sólo autoriza la consulta y no cambia su acceso financiero.',
+  financialPermission: 'Esta consulta lleva datos del banco, y solo el agente principal puede recibirlos. Hazla desde una conversación sin datos del banco.',
   staleCard: 'Esta tarjeta cambió o ya no está vigente. Abre la propuesta actual antes de decidir.',
   invalidDuration: 'La duración del permiso no es válida.',
   expired: 'La propuesta venció sin conceder el permiso.',

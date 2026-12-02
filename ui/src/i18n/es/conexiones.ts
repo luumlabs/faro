@@ -93,7 +93,6 @@ export default {
   capMessages: 'Tus mensajes',
   capImages: 'Crear imágenes',
   capVisuals: 'Gráficas y presentaciones',
-  capFinance: 'Tus cuentas y movimientos',
   capCredentials: 'Entrar con tus contraseñas',
   capPayments: 'Pagar con tus tarjetas',
   capPlugins: 'Instalar y usar mis propias herramientas',

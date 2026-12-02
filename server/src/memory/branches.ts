@@ -22,9 +22,8 @@ export const DORMANT_AFTER_MS = 14 * 86_400_000
 const HELD: [table: string, time: string | null, origin?: string][] = [
   ['approvals', 'created_at'], ['asks', 'created_at', 'origin_conversation_id'], ['tasks', 'created_at'], ['checks', 'created_at'],
   ['collaboration_requests', 'created_at'], ['payment_trust_turns', 'created_at'], ['standing_instructions', 'created_at'],
-  ['banking_reviews', 'created_at'], ['proactive_decisions', 'created_at'], ['skill_events', 'created_at'], ['agent_suggestions', 'created_at'],
+  ['proactive_decisions', 'created_at'], ['skill_events', 'created_at'], ['agent_suggestions', 'created_at'],
   ['ledger', 'created_at'], ['run_queue', null], ['vault_create_requests', null], ['vault_edit_proposals', null], ['ask_human_answers', null],
-  ['banking_review_research', null], ['banking_review_answer_receipts', null],
 ]
 /** How long after the exchange's last row a notice that its answer was ready is still its own (it moves with it). */
 const NOTICE_SLACK_MS = 2 * 60_000

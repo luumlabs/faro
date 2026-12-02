@@ -816,6 +816,6 @@ test('the worker is a file of its own that asks for sherpa-onnx and nothing that
   assert.equal(pkg.dependencies['sherpa-onnx-node'], '2.0.1')
   assert.match(pkg.scripts.build, /--external:sherpa-onnx-node /)
   assert.match(pkg.scripts.build, /&& cp src\/services\/sensevoice-worker\.cjs dist\/ &&/)
-  assert.match(read('scripts/vendor.mjs'), /const macPackages = \['@actual-app\/api', 'sherpa-onnx-node'[,\]]/)
+  assert.match(read('scripts/vendor.mjs'), /const macPackages = \['sherpa-onnx-node'[,\]]/)
   assert.match(read('../desktop/scripts/assemble-mac.sh'), /cp "\$ROOT\/server\/dist\/sensevoice-worker\.cjs" "\$RES\/server\/dist\/"/)
 })

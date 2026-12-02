@@ -230,16 +230,13 @@ a {
     inset: -8px;
   }
   .link,
-  .fz-word,
   .aj-do,
-  .fz-cat,
   .wl-other,
   .aj-model,
   .work-line {
     position: relative;
   }
   .link::before,
-  .fz-word::before,
   .aj-do::before,
   .sheet-del::before,
   .attached button::before,
@@ -250,7 +247,6 @@ a {
   }
   /* Palabras vecinas en la misma línea, o en líneas seguidas: el margen es el que cabe sin pisar a la de al lado. */
   .aj-word::before,
-  .fz-cat::before,
   .wl-other::before {
     content: '';
     position: absolute;

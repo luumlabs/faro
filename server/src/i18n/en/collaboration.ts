@@ -30,7 +30,7 @@ export default {
   approvalTitle: 'Allow this collaboration from {from} with {to}',
   purposeLabel: 'Purpose',
   requiredPermissionLabel: 'Required permission',
-  financialPermission: 'The recipient lacks financial permission to receive this context. Review the agent’s access settings; this card only permits the consultation and does not change financial access.',
+  financialPermission: 'This consultation carries bank data, and only the main agent may receive it. Ask it from a conversation without bank data.',
   staleCard: 'This card changed or is no longer valid. Open the current proposal before deciding.',
   invalidDuration: 'This permission duration is not valid.',
   expired: 'The proposal expired without granting permission.',

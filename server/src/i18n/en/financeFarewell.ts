@@ -1,0 +1,15 @@
+export default {
+  titulo: 'I removed Finances',
+  bancos: 'I deleted your bank connections and the accounts and transactions Faro kept.',
+  bancosYActual: 'I deleted your bank connections and the accounts and transactions Faro kept, and uninstalled Actual Budget with its budget.',
+  soloActual: 'I uninstalled Actual Budget and deleted its budget from your Mac.',
+  soloCopia: 'I deleted the Actual Budget budget from your Mac.',
+  actualPendiente: 'I’ll remove Actual Budget the next time you open Faro with {engine} running.',
+  conversaciones: 'The conversations where we talked about your money are still there, in case you want to delete them yourself.',
+  servidorPropio: 'I no longer connect to your Actual Budget server; that server, and what it keeps, are still yours.',
+  servidorPropioCopia: 'I no longer connect to your Actual Budget server, and I deleted the copy of your budget I kept on your Mac; that server, and what it keeps, are still yours.',
+  permiso: 'The permission you gave {providers} stays there until you withdraw it on their website; Faro cannot withdraw it for you.',
+  permisoActual: 'If you linked banks inside Actual Budget, that permission also stays with their provider until you withdraw it there.',
+  permisoSoloActual: 'If you linked banks inside Actual Budget, the permission you gave stays with their provider until you withdraw it there; Faro cannot withdraw it for you.',
+  contenedoresDeApple: 'Apple containers',
+}

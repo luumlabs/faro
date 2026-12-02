@@ -2916,7 +2916,7 @@ function refuseFramed(ctx: ToolContext, d: Described, element: number) {
  */
 async function cofreAction(ctx: ToolContext, a: { app?: string; element: number; cofre?: string }): Promise<Action> {
   checkApp(a.app)
-  if (!a.app) throw new ToolError('Nombra la app con app («Actual», «Telegram»…): la contraseña del Cofre va solo a la app para la que la guardó.')
+  if (!a.app) throw new ToolError('Nombra la app con app («Telegram», «Spotify»…): la contraseña del Cofre va solo a la app para la que la guardó.')
   const base = await reading<Described>(ctx, 'describe', { app: a.app, element: Number(a.element) }, 10_000)
   const app = { name: base.app?.name ?? a.app, bundleId: base.app?.bundleId }
   if (!base.secure) {

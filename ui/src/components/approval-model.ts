@@ -128,7 +128,7 @@ export function clampText(text: string, lines = CLAMP_LINES, chars = CLAMP_CHARS
 // ── «Esta conversación incluye texto de…» ────────────────────────────────────────────────────────────────────
 
 /** Catalog keys (`approvalCard.*`) that name where outside text came from; `deFuera` is the general one. */
-export type OutsideKey = 'unaWeb' | 'unCorreo' | 'tusMensajes' | 'tusNotas' | 'unaConexion' | 'tuCalendario' | 'unaAppDeTuMac' | 'unProgramaDeTuMac' | 'tusMovimientos' | 'unaConversacionAnterior' | 'otroAgente' | 'unArchivoAdjunto' | 'deFuera'
+export type OutsideKey = 'unaWeb' | 'unCorreo' | 'tusMensajes' | 'tusNotas' | 'unaConexion' | 'tuCalendario' | 'unaAppDeTuMac' | 'unProgramaDeTuMac' | 'unaConversacionAnterior' | 'otroAgente' | 'unArchivoAdjunto' | 'deFuera'
 
 /** By family, so a tool added to a family is named without touching this list; anything else is «de fuera». */
 const OUTSIDE: [RegExp, OutsideKey][] = [
@@ -140,7 +140,6 @@ const OUTSIDE: [RegExp, OutsideKey][] = [
   [/^(apple_)?calendar_events$/, 'tuCalendario'],
   [/^mac_/, 'unaAppDeTuMac'],
   [/^(shell_run|shortcuts_run)$/, 'unProgramaDeTuMac'],
-  [/^finance_(transactions|review_candidates|merchant_search|consult)$/, 'tusMovimientos'],
   [/^(memory_search|memory_about|conversation_recall|branch_open|branch_search)$/, 'unaConversacionAnterior'],
   [/^(agent_|board_)/, 'otroAgente'],
   [/^attachment_/, 'unArchivoAdjunto'],

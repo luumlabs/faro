@@ -82,13 +82,10 @@
   candado), contactos por su nombre («mamá»), notas, Atajos,
   leer el historial de Mensajes (necesita Acceso total al disco) y enviar un iMessage. Si macOS niega un permiso, el
   error dice qué interruptor activar.
-- **Dinero**: los datos del banco llegan por SimpleFIN (Estados Unidos y Canadá), Enable Banking o GoCardless (Europa y
-  Reino Unido; GoCardless solo para cuentas que ya existían), Pluggy (Brasil) o Akahu (Nueva Zelanda), en solo lectura.
-  Se guardan cifrados, y tú decides si Faro no ve nada, solo saldos, o saldos y movimientos. Actual Budget se instala en
-  un clic, en un motor de contenedores que ya tengas en marcha o dentro de la caja de Faro, y se abre en una ventana al
-  lado del chat. Cuando Faro revisa tus movimientos y no consigue dejar uno resuelto, espera más cada vez antes de
-  volver a intentarlo con ese, se detiene tras tres intentos que no resuelven nada y dice que la revisión necesita
-  atención, y vuelve a empezar cuando llega un movimiento nuevo, respondes o pulsas *Revisar ahora*.
+- **Dinero**: Faro no tiene una pantalla de dinero ni una conexión propia con el banco. Tu presupuesto le llega por un
+  conector de la galería, en «Finanzas personales»: YNAB o PocketSmith, cada uno en su propio servidor oficial y con su
+  propio inicio de sesión en tu navegador. El servidor de PocketSmith solo lee; con YNAB eliges al entrar si Faro solo
+  puede leer o también apuntar movimientos y mover dinero entre categorías.
 - **El Cofre**: busca tus cuentas guardadas por nombre o clase y edita una (una contraseña nueva, el usuario, los
   sitios, los agentes permitidos) sin que nunca se muestre el secreto guardado. En el iPhone y el iPad lo firma Face ID,
   y un teléfono no puede ampliar qué agentes usan una ficha.

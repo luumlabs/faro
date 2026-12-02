@@ -48,12 +48,14 @@ def test(project, compose, agent_probe):
     assert initial["holder"] == "owner"
     base_id = owner("status")["baseId"]
     # A saved chat in the disposable base provides an independent check of the two storage lifecycles.
-    fixture = """const db = require('better-sqlite3')(process.env.XDG_DATA_HOME + '/faro/faro.db');
+    fixture = """const { DatabaseSync } = require('node:sqlite');
+const db = new DatabaseSync(process.env.XDG_DATA_HOME + '/faro/faro.db', { timeout: 5000 });
 const stamp = new Date().toISOString(), agent = db.prepare('SELECT id FROM agents LIMIT 1').get().id;
-db.transaction(() => {
- db.prepare('INSERT INTO conversations(id,agent_id,title,created_at,updated_at) VALUES(?,?,?,?,?)').run('desk_test',agent,'Desktop test',stamp,stamp);
- db.prepare("INSERT INTO messages(id,conversation_id,role,content,created_at) VALUES(?,?,?,?,?)").run('desk_message','desk_test','user','Independent history',stamp);
-})();"""
+db.exec('BEGIN');
+db.prepare('INSERT INTO conversations(id,agent_id,title,created_at,updated_at) VALUES(?,?,?,?,?)').run('desk_test',agent,'Desktop test',stamp,stamp);
+db.prepare("INSERT INTO messages(id,conversation_id,role,content,created_at) VALUES(?,?,?,?,?)").run('desk_message','desk_test','user','Independent history',stamp);
+db.exec('COMMIT');
+db.close();"""
     call("exec", "-T", "-w", "/opt/faro/server", "faro", "node", "-e", fixture)
     info = json.loads(subprocess.check_output(["docker", "inspect", call("ps", "-q", "desktop").stdout.decode().strip()]))[0]
     assert info["HostConfig"]["ReadonlyRootfs"] and info["HostConfig"]["NetworkMode"] == "none"
@@ -139,8 +141,9 @@ with patch('desktop_session.time.monotonic', return_value=10 + PERSON_IDLE_SECON
     call("up", "-d", "--no-build", "--wait", "desktop")
     assert guest("test", "-e", path, check=False).returncode != 0
     assert owner("status")["baseId"] == base_id
-    query = """const db=require('better-sqlite3')(process.env.XDG_DATA_HOME+'/faro/faro.db',{readonly:true});
-if(db.prepare("SELECT content FROM messages WHERE id='desk_message'").get()?.content!=='Independent history') process.exit(1)"""
+    query = """const { DatabaseSync } = require('node:sqlite');
+const db = new DatabaseSync(process.env.XDG_DATA_HOME + '/faro/faro.db', { readOnly: true, timeout: 5000 });
+if (db.prepare("SELECT content FROM messages WHERE id='desk_message'").get()?.content !== 'Independent history') process.exit(1)"""
     call("exec", "-T", "-w", "/opt/faro/server", "faro", "node", "-e", query)
     if agent_probe:
         probe = call("exec", "-T", "-w", "/opt/faro/server", "-e", "FARO_SERVER_ONLY=1", "-e", "FARO_TEST_ISOLATED_GUEST=1",

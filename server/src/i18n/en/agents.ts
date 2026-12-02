@@ -3,8 +3,6 @@ export default {
   elAgentePrincipalNoSePuede: 'The main agent can’t be deleted; make another one the main agent first.',
   tpl_main_name: 'Faro',
   tpl_main_tagline: 'Your main assistant',
-  tpl_finance_name: 'Finance',
-  tpl_finance_tagline: 'Balances, spending and alerts',
   tpl_shopping_name: 'Shopping',
   tpl_shopping_tagline: 'Searches, compares and buys',
   tpl_research_name: 'Research',

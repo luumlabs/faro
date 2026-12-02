@@ -1,7 +1,7 @@
 /*
  * A site that asks for a TLS client certificate. Electron's default, when nothing handles the event, is to use the
  * first certificate in the Mac's keychain that the site accepts, with no question and no record. Faro's own windows
- * (its interface, Actual, the Tailscale sign-in) never need one: they get none. In the agents' browser signing in to a
+ * (its interface, the Tailscale sign-in) never need one: they get none. In the agents' browser signing in to a
  * site with a certificate (a public administration, a bank) is something an agent does, so the site is asked about
  * first: a card asks her (the server shows it as any permission), the request waits for her answer, and her yes is
  * remembered for that site (like a browser's own choice). Until she answers, and when she does not, nothing is sent.

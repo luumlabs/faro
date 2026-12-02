@@ -21,8 +21,6 @@ export default {
   cap_images_desc: 'Create images from an idea.',
   cap_visuals_name: 'Charts and presentations',
   cap_visuals_desc: 'Show figures, comparisons and plans as charts, tables and slides in the chat.',
-  cap_finance_name: 'Finances',
-  cap_finance_desc: 'Balances and transactions (read only).',
   cap_credentials_name: 'Passwords',
   cap_credentials_desc: 'Sign in with your vault.',
   cap_payments_name: 'Payments',

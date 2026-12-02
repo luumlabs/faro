@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { closeSync, constants, fstatSync, fsyncSync, lstatSync, openSync, readFileSync, renameSync, rmSync, unlinkSync, writeSync } from 'node:fs'
+import { open, type FileHandle } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 
 /*
@@ -107,4 +108,30 @@ export function readPlainBytes(file: string): Buffer | undefined {
 /** The text of `file` when it is a plain file of its own; undefined for a link, a pipe, a folder or nothing. */
 export function readPlainFile(file: string): string | undefined {
   return readPlainBytes(file)?.toString('utf8')
+}
+
+/**
+ * readPlainBytes without holding the main process: `file`'s bytes in pieces of at most `piece` bytes, each one valid
+ * only until the next is asked for. Nothing for a link, a pipe, a folder, nothing there, or a file over `max` bytes.
+ */
+export async function* readPlainPieces(file: string, piece = 1 << 20, max = Number.POSITIVE_INFINITY): AsyncGenerator<Buffer> {
+  let handle: FileHandle
+  try {
+    handle = await open(file, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
+  } catch {
+    return
+  }
+  try {
+    const st = await handle.stat()
+    if (!st.isFile() || st.size > max) return
+    const buf = Buffer.alloc(Math.max(1, Math.min(piece, st.size)))
+    for (let at = 0; at < max; ) {
+      const { bytesRead } = await handle.read(buf, 0, buf.length, at)
+      if (!bytesRead) return
+      yield buf.subarray(0, bytesRead)
+      at += bytesRead
+    }
+  } finally {
+    await handle.close()
+  }
 }

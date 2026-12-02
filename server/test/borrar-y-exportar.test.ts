@@ -6,17 +6,15 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
 /*
- * «Borrar todo» and «Exportar» (third audit, front borrar-y-exportar): the erase reaches the bank snapshot, Finanzas'
- * local copy of the budget and the plugins' data; every setting a service writes is erased or kept on purpose; the
- * export carries what the erase deletes (or says why not) and is written in pieces; a failure inside the erase does
- * not leave Faro refusing to start work. Every database and folder lives in a temp directory.
+ * «Borrar todo» and «Exportar» (third audit, front borrar-y-exportar): the erase reaches the plugins' data; every
+ * setting a service writes is erased or kept on purpose; the export carries what the erase deletes (or says why not)
+ * and is written in pieces; a failure inside the erase does not leave Faro refusing to start work. Every database and
+ * folder lives in a temp directory.
  */
 
 process.env.FARO_SECRETS = 'file'
 
 const { App } = await import('../src/app.ts')
-const { Banking } = await import('../src/services/banking.ts')
-const { BankAdapters } = await import('../src/services/banking-providers.ts')
 const { Auth } = await import('../src/api/auth.ts')
 const { createApi } = await import('../src/api/http.ts')
 const { PROVIDERS } = await import('../src/providers/catalog.ts')
@@ -68,80 +66,10 @@ function setup() {
 
 const count = (app: InstanceType<typeof App>, table: string, where = '1') => Number(app.db.get(`SELECT COUNT(*) AS n FROM ${table} WHERE ${where}`)!.n)
 
-// ── B026, B124: the bank snapshot, Finanzas' copy, the plugins' data, the settings ───────────────────────────────
+// ── B026, B124: the plugins' data, the settings ───────────────────────────────────────────────────────────────────
 
-const ts = Math.floor(Date.now() / 1000)
-const feed = { errors: [], accounts: [{ id: 'checking', name: 'Cuenta Nomina Privada', org: { domain: 'example.bank' }, currency: 'USD', balance: '1250.42', 'balance-date': ts, transactions: [{ id: 't1', posted: ts, amount: '-21.53', description: 'Comercio Privado SL' }] }] }
-const claim = Buffer.from('https://bridge.simplefin.org/simplefin/claim/test-token').toString('base64')
-
-/** The app's own banking service, reading a bank that is a function here. */
-function withBank(app: InstanceType<typeof App>) {
-  const banking = new Banking(app.db, app.secrets, new BankAdapters(async (url) => ({ status: 200, body: url.pathname.includes('/claim/') ? 'https://u:p@bridge.simplefin.org/simplefin' : JSON.stringify(feed) })))
-  ;(app as any).banking = banking
-  return banking
-}
-
-test('erase: the bank snapshot, its audit and key, the banks\' credentials and the questions about her movements go; set-up and labels stay', async () => {
-  const { app, agent, dir } = setup()
-  const banking = withBank(app)
-  await banking.connect('simplefin', { setupToken: claim })
-  banking.setAccess(agent.id, 'transactions')
-  await banking.forAgent(agent.id, 'transactions')
-  app.db.setSetting('banking.review.questionConsultation.ask_1', { transactions: [{ transactionId: 't1', expectedFingerprint: 'f' }] })
-  app.db.setSetting('banking.review.traversal', { cursor: 'x', cycles: 1 })
-  app.db.setSetting('banking.review.capabilities-migrated', true)
-  app.db.setSetting('finance.seen', { budget: 'Mi presupuesto', accounts: 3 })
-  assert.equal((await banking.view()).accounts.length, 1, 'control: there is a snapshot to erase')
-  assert.ok(await app.secrets.get('banking:encryption-key'))
-  assert.ok(await app.secrets.get('banking:connection:simplefin'))
-  assert.ok(app.db.setting('banking.audit', []).length)
-  assert.equal(app.db.setting('banking.exposure', null), null, 'a read marks no agent: the mark is on the conversation that read it')
-
-  await eraseAll(app, { workDir: join(dir, 'Trabajo') })
-
-  for (const key of ['banking.sealed', 'banking.audit', 'banking.review.questionConsultation.ask_1', 'banking.review.traversal', 'finance.seen']) assert.equal(count(app, 'settings', `key = '${key}'`), 0, key)
-  assert.equal(await app.secrets.get('banking:encryption-key'), undefined, 'the key that sealed the snapshot goes with it')
-  assert.equal(await app.secrets.get('banking:connection:simplefin'), undefined, 'the bank\'s credentials go: a connection kept would bring the data back')
-  const view = await banking.view()
-  assert.deepEqual([view.accounts, view.transactions, view.history, view.connections], [[], [], [], []])
-  assert.doesNotMatch(JSON.stringify(app.db.all('SELECT * FROM settings')), /Comercio Privado|Cuenta Nomina|1250\.42/)
-  // Set-up stays: who may read the banks, the one-time migration flag.
-  assert.equal(banking.access(agent.id), 'transactions')
-  assert.equal(app.db.setting('banking.review.capabilities-migrated', false), true)
-  app.db.close()
-})
-
-test('erase: a bank read that was in flight cannot bring the snapshot back after the erase', async () => {
+test('erase: the plugins\' data/ folders are emptied; the plugin and the folders stay', async () => {
   const { app, dir } = setup()
-  let release!: () => void
-  const slow = new Promise<void>((r) => (release = r))
-  let reads = 0
-  const banking = new Banking(app.db, app.secrets, new BankAdapters(async (url) => {
-    if (url.pathname.includes('/claim/')) return { status: 200, body: 'https://u:p@bridge.simplefin.org/simplefin' }
-    if (++reads > 1) await slow
-    return { status: 200, body: JSON.stringify(feed) }
-  }))
-  ;(app as any).banking = banking
-  await banking.connect('simplefin', { setupToken: claim })
-  // The last attempt was long ago: a read now is not skipped as too soon.
-  const config = app.db.setting<{ connections: { attemptedAt: string | null }[] }>('banking.config', { connections: [] })
-  app.db.setSetting('banking.config', { ...config, connections: config.connections.map((c) => ({ ...c, attemptedAt: '2020-01-01T00:00:00.000Z' })) })
-  const reading = banking.syncWithOutcome('simplefin').catch(() => undefined)
-  await until(() => reads > 1)
-  const erasing = eraseAll(app, { workDir: join(dir, 'Trabajo') })
-  release()
-  await Promise.all([reading, erasing])
-  assert.equal(count(app, 'settings', "key = 'banking.sealed'"), 0)
-  assert.deepEqual((await banking.view()).accounts, [])
-  app.db.close()
-})
-
-test('erase: Finanzas\' local copy of the budget and the plugins\' data/ folders are emptied; the plugin and the folders stay', async () => {
-  const { app, dir } = setup()
-  const copy = join(dir, 'actual')
-  mkdirSync(join(copy, 'user-token'), { recursive: true })
-  writeFileSync(join(copy, 'budget.sqlite'), 'gastos de la familia')
-  writeFileSync(join(copy, 'user-token', 'db.sqlite'), 'x')
   const plugin = join(dir, 'plugins', 'mi-plugin')
   mkdirSync(join(plugin, 'data', 'sub'), { recursive: true })
   writeFileSync(join(plugin, 'plugin.json'), '{}')
@@ -156,7 +84,6 @@ test('erase: Finanzas\' local copy of the budget and the plugins\' data/ folders
 
   await eraseAll(app, { workDir: join(dir, 'Trabajo') })
 
-  assert.deepEqual(readdirSync(copy), [], 'the copy is emptied in place (the folder is where the API writes next time)')
   assert.deepEqual(readdirSync(join(plugin, 'data')), [])
   assert.equal(readFileSync(join(plugin, 'plugin.json'), 'utf8'), '{}')
   assert.equal(readFileSync(join(outside, 'data', 'mio.txt'), 'utf8'), 'no se toca')
@@ -207,13 +134,12 @@ test('erase: every setting in the erased lists is gone after it, and the kept on
   const { app } = setup()
   const written = [...ERASED_SETTINGS, ...ERASED_SETTING_PREFIXES.map((p) => `${p}x1`)]
   for (const key of written) app.db.setSetting(key, 'dato privado')
-  app.db.setSetting('banking.grants', { a: 'balances' })
   app.db.setSetting('mcp.money.test-connector', true)
   app.db.setSetting('ui.language', 'es')
-  app.db.setSetting('banking.review.capabilities-migrated', true)
+  app.db.setSetting('upgrade.financeFarewell', { done: '2026-12-01T00:00:00.000Z' })
   eraseData(app.db, app.options.dataDir)
   assert.deepEqual(written.filter((key) => count(app, 'settings', `key = '${key}'`)), [])
-  for (const key of ['banking.grants', 'mcp.money.test-connector', 'ui.language', 'banking.review.capabilities-migrated']) assert.equal(count(app, 'settings', `key = '${key}'`), 1, key)
+  for (const key of ['mcp.money.test-connector', 'ui.language', 'upgrade.financeFarewell']) assert.equal(count(app, 'settings', `key = '${key}'`), 1, key)
   app.db.close()
 })
 
@@ -258,26 +184,6 @@ test('export: standing instructions, settings history, name and city, rhythm, Bi
   app.db.close()
 })
 
-test('export: her banks are in it (accounts, movements, categories, audit), never a credential', async () => {
-  const { app, agent } = setup()
-  const banking = withBank(app)
-  await banking.connect('simplefin', { setupToken: claim })
-  banking.setAccess(agent.id, 'transactions')
-  const text = (await exported(app))
-  const out = JSON.parse(text)
-  assert.equal(out.banking.accounts[0].name, 'Cuenta Nomina Privada')
-  assert.equal(out.banking.transactions[0].description, 'Comercio Privado SL')
-  assert.equal(out.banking.connections[0].provider, 'simplefin')
-  assert.ok(out.banking.audit.length)
-  assert.doesNotMatch(text, /u:p@|test-token|encryption/)
-  // A snapshot that cannot be opened is said so, and the rest of the export still comes.
-  await app.secrets.delete('banking:encryption-key')
-  const broken = JSON.parse((await exported(app)))
-  assert.equal(broken.banking.unreadable, true)
-  assert.ok(Array.isArray(broken.conversations))
-  app.db.close()
-})
-
 /** The export text, the pieces put together. */
 async function exported(app: InstanceType<typeof App>) {
   let text = ''
@@ -308,8 +214,6 @@ test('export: the pieces make the same JSON as exportData, a page of messages at
   const whole = JSON.parse(JSON.stringify(exportData(app.db)))
   delete streamed.exportedAt
   delete whole.exportedAt
-  assert.deepEqual(streamed.banking, { connections: [], accounts: [], transactions: [], history: [], categoryRules: [], audit: [] })
-  delete streamed.banking
   assert.deepEqual(streamed, whole)
   assert.equal(whole.conversations.reduce((n: number, c: any) => n + c.messages.length, 0), 1350)
   // 1350 messages of 20 KB (27 MB): no piece is more than a page of them.
@@ -380,16 +284,19 @@ test('export: a failure before the first piece is a plain error answer; one half
   const { app, agent } = setup()
   history(app, agent.id, 1, 450, 100)
   const api = await serve(app)
-  const exportData = app.banking.exportData.bind(app.banking)
-  app.banking.exportData = async () => { throw new Error('banco roto') }
+  // A part of the head fails (the payments).
+  const all = app.db.all.bind(app.db)
+  ;(app.db as any).all = (sql: string, ...params: any[]) => {
+    if (sql.includes('FROM ledger')) throw new Error('disco roto')
+    return all(sql, ...(params as []))
+  }
   const early = await api.get('/api/export')
   assert.equal(early.status, 500)
   const error = ((await early.json()) as any).error
   assert.ok(error)
-  assert.doesNotMatch(error, /banco roto/)
-  app.banking.exportData = exportData
+  assert.doesNotMatch(error, /disco roto/)
+  ;(app.db as any).all = all
   // The second page of messages fails.
-  const all = app.db.all.bind(app.db)
   ;(app.db as any).all = (sql: string, ...params: any[]) => {
     if (sql.includes('m.seq > ?') && Number(params[1]) > 0) throw new Error('disco lleno')
     return all(sql, ...(params as []))

@@ -1,9 +1,9 @@
 // La app, viva: capturas REALES de Faro (shots.ts, datos inventados) dentro de una ventana de Mac o de un iPhone, y
 // encima lo que pasa de verdad cuando se usa, pintado por el corto: el puntero de Faro que se desliza y pulsa, una
-// gráfica que se traza, una respuesta que llega línea a línea, el emblema de un agente que se dibuja, un vídeo que se
-// ve, su dedo que dice que sí, una noche que pasa, un cerco de tinta donde hay que mirar. Un faro pequeño se queda abajo
-// a la izquierda, y es su haz, al barrer el cuadro, el que trae cada pantalla. El momento de la Mac (mac) es todo
-// pintura: la demo de Faro no puede tocar la Mac en la que se rueda.
+// respuesta que llega línea a línea, el emblema de un agente que se dibuja, un vídeo que se ve, su dedo que dice que
+// sí, una noche que pasa, un cerco de tinta donde hay que mirar. Un faro pequeño se queda abajo a la izquierda, y es su
+// haz, al barrer el cuadro, el que trae cada pantalla. El momento de la Mac (mac) es todo pintura: la demo de Faro no
+// puede tocar la Mac en la que se rueda.
 import { bell, clamp, col, DAY, ease, H, lerp, mix, NIGHT, seg, smooth, tokens, W, wobble, type Pt } from '../engine/core.ts'
 import { beam, hand, ink, lampOf, lighthouse, svgPath, type Placement } from '../engine/ink.ts'
 import { blob, brush, ellipsePts, glow, paperOver, pen, SANS, sheet, temp, title, wash, type Ctx, type Sheet } from '../engine/paint.ts'
@@ -16,7 +16,7 @@ export type Loader = (path: string) => Promise<Response>
 type Rect = [number, number, number, number]
 /** Un trazo del emblema de un agente, tal como lo pinta la app (art/marks-data.ts AGENT_ART → `<path>`). */
 interface GlyphPath { d: string; fill: string | null; fo: number; stroke: string | null; so: number; w: number }
-interface Shot { img: ImageBitmap; rects: Record<string, Rect>; w: number; h: number; extra?: { glyph?: GlyphPath[]; at?: { x: number; y: number } } }
+interface Shot { img: ImageBitmap; rects: Record<string, Rect>; w: number; h: number; extra?: { glyph?: GlyphPath[] } }
 const SHOTS: Record<string, Shot> = {}
 let words: Words
 let lang: Lang = 'en'
@@ -28,7 +28,7 @@ let MH = 688
 /** El fondo con su textura de papel ya puesta (para la franja de abajo, donde va el rótulo). */
 let BGP: Sheet
 
-const MAC = ['vacio', 'bitacora-a', 'bitacora-b', 'vivo-2', 'vivo-3', 'vivo-5', 'articulos-a', 'articulos-b', 'laminas-a', 'laminas-b', 'laminas-c', 'mac-chat-a', 'mac-chat', 'prueba-a', 'prueba', 'grafica-a', 'grafica-b', 'grafica-c', 'finanzas-a', 'finanzas', 'finanzas-luz', 'lampara-a', 'lampara-b', 'sugiere-a', 'sugiere-b', 'regalo-b', 'significado', 'cofre']
+const MAC = ['vacio', 'bitacora-a', 'bitacora-b', 'vivo-2', 'vivo-3', 'vivo-5', 'articulos-a', 'articulos-b', 'laminas-a', 'laminas-b', 'laminas-c', 'mac-chat-a', 'mac-chat', 'prueba-a', 'prueba', 'lampara-a', 'lampara-b', 'sugiere-a', 'sugiere-b', 'regalo-b', 'significado', 'cofre']
 const PHONE = ['ph-regalo', 'ph-archivos-a', 'ph-archivos-b', 'ph-pagar', 'ph-encargo', 'ph-encargo-manana']
 
 export async function initApp(l: Lang, load: Loader, w: Words): Promise<void> {
@@ -588,16 +588,6 @@ function glyph(ctx: Ctx, g: Inside, paths: GlyphPath[], r: Rect, p: number): voi
   })
 }
 
-/**
- * Su puntero (tinta: el de Faro es color lámpara) llega a `at` entre `t0` y `t1` y se queda ahí, leyendo: la luz del
- * faro de la app cae donde se para.
- */
-function lookAt(ctx: Ctx, g: Inside, at: { x: number; y: number }, tau: number, t0: number, t1: number): void {
-  const go = ease.io(seg(tau, t0, t1))
-  const q = g.pt(lerp(at.x + 170, at.x, go), lerp(at.y + 110, at.y, go))
-  hand(ctx, q.x, q.y, 1.6 * g.s, 0, DAY.ink, DAY.raised, smooth(seg(tau, t0 - 0.2, t0 + 0.15)))
-}
-
 /** Una captura del iPhone a escala `s` y centrada en (fy): el marco y lo que pasa dentro. */
 const PH = (name: string, key: string, fallback: Rect): Rect => R(name, key, fallback)
 
@@ -714,34 +704,6 @@ const BEAT: Record<BeatId, (ctx: Ctx, tau: number, len: number) => void> = {
       underRect(ctx, g, R('prueba', 'badge1', [c1[0], c1[1] - 28, 68, 22]), ease.io(seg(tau, 0.55, 1.15)), 5, 4.2)
       underRect(ctx, g, b2, ease.io(seg(tau, 1.85, 2.5)), 9, 4.2)
     }, 1, d)
-  },
-  // Una gráfica se traza en la conversación, y ella la explora: su puntero llega al día más alto (el de la nómina) y la
-  // luz del faro cae sobre él, con su ficha (lo demás se retira bajo un velo de papel).
-  grafica(ctx, tau, len) {
-    macWindow(ctx, move(tau, len, [1.36, 0.5, 0.5], [1.52, 0.5, 0.54]), (g) => {
-      g.img('grafica-a')
-      const l = R('grafica-b', 'line', [254, 222, 592, 260])
-      g.wipe('grafica-b', [l[0] + 44, l[1] - 4, l[2] - 44, l[3] - 22], ease.io(seg(tau, 0.6, 1.55)), 'right', 30)
-      // la luz, solo sobre la gráfica (debajo, la respuesta sigue igual)
-      const v = R('grafica-c', 'vis', [254, 150, 592, 333])
-      g.part('grafica-c', [v[0] - 4, v[1] - 4, v[2] + 8, v[3] + 8], smooth(seg(tau, 1.85, 2.15)))
-      const at = SHOTS['grafica-c'].extra?.at ?? { x: 572, y: 314 }
-      lookAt(ctx, g, at, tau, 1.3, 1.85)
-    })
-  },
-  // Finanzas: lo que tiene, la marea de su neto, que se traza de izquierda a derecha, y el pulso del mes; ella lee la
-  // marea con su puntero y la cifra grande pasa a ser la de ese día.
-  finanzas(ctx, tau, len) {
-    macWindow(ctx, move(tau, len, [1.3, 0.5, 0.43], [1.42, 0.5, 0.4]), (g) => {
-      g.img('finanzas-a')
-      const td = R('finanzas', 'tide', [16, 207, 1068, 116])
-      g.wipe('finanzas', [0, td[1] - 14, MW, td[3] + 18], ease.io(seg(tau, 0.5, 1.5)), 'right', 80)
-      const pu = R('finanzas', 'pulse', [254, 411, 592, 106])
-      g.wipe('finanzas', [pu[0] - 8, pu[1] - 14, pu[2] + 16, pu[3] + 18], ease.io(seg(tau, 0.75, 1.65)), 'right', 50)
-      g.img('finanzas-luz', smooth(seg(tau, 1.95, 2.25)))
-      const at = SHOTS['finanzas-luz'].extra?.at ?? { x: 887, y: 230 }
-      lookAt(ctx, g, at, tau, 1.45, 1.95)
-    })
   },
   // La lámpara de la cabecera del chat: dice cuánto le queda al modelo y, al tocarla, despliega su hoja.
   lampara(ctx, tau, len) {

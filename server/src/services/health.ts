@@ -26,7 +26,6 @@ import { log, now } from '../util.ts'
  *       connector:<id>       each MCP connector                    services/mcp.ts
  *       mac                  Accessibility and Screen Recording    refreshHealth, here
  *       mac-protection       the protection for the locked screen  services/protected-access.ts (each step it is asked)
- *       banking              the bank connections' last update     refreshHealth, here
  *       push                 Apple's answer to the last push       refreshHealth, here
  *       tailnet              the private network                   noteTailnet (the Mac app reports it)
  *       background           the vigía and the other passes        services/vigia.ts (backgroundRun)
@@ -474,13 +473,6 @@ function probeConnectors(app: App, board: HealthBoard) {
   for (const id of board.ids()) if (id.startsWith('connector:') && !live.has(id)) board.forget(id)
 }
 
-function probeBanking(app: App, board: HealthBoard) {
-  const label: Said = { key: 'health.partBanking' }
-  if (!app.banking.configured()) return board.forget('banking')
-  if (app.banking.status().needsAttention) board.degraded('banking', { label, detail: { key: 'health.bankingAttention' }, fix: { key: 'health.bankingAttentionFix' } })
-  else board.ok('banking', label)
-}
-
 function probePush(app: App, board: HealthBoard) {
   // Read where services/push.ts keeps it, without starting the push service from a status read. Push that was never
   // set up, or that she switched off, is her choice and not a failure.
@@ -518,7 +510,7 @@ async function probeMac(app: App, board: HealthBoard) {
  */
 export async function refreshHealth(app: App): Promise<HealthBoard> {
   const board = health(app.db)
-  for (const probe of [probeProviders, probeConnectors, probeBanking, probePush]) quietly(() => probe(app, board))
+  for (const probe of [probeProviders, probeConnectors, probePush]) quietly(() => probe(app, board))
   await probeMac(app, board).catch((e) => log.warn('health board:', e?.message ?? e))
   // Search by meaning as it stands now (the embedder the app keeps, chosen again when what it depends on changed): what
   // resolveEmbedder says of it is written as it chooses.

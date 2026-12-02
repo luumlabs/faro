@@ -6,7 +6,6 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { Db } from '../src/db.ts'
-import { Banking } from '../src/services/banking.ts'
 import { McpHub } from '../src/services/mcp.ts'
 import type { SecretStore } from '../src/secrets.ts'
 
@@ -57,31 +56,6 @@ test('a failed BEGIN never disables rollback for later or nested transactions', 
     assert.equal(db.setting('atomic.committed', false), true)
   } finally { other.close() }
 })
-
-for (const fail of [false, true]) {
-  test(`banking keeps a disabled schedule when an in-flight read ${fail ? 'fails' : 'succeeds'}`, async t => {
-    const { db, secrets } = setup(t)
-    const started = deferred(), finish = deferred()
-    const banking = new Banking(db, secrets, { read: async () => {
-      started.resolve(); await finish.promise
-      if (fail) throw new Error('synthetic provider failure')
-      return { accounts: [], transactions: [], warnings: [] }
-    } } as any)
-    db.setSetting('banking.config', { connections: [{ provider: 'akahu', connectedAt: new Date().toISOString(), syncedAt: null, attemptedAt: null, error: null, warnings: [] }], syncHours: 12 })
-    await secrets.set('banking:connection:akahu', '{}')
-    const work = banking.sync('akahu')
-    // Attach the failure observer before releasing the controlled request.
-    const outcome = work.then(() => null, error => error)
-    await started.promise
-    banking.schedule(0)
-    assert.equal(banking.status().syncHours, 0)
-    finish.resolve()
-    assert.equal(!!await outcome, fail)
-    assert.equal(banking.status().syncHours, 0)
-    assert.equal(banking.status().needsAttention, fail)
-    await banking.stop()
-  })
-}
 
 for (const action of ['disable', 'remove', 'disconnect', 'closeAll'] as const) {
   test(`MCP ${action} invalidates a pending listTools result and prevents tool execution`, async t => {

@@ -19,7 +19,7 @@ import { autonomyOf } from '../gate/policy.ts'
 import { isOnDevice } from './side-providers.ts'
 import { collaborationConnectionControl, type CollaborationBrowserLease } from '../../../shared/collaboration-browser.ts'
 import { isOneTimeCodeText } from '../../../shared/vault-chat.ts'
-import { bankCarried, bankLevel } from './bank-context.ts'
+import { bankCarried, bankLevel, mayReceiveBank } from './bank-context.ts'
 
 type Row = { id: string; requester_id: string; recipient_id: string; conversation_id: string; approval_id: string | null; task_id: string | null; state: CollaborationState; payload: string; created_at: string; updated_at: string }
 type Evidence = { id: string; hash: string }
@@ -67,10 +67,6 @@ export class Collaboration {
         if (approval?.action?.collaboration && this.app.db.get('SELECT 1 FROM collaboration_requests WHERE approval_id = ?', approval.id)) void this.decided(approval.id).catch(() => undefined)
       }
       if (event.type === 'agent.deleted' || event.type === 'conversation.updated' || event.type === 'grant.updated') this.revalidate()
-      if (event.type === 'banking.updated') {
-        this.revalidate()
-        for (const row of this.app.db.all<Row>("SELECT * FROM collaboration_requests WHERE state = 'pending_permission'")) this.publish(row.id)
-      }
       if (event.type === 'agent_task.updated' && typeof event.task === 'object' && event.task) {
         const task = event.task as AgentTask
         this.taskChanged(task)
@@ -90,10 +86,9 @@ export class Collaboration {
   private publish(requestId: string) { bus.publish({ type: 'collaboration.updated', collaboration: this.view(this.get(requestId)) }) }
   private view(row: Row): CollaborationStatus {
     const p = data(row)
-    const bank = this.carried(row, p)
-    const requiredFinancialAccess = p.permission.operation === 'knowledge' && !this.app.banking.mayReceive(row.recipient_id, bank) ? [{ agent: p.permission.recipient, current: this.app.banking.access(row.recipient_id), required: bank >= 2 ? 'transactions' as const : 'balances' as const }] : []
-    const reason = row.state === 'pending_permission' ? (requiredFinancialAccess.length ? say('collaboration.financialPermission') : null) : p.reason
-    return { id: row.id, requester: p.permission.requester, recipient: p.permission.recipient, operation: p.permission.operation, purpose: p.permission.purpose, state: row.state, approvalId: row.approval_id, connection: p.connection, result: p.result, reason, requiredFinancialAccess, createdAt: row.created_at, updatedAt: row.updated_at }
+    const bankBlocked = p.permission.operation === 'knowledge' && !mayReceiveBank(this.app, row.recipient_id, this.carried(row, p))
+    const reason = row.state === 'pending_permission' ? (bankBlocked ? say('collaboration.financialPermission') : null) : p.reason
+    return { id: row.id, requester: p.permission.requester, recipient: p.permission.recipient, operation: p.permission.operation, purpose: p.permission.purpose, state: row.state, approvalId: row.approval_id, connection: p.connection, result: p.result, reason, createdAt: row.created_at, updatedAt: row.updated_at }
   }
   /** What its question carries of her bank data: what the asking conversation carried (older requests: what it carries). */
   private carried(row: Row, p = data(row)): number {
@@ -187,7 +182,7 @@ export class Collaboration {
       const from = this.app.agents.get(row.requester_id), to = this.app.agents.get(row.recipient_id)
       const c = this.app.conversations.get(row.conversation_id)
       if (c.agentId !== from.id || c.incognito || this.blockedRoute(from, to, p.permission.operation) || !durationAlive(p.permission.duration)) return false
-      if (p.permission.operation === 'knowledge' && (!this.knowledgeAvailable(from.id, p.tainted, p.chain) || !this.app.banking.mayReceive(to.id, this.carried(row, p)))) return false
+      if (p.permission.operation === 'knowledge' && (!this.knowledgeAvailable(from.id, p.tainted, p.chain) || !mayReceiveBank(this.app, to.id, this.carried(row, p)))) return false
       if (p.parentTask && !['submitted', 'working', 'input-required'].includes(this.app.agentTasks.find(p.parentTask.id)?.state ?? '')) return false
       if (p.human && !validCollaborationHumanProof(this.app, p.human)) return false
       if (p.permission.fingerprint !== digestPermission(p.permission)) return false
@@ -259,15 +254,15 @@ export class Collaboration {
     const ownsSharedContext = from.role === 'main' || app.broker.grants({ agentId: from.id }).some(g => g.ownerAgentId === to.id && g.peerAgentId === from.id && ['memory', '*'].includes(g.scope) && ['read', 'readwrite'].includes(g.mode) && (!g.expiresAt || g.expiresAt > ts))
     const queryTerms = new Set(question.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? [])
     const ownerContext = operation === 'knowledge' && !ownsSharedContext && app.memory.list({ owner: to.id, limit: 400 }).some(m => !m.sensitive && m.visibility !== 'private' && !m.supersededBy && (!m.shareWith.length || m.shareWith.includes(from.id)) && (m.content.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? []).some(word => queryTerms.has(word)))
-    const financeAvailable = operation !== 'knowledge' || app.banking.mayReceive(to.id, bank)
-    if (!financeAvailable) p.reason = say('collaboration.financialPermission')
+    const bankReceivable = operation !== 'knowledge' || mayReceiveBank(app, to.id, bank)
+    if (!bankReceivable) p.reason = say('collaboration.financialPermission')
     // Marked only where a card would otherwise be needed: what never needed one does not depend on her mode.
     if (operation === 'knowledge' && !grant && ownerContext && autonomyOf(app) === 'auto' && this.mayGoUnasked(from, to)) p.auto = true
-    const ready = financeAvailable && (!!grant || (operation === 'knowledge' && (this.unasked(p) || !ownerContext) && app.broker.route(from, to, 'ask').ok))
-    // Her finance permissions do not let these two share: in automatic mode that is not a card either (approving it
-    // would not open them; only she changes them, in Finanzas). The consultation closes with its reason and the
-    // requester goes on without it.
-    if (!ready && !financeAvailable && operation === 'knowledge' && autonomyOf(app) === 'auto') {
+    const ready = bankReceivable && (!!grant || (operation === 'knowledge' && (this.unasked(p) || !ownerContext) && app.broker.route(from, to, 'ask').ok))
+    // What the asking conversation carries of her bank data reaches only the main agent: in automatic mode that is not
+    // a card either (approving it would not open it). The consultation closes with its reason and the requester goes on
+    // without it.
+    if (!ready && !bankReceivable && operation === 'knowledge' && autonomyOf(app) === 'auto') {
       app.db.insert('collaboration_requests', { id: requestId, requester_id: from.id, recipient_id: to.id, conversation_id: c.id, state: 'cancelled', payload: JSON.stringify({ ...p, notified: true }), created_at: ts, updated_at: ts })
       this.publish(requestId)
       return this.forModel(ctx, requestId)
@@ -299,7 +294,7 @@ export class Collaboration {
     if (approval.actionHash !== sha256(JSON.stringify(approval.action)) || approval.action.collaboration?.fingerprint !== p.permission.fingerprint || digestPermission(p.permission) !== p.permission.fingerprint) throw new UserError(say('collaboration.staleCard'), 409)
     if (p.human && !validCollaborationHumanProof(this.app, p.human)) throw new UserError(say('collaboration.scopeChanged'), 409)
     if (decision === 'approve' && p.permission.operation === 'knowledge' && !this.knowledgeAvailable(row.requester_id, p.tainted, p.chain)) throw new UserError(say('collaboration.scopeChanged'), 403)
-    if (decision === 'approve' && p.permission.operation === 'knowledge' && !this.app.banking.mayReceive(row.recipient_id, this.carried(row, p))) throw new UserError(say('collaboration.financialPermission'), 403)
+    if (decision === 'approve' && p.permission.operation === 'knowledge' && !mayReceiveBank(this.app, row.recipient_id, this.carried(row, p))) throw new UserError(say('collaboration.financialPermission'), 403)
   }
   changeDuration(requestId: string, fingerprint: unknown, duration: CollaborationDuration): { collaboration: CollaborationStatus; approval: Approval } {
     const row = this.get(requestId), p = data(row)
@@ -320,7 +315,7 @@ export class Collaboration {
     const approval = this.app.approvals.get(approvalId), p = data(row)
     if (approval.status === 'pending') return
     if (approval.status !== 'approved') { this.save(row, { ...p, reason: say(approval.status === 'denied' ? 'collaboration.denied' : 'collaboration.expired') }, approval.status === 'denied' ? 'denied' : 'cancelled'); this.notify(row.id); return }
-    if (!this.live(row, p)) { this.save(row, { ...p, reason: say(p.permission.operation === 'knowledge' && !this.app.banking.mayReceive(row.recipient_id, this.carried(row, p)) ? 'collaboration.financialPermission' : 'collaboration.scopeChanged') }, 'cancelled'); return }
+    if (!this.live(row, p)) { this.save(row, { ...p, reason: say(p.permission.operation === 'knowledge' && !mayReceiveBank(this.app, row.recipient_id, this.carried(row, p)) ? 'collaboration.financialPermission' : 'collaboration.scopeChanged') }, 'cancelled'); return }
     p.reason = null
     this.app.db.tx(() => {
       if (p.permission.duration.kind !== 'once') {
@@ -419,10 +414,6 @@ export class Collaboration {
   private notify(requestId: string) {
     const row = this.get(requestId), p = data(row)
     if (p.notified || this.closing) return
-    if (!p.parentTask && this.app.financeReview.collaborationReady(row.id)) {
-      this.save(this.get(row.id), { ...p, notified: true })
-      return
-    }
     if (!p.result && !p.parentTask) return
     // Queue only an ID. The model retrieves the answer after current grants are checked again, so a result
     // waiting behind another turn cannot disclose text after revocation.

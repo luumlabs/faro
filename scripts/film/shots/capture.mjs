@@ -184,19 +184,7 @@ const idle = (win, timeout = 60000) => until(win, `!document.querySelector('butt
  */
 const titled = (win, asked) => until(win, `(() => { const t = document.querySelector('button.who .who-title'); return !!t && !t.textContent.includes(${JSON.stringify(asked.slice(0, 14))}) })()`, 15000)
 const css = async (win, text) => win.webContents.insertCSS(text)
-/**
- * Su puntero sobre la página, con eventos de verdad (entra, se desliza y se queda quieto): lo que hace la luz del faro
- * al leer una gráfica. `to`: dónde se queda, en píxeles CSS de la ventana.
- */
-async function hover(win, to) {
-  const from = { x: to.x - 140, y: to.y + 60 }
-  for (let i = 0; i <= 10; i++) {
-    win.webContents.sendInputEvent({ type: 'mouseMove', x: Math.round(from.x + ((to.x - from.x) * i) / 10), y: Math.round(from.y + ((to.y - from.y) * i) / 10) })
-    await sleep(45)
-  }
-  await sleep(1200)
-}
-/** …y se va de la ventana (que nada se quede encendido bajo el puntero en las capturas de después). */
+/** Su puntero se va de la ventana (que nada se quede encendido bajo él en las capturas de después). */
 async function away(win) {
   win.webContents.sendInputEvent({ type: 'mouseMove', x: 1, y: 1 })
   win.webContents.sendInputEvent({ type: 'mouseLeave', x: 1, y: 1 })
@@ -230,7 +218,6 @@ const ASK = {
   lecturas: L('¿Me reúnes buenas lecturas para preparar los senderos y el norte de la isla?', 'Can you gather a few good reads on the island’s trails and north coast?'),
   laminas: L('Ármame en láminas un plan tranquilo de tres días y pregúntame la ruta del jueves.', 'Put together a calm three-day plan in slides and ask me about Thursday’s route.'),
   prueba: L('¿Me sacas el pase del sendero del jueves y me enseñas los pasos?', 'Can you book Thursday’s trail pass and show me the steps?'),
-  mes: L('¿Cómo va mi mes?', 'How is my month going?'),
   regalo: L('¿Qué le regalo a mamá?', 'What should I give Mum as a gift?'),
   facturas: L('Pasa las facturas de octubre a la hoja Gastos 2026.', "Put October's invoices into the Expenses 2026 sheet."),
   fotos: L('¿Me pasas las fotos del Teide que tengo en la Mac?', 'Can you send me the Teide photos from my Mac?'),
@@ -284,26 +271,6 @@ const steps = {
       await closeSettings(win)
     }
   },
-  // Finanzas: arriba lo que tiene, la marea de su neto y el pulso del mes (primero sin su tinta ni su aguada, para que
-  // el corto los trace), y luego ella lee la marea con la luz del faro: la cifra grande dice el neto de ese día.
-  async finanzas(mac) {
-    await place(mac, 2)
-    await sleep(1800)
-    const rects = { spend: '.fz-spend', figures: '.fz-figures', month: '.fz-head-low .fz-month', head: '.fz-head', tide: '.fz-tide', pulse: '.fz-pulse', months: '.fz-months' }
-    const key = await css(mac, '.fz-tide svg, .fz-pulse svg { visibility: hidden !important }')
-    await sleep(300)
-    await shot(mac, 'finanzas-a', rects)
-    await mac.webContents.removeInsertedCSS(key)
-    await sleep(300)
-    await shot(mac, 'finanzas', rects)
-    // el día más alto de la marea (el de la nómina): su marca de máximo dice dónde; la marea se lee por el día, así que
-    // el puntero se queda un poco por debajo, sin tapar la luz
-    const at = await js(mac, `(() => { const top = [...document.querySelectorAll('.fz-tide .fz-extreme line')].map((l) => l.getBoundingClientRect()).sort((a, b) => a.y - b.y)[0]; return top ? { x: Math.round(top.x + top.width / 2), y: Math.round(top.y + 42) } : null })()`)
-    if (!at) return console.log('… la marea no tiene máximo')
-    await hover(mac, at)
-    await shot(mac, 'finanzas-luz', { ...rects, look: '.fz-figure-look' }, { at })
-    await away(mac)
-  },
   // El chat vacío: el faro de la app, donde aterriza el del corto.
   async vacio(mac) {
     await place(mac, 1)
@@ -340,49 +307,6 @@ const steps = {
     await titled(mac, ASK.teide)
     await sleep(800)
     await shot(mac, 'vivo-fin', { answer: ['.row.his', -1], work: ['.work-line', -1], who: 'button.who' })
-  },
-  // Una gráfica en la conversación: primero solo los ejes (para que el corto la trace) y luego entera.
-  async grafica(mac) {
-    await place(mac, 1)
-    await newSession(mac)
-    await say(mac, ASK.mes)
-    await until(mac, `document.querySelectorAll('.vis-chart svg').length >= 1`, 40000)
-    await idle(mac)
-    await titled(mac, ASK.mes)
-    await sleep(1200)
-    const rects = { vis: 'section.vis', line: ['.vis-chart .plot-box svg', 0], said: ['.said.hers', -1], answer: ['.row.his', -1], who: 'button.who' }
-    const key = await css(mac, '.vis-chart .plot-box svg path, .vis-chart .plot-box svg circle, .vis-chart .plot-box svg rect { visibility: hidden !important }')
-    await sleep(400)
-    await shot(mac, 'grafica-a', rects)
-    await mac.webContents.removeInsertedCSS(key)
-    await sleep(400)
-    await shot(mac, 'grafica-b', rects)
-    // y ella la explora: la luz del faro cae sobre el día más alto de la línea (el de la nómina: el modelo la dibuja con
-    // los movimientos del banco del rodaje) y su ficha dice el saldo de ese día. Dónde está ese día lo dice la línea
-    // misma: su punto más alto (las rayas de la cuadrícula, planas, no cuentan).
-    const at = await js(mac, `(() => {
-      const s = document.querySelector('.vis-chart .ex-surface')?.getBoundingClientRect()
-      const svg = document.querySelector('.vis-chart .plot-box svg')
-      if (!s || !svg) return null
-      const box = svg.getBoundingClientRect()
-      let top = null
-      for (const p of svg.querySelectorAll('path')) {
-        const r = p.getBoundingClientRect()
-        if (r.width < box.width * 0.5 || r.height < 10) continue
-        const m = p.getScreenCTM()
-        const n = p.getTotalLength()
-        for (let i = 0; i <= 400; i++) {
-          const q = p.getPointAtLength((n * i) / 400)
-          const y = m.b * q.x + m.d * q.y + m.f
-          if (!top || y < top.y) top = { x: m.a * q.x + m.c * q.y + m.e, y }
-        }
-      }
-      return top ? { x: Math.round(top.x), y: Math.round(s.y + s.height * 0.35) } : null
-    })()`)
-    if (!at) return console.log('… la gráfica no tiene línea')
-    await hover(mac, at)
-    await shot(mac, 'grafica-c', { ...rects, ficha: '.vis-chart .ex-ficha', dot: '.vis-chart .ex-dot', surface: '.vis-chart .ex-surface' }, { at })
-    await away(mac)
   },
   // «Recuerda»: la misma conversación, en la Mac y en el iPhone.
   async regalo(mac, phone) {
@@ -600,9 +524,6 @@ const steps = {
   // Lo de enseñar del iPhone (README y cierre).
   async iphone(_mac, phone) {
     await reload(phone)
-    await phonePlace(phone, 2)
-    await sleep(1800)
-    await shot(phone, 'ph-finanzas', {})
     await phonePlace(phone, 0)
     await shot(phone, 'ph-bitacora', { light: '.bt-light' })
   },

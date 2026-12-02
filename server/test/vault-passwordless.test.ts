@@ -214,7 +214,7 @@ test('authenticated HTTP and reconnect snapshot expose the same private-form con
   process.env.FARO_SECRETS = 'file'
   const { App } = await import('../src/app.ts'), { Auth } = await import('../src/api/auth.ts'), { createApi } = await import('../src/api/http.ts'), { createServer } = await import('node:http')
   const dir = mkdtempSync(join(tmpdir(), 'faro-passwordless-http-synthetic-')), app = new App({ dataDir: dir, realMac: false })
-  app.financeReview.stop(); app.db.setSetting('paused', true)
+  app.db.setSetting('paused', true)
   const agent = app.agents.create({ template: 'main', role: 'main', provider: 'local', model: 'synthetic' }), chat = app.conversations.create(agent.id)
   const human = app.conversations.add(chat.id, { role: 'user', source: 'mac', content: 'Prepare person@example.test for shop.example.' })
   t.mock.method(app.runtime, 'resume', () => true)

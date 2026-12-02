@@ -38,7 +38,6 @@ test('Ola 3: clientEpoch rebinds media, live and private hooks', () => {
   assert.match(read('chat/hooks.ts'), /\[id, again, clientEpoch\]/)
   assert.match(read('chat/Live.tsx'), /\[sessionKey, clientEpoch\]/)
   assert.match(read('chat/Private.tsx'), /\[conversationId, clientEpoch\]/)
-  assert.match(read('finanzas/useBanking.ts'), /\[version, online, epoch, load\]/)
 })
 
 test('Ola 3: Faro.tsx guards branch switches, startNew 404 fallback, and scopes wasRunning to conversation id', () => {

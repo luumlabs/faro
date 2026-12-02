@@ -4,7 +4,6 @@ import approvalCard from './approvalCard.ts'
 import articulos from './articulos.ts'
 import avisos from './avisos.ts'
 import asks from './asks.ts'
-import banking from './banking.ts'
 import bienvenida from './bienvenida.ts'
 import chat from './chat.ts'
 import chatTurn from './chatTurn.ts'
@@ -29,7 +28,6 @@ export default {
   articulos,
   avisos,
   asks,
-  banking,
   bienvenida,
   chat,
   chatTurn,

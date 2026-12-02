@@ -61,7 +61,6 @@ const WHAT: Record<string, Key> = {
   mac_sensitive: 'ajustes.queMacSensitive',
   apps: 'ajustes.queApps',
   messages: 'ajustes.queMessages',
-  finance: 'ajustes.queFinance',
   images: 'ajustes.queImages',
   visuals: 'ajustes.queVisuals',
   plugins: 'ajustes.quePlugins',

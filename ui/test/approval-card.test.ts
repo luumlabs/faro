@@ -132,7 +132,7 @@ test('tainted: the source is named when a known tool read it since she last spok
 })
 
 test('every name the warning can use exists in both catalogs', () => {
-  const names = ['unaWeb', 'unCorreo', 'tusMensajes', 'tusNotas', 'unaConexion', 'tuCalendario', 'unaAppDeTuMac', 'unProgramaDeTuMac', 'tusMovimientos', 'unaConversacionAnterior', 'otroAgente', 'deFuera'] as const
+  const names = ['unaWeb', 'unCorreo', 'tusMensajes', 'tusNotas', 'unaConexion', 'tuCalendario', 'unaAppDeTuMac', 'unProgramaDeTuMac', 'unaConversacionAnterior', 'otroAgente', 'deFuera'] as const
   for (const k of names) for (const cat of [es, en] as Record<string, unknown>[]) assert.equal(typeof cat[k], 'string', k)
   for (const cat of [es, en]) assert.match(cat.estaConversacionIncluyeTexto, /\{outside\}/)
 })

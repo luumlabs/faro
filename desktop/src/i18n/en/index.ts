@@ -1,5 +1,4 @@
 // English: the same keys as Spanish, checked by TypeScript (Mirror) and by test/i18n.test.ts.
-import actualView from './actualView.ts'
 import agentBrowser from './agentBrowser.ts'
 import agentProfile from './agentProfile.ts'
 import launchGuard from './launchGuard.ts'
@@ -19,7 +18,6 @@ import type { Mirror } from '../core.ts'
 
 export default {
   protectedAccess,
-  actualView,
   agentBrowser,
   agentProfile,
   launchGuard,

@@ -3,7 +3,7 @@ import { openExternal, platform } from '../api/platform.ts'
 import { api } from '../api/store.ts'
 import { Named } from '../art/Marks.tsx'
 import { siteLabel } from '../components/site.ts'
-import { connectionMark, pluginMark } from '../finanzas/marks.ts'
+import { connectionMark, pluginMark } from '../art/marks.ts'
 import { t, type Key } from '../i18n/index.ts'
 import { useAct, useLoad } from './acts.ts'
 import {

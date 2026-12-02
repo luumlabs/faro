@@ -29,17 +29,16 @@ const ALWAYS = { useGrouping: 'always' } as unknown as Intl.NumberFormatOptions
 
 /**
  * Dollars as a person reads them: «0,06 $» · «0,003 $» · «1.084 $» in Spanish, «$0.06» · «$0.003» · «$1,084» in English
- * (3 significant figures under 0.01; whole amounts of 100 or more drop the cents). `symbol` writes the dollar the way
- * `currency()` writes any money («0,06 US$» in Spanish from Spain), for a page that also shows a bank's dollars.
+ * (3 significant figures under 0.01; whole amounts of 100 or more drop the cents).
  */
-export function money(usd: number, display: 'narrowSymbol' | 'symbol' = 'narrowSymbol'): string {
+export function money(usd: number): string {
   if (!Number.isFinite(usd)) return lang === 'en' ? '$—' : '—\u00a0$'
   const abs = Math.abs(usd)
-  const base: Intl.NumberFormatOptions = { ...ALWAYS, style: 'currency', currency: 'USD', currencyDisplay: display }
-  if (abs === 0) return numberFormat(`usd0-${display}`, { ...base, minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(0)
-  if (abs < 0.01) return numberFormat(`usd-sig3-${display}`, { ...base, minimumFractionDigits: 0, maximumSignificantDigits: 3 }).format(usd)
-  if (abs >= 100) return numberFormat(`usd-int-${display}`, { ...base, minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(usd)
-  return numberFormat(`usd-2-${display}`, { ...base, minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(usd)
+  const base: Intl.NumberFormatOptions = { ...ALWAYS, style: 'currency', currency: 'USD', currencyDisplay: 'narrowSymbol' }
+  if (abs === 0) return numberFormat('usd0', { ...base, minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(0)
+  if (abs < 0.01) return numberFormat('usd-sig3', { ...base, minimumFractionDigits: 0, maximumSignificantDigits: 3 }).format(usd)
+  if (abs >= 100) return numberFormat('usd-int', { ...base, minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(usd)
+  return numberFormat('usd-2', { ...base, minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(usd)
 }
 
 /**
@@ -47,18 +46,6 @@ export function money(usd: number, display: 'narrowSymbol' | 'symbol' = 'narrowS
  * the US), or by its short sign when it has one («$», «£», «¥»; «CHF» has no other), for a figure that has little room.
  */
 export type CurrencyDisplay = 'symbol' | 'narrowSymbol'
-
-/**
- * Any currency, cut short as people say it: a decimal only when one figure leads («1,2 mil €» · «12 mil €» ·
- * «123 mil €» · «€1.2K» · «840 €»).
- */
-export function currencyCompact(amount: number, code = 'EUR', display: CurrencyDisplay = 'symbol'): string {
-  try {
-    return numberFormat(`cur-compact-${code}-${display}`, { style: 'currency', currency: code, currencyDisplay: display, notation: 'compact' }).format(amount)
-  } catch {
-    return `${compactNum(amount)}\u00a0${code}`
-  }
-}
 
 /** Any currency, for amounts the person typed (cards, budgets): «12,00 €» · «€12.00». */
 export function currency(amount: number, code = 'EUR', display: CurrencyDisplay = 'symbol'): string {
@@ -154,11 +141,6 @@ export function monthLong(d: DateLike): string {
 /** «L» … «D» · «M» … «S»: a weekday in one letter, over the columns of a calendar. */
 export function weekdayNarrow(d: DateLike): string {
   return dateFormat('weekdayNarrow', { weekday: 'narrow' }).format(toDate(d))
-}
-
-/** «1,2 mil» · «1.2K» · «840»: a number cut short, for a figure that sits over a column. */
-export function compactNum(n: number): string {
-  return numberFormat('compact', { notation: 'compact', maximumFractionDigits: 1 }).format(n)
 }
 
 /** «2 de noviembre» · «November 2». */

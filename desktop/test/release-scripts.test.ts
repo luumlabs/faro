@@ -500,12 +500,12 @@ test('the release and the build call the launch and library checks (B018, B100, 
     ['assemble', assemble, 'check-dylibs.sh" "$APP"'],
     ['assemble', assemble, 'check-app-runs.sh" "$APP"'],
     ['release', release, 'check-app-runs.sh "$APP"'],
-    ['assemble', assemble, '--copied "$ROOT/server/build/vendor/bundled"'],
-    ['vendor', readFileSync(join(ROOT, 'server', 'scripts', 'vendor.mjs'), 'utf8'), 'keepBundledLicenses({'],
+    // The license file carries the packages copied whole into the app, in the build and in CI.
+    ['assemble', assemble, '--copied "$RES/server/node_modules"'],
     ['assemble', assemble, 'if "$ROOT/native/cua/prepare.sh" && [[ -x "$ROOT/native/cua/bin/cua-driver" ]]; then'],
     ['assemble', assemble, '"$ROOT/native/cua/THIRD_PARTY-cua-driver.txt" "$RES/bin/"'],
     ['assemble', assemble, 'cp "$ROOT/native/cua/CUA-CRYPTO-NOTICE" "$RES/bin/"'],
-    ['ci', readFileSync(join(ROOT, '.github', 'workflows', 'ci.yml'), 'utf8'), '--copied server/build/vendor/bundled'],
+    ['ci', readFileSync(join(ROOT, '.github', 'workflows', 'ci.yml'), 'utf8'), '--copied server/build/vendor/node_modules'],
   ] as const) assert.ok(text.includes(needle), `${name} calls ${needle}`)
 })
 

@@ -41,7 +41,7 @@
     If you enable Apple push notifications, the base sends Apple the device's push token, a generic alert and an encrypted
     payload. The paired iPhone or iPad can decrypt the notice for the lock screen.
   - downloads you ask for: the dictation and local semantic-search (`bge-m3`) models from Hugging Face, Proton Mail Bridge and, if you say yes, Proton's
-    command-line tools for Pass and Drive, `uv` for Python connectors, the Actual Budget server;
+    command-line tools for Pass and Drive, `uv` for Python connectors;
   - the installed app's check for a new version on GitHub, whose signature is verified with a key the app carries.
 - Standalone Faro Server keeps stored credentials encrypted. Its default key file on macOS and Linux is
   `~/.config/faro/server.key`. Back it up privately and separately from the base data. [Server storage and recovery](plataformas.md)
@@ -49,10 +49,9 @@
   releases only to Faro's signed app. While you develop (`npm run app`) they are in a plain `secrets.dev.json` file
   (readable only by you) in `~/Library/Application Support/Faro Dev`, separate from the installed app, on port 47822 by default. The installed app imports a leftover development secrets file in its own data folder into encrypted storage, verifies the write, then removes the plaintext file. For everyday use, install the [downloaded app](../README.md#get-faro) or [build it yourself](building.md#for-everyday-use).
 - *Settings › Your data* exports a copy of what Faro keeps about you (your conversations, memory, routines, standing
-  instructions, the Bitácora, payments, what you approved, the labels of your Cofre and, if you connected banks, their
-  accounts and movements; never a password or card number), or erases it. Erasing also disconnects your banks and
-  empties plugins' data folders; your passwords and cards, the model, your paired devices and your budget in
-  Actual stay.
+  instructions, the Bitácora, payments, what you approved and the labels of your Cofre; never a password or card
+  number), or erases it. Erasing also empties plugins' data folders; your passwords and cards, the model and your paired
+  devices stay.
 
 ## Locked-screen access and uninstalling
 

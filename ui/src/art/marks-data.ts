@@ -1,10 +1,10 @@
 import { GALLERY, SHORE, LIGHT, ROOF, TOWER } from '../../../shared/faro-mark.ts'
-import type { GlyphId, SealTone } from '../finanzas/marks.ts'
+import type { GlyphId, SealTone } from './marks.ts'
 import type { AgentGlyph } from '../../../shared/agent-glyphs.ts'
 
 /*
- * Los dibujos pequeños de Faro —los objetos de cada gasto, el sello de un banco sin dibujo propio y la mano con la
- * que se dibuja todo—, de la misma mano que el faro (Lighthouse.tsx): unas pocas líneas de tinta con el pulso de
+ * Los dibujos pequeños de Faro —los objetos, el sello de lo que no tiene dibujo propio y la mano con la que se
+ * dibuja todo—, de la misma mano que el faro (Lighthouse.tsx): unas pocas líneas de tinta con el pulso de
  * una mano y, debajo, una aguada pequeña de borde irregular. Las marcas de cada empresa están en brands.ts.
  *
  * El faro tiembla con un filtro SVG (ruido que desplaza el trazo). Aquí hay veinte o treinta dibujos a la vez en
@@ -578,7 +578,7 @@ export function seedOf(key: string): number {
   return h >>> 0
 }
 
-// ── Los objetos: en qué se va el dinero ──
+// ── Los objetos ──
 
 export const GLYPHS: Record<GlyphId, readonly Spec[]> = {
   car: [
@@ -838,9 +838,9 @@ const COIN_EDGE = `M4.2 10.4L4.2 13.2${arc(12, 13.2, 7.8, 180, 0, 5.4).replace(/
 const COIN = `${COIN_EDGE}${arc(12, 10.4, 7.8, 0, -180, 5.4).replace(/^M/, 'L')}Z`
 
 /**
- * Lo que dice cada emblema de un agente (shared/agent-glyphs.ts), dibujado: la misma mano que los objetos de un gasto,
- * unas pocas líneas sobre su aguada. Cuatro ya estaban dibujados (la cesta, el libro, el corazón, la casa). La moneda
- * es suya: la de los movimientos lleva la flecha del dinero que entra.
+ * Lo que dice cada emblema de un agente (shared/agent-glyphs.ts), dibujado: la misma mano que los objetos, unas pocas
+ * líneas sobre su aguada. Cuatro ya estaban dibujados (la cesta, el libro, el corazón, la casa). La moneda es suya: la
+ * de los objetos (`coins`) lleva la flecha del dinero que entra.
  */
 export const AGENT_ART: Record<AgentGlyph, readonly Spec[]> = {
   lighthouse: [f('ink', ROOF), f('ink', TOWER), f('ink', GALLERY), f('ink', SHORE), f('coral', LIGHT)],

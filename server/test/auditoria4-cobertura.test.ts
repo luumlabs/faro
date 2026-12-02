@@ -56,15 +56,10 @@ test('C074: cancelling a follow-up requires the same agent, agent creation and a
   assert.notEqual(call(7), null)
 })
 
-test('C074: a saved login needs both its vault item and domain; finance bookkeeping needs its own review', () => {
+test('C074: a saved login needs both its vault item and domain', () => {
   for (const vaultItem of [undefined, 'vault:item']) for (const domain of [undefined, 'example.com']) {
     const result = passRefusal({ name: 'browser_fill_login', group: 'browser' }, {}, action({ tool: 'browser_fill_login', category: 'credentials', tier: 3, vaultItem, domain }), allow)
     assert.equal(result === null, !!vaultItem && !!domain)
-  }
-  for (const tool of ['finance_categorize', 'finance_confirm_categories', 'finance_sync']) for (const category of ['finance', 'apps'] as const) for (const tier of [1, 2] as const) for (const canBookkeep of [true, false]) {
-    const ctx = { app: { financeReview: { canBookkeep: () => canBookkeep } } } as any
-    const result = passRefusal({ name: tool, group: 'finance' }, {}, action({ tool, category, tier }), allow, ctx)
-    assert.equal(result === null, tool !== 'finance_sync' && category === 'finance' && tier === 1 && canBookkeep, `${tool}/${category}/${tier}/${canBookkeep}`)
   }
 })
 

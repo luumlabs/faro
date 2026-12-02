@@ -1,6 +1,6 @@
 /*
- * Zooming a chart along one axis (Finanzas §4.6, critica.md §3.3): which stretch of the domain is in view. Pure
- * numbers in the domain's own units (category indices, days); the caller rounds what it draws.
+ * Zooming a chart along one axis (critica.md §3.3): which stretch of the domain is in view. Pure numbers in the
+ * domain's own units (category indices, days); the caller rounds what it draws.
  */
 
 /** A stretch of the domain in view, from ≤ to. */

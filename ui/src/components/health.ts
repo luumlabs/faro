@@ -5,7 +5,7 @@
  *  - `mac`: on the Mac, the guide that opens each permission list at its place.
  *  - `tailnet`: on the Mac, signing in to the private network.
  *  - a model provider (search by meaning paused for lack of credit included, or none of her models able to search by
- *    meaning, which the Mac's own model can do), a connection, the bank, the notices: the place in Ajustes where it is fixed.
+ *    meaning, which the Mac's own model can do), a connection, the notices: the place in Ajustes where it is fixed.
  * On the iPhone what is done at the Mac has no button: the server's sentence says where.
  */
 export type HealthAct = { kind: 'mac' } | { kind: 'tailnet' } | { kind: 'settings'; level: 'root' | 'modelo' | 'conexiones' | 'iphone' }

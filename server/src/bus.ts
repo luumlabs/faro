@@ -43,7 +43,6 @@ export interface FaroEvent {
     | 'handoffs.updated'
     | 'providers.updated'
     | 'budget.updated'
-    | 'banking.updated'
     | 'vault.updated'
     | 'vault.create.updated'
     /** The private form for Bridge's password opened, was saved or left (services/proton-setup.ts). No secret in it. */

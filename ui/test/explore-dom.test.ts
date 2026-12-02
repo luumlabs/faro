@@ -84,7 +84,7 @@ test('an owner that keeps the readout in its state and writes `read` inline sett
     const [values, set] = useState([3, 5, 2, 6, 4, 1])
     const [big, setBig] = useState<Readout | undefined>()
     setValues = set
-    // Money's big figure: the chart says nothing itself, the owner shows what it is told.
+    // The owner's own figure: the chart says nothing itself, the owner shows what it is told.
     return createElement(
       'div',
       null,

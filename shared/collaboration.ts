@@ -52,8 +52,6 @@ export interface CollaborationStatus {
   /** Current model-delivery checks, independent of the historical terminal state. */
   resultAvailability?: 'available' | 'unavailable' | 'absent'
   reasonCode?: 'source_changed' | 'permission_unavailable' | null
-  /** Existing financial access that must be configured separately. A consultation never grants it. */
-  requiredFinancialAccess?: { agent: CollaborationParty; current: 'none' | 'balances' | 'transactions'; required: 'balances' | 'transactions' }[]
   createdAt: string
   updatedAt: string
 }

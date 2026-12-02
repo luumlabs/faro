@@ -41,8 +41,6 @@ import { oauthRedirectUrl } from '../services/mcp.ts'
 import { MCP_CATALOG, fromCatalog, localizedEntry } from '../services/mcp-catalog.ts'
 import { protonRoutes } from '../services/proton-setup.ts'
 import { cancelProviderKey, keyHasCredentialBeside, keyWrittenInChat, providerKeyRequest, saveProviderKey } from '../services/provider-key.ts'
-import { actualRoutes } from '../services/actual-install.ts'
-import { bankingRoutes } from './banking.ts'
 import { readerRoutes } from './reader.ts'
 import { readRefs } from '../services/refs.ts'
 import { moneyRoutes } from './money.ts'
@@ -91,7 +89,6 @@ const CAPABILITIES: { group: string; name: string; description: string; glyph: s
   { group: 'messages', name: 'cap_messages_name', description: 'cap_messages_desc', glyph: 'bird' },
   { group: 'images', name: 'cap_images_name', description: 'cap_images_desc', glyph: 'flower' },
   { group: 'visuals', name: 'cap_visuals_name', description: 'cap_visuals_desc', glyph: 'mountain' },
-  { group: 'finance', name: 'cap_finance_name', description: 'cap_finance_desc', glyph: 'coin' },
   { group: 'credentials', name: 'cap_credentials_name', description: 'cap_credentials_desc', glyph: 'key' },
   { group: 'payments', name: 'cap_payments_name', description: 'cap_payments_desc', glyph: 'basket' },
   { group: 'plugins', name: 'cap_plugins_name', description: 'cap_plugins_desc', glyph: 'spark' },
@@ -240,7 +237,6 @@ export function createApi(app: App, auth: Auth, network: { get(): unknown; set(v
     handoffs: listActiveHandoffs(app),
     // Pages and apps waiting for a verification code (services/codes.ts): where, never a code.
     codes: codeWaits(),
-    finance: app.finance.status(),
     network: networkStatus(who),
     settings: settings(),
     memory: app.memory.stats(),
@@ -1371,10 +1367,7 @@ export function createApi(app: App, auth: Auth, network: { get(): unknown; set(v
 
   for (const r of protonRoutes(app)) on(r.method, r.path, r.handler, r) // Proton setup sheet: /api/connectors/proton/*
 
-  // ── Finance ──
-  for (const r of bankingRoutes(app)) on(r.method, r.path, r.handler as Handler)
   for (const r of readerRoutes(app)) on(r.method, r.path, r.handler as Handler) // Faro's reader: /api/reader/…
-  for (const r of actualRoutes(app)) on(r.method, r.path, r.handler, r) // «Instalar Actual»: /api/finance/actual/*
   for (const r of agentRoutes(app)) on(r.method, r.path, r.handler as Handler) // Grants between agents: /api/grants
   for (const r of computerRoutes(app)) on(r.method, r.path, r.handler as Handler)
   if (guestSocket()) for (const r of guestDesktopRoutes(app)) on(r.method, r.path, r.handler as Handler)

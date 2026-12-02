@@ -25,7 +25,6 @@ final class SigningReason {
             if (path.equals("/api/vault/cards")) return es ? "Guardar una tarjeta de pago" : "Save a payment card";
             if (path.startsWith("/api/vault/") || path.matches("/api/conversations/[^/]+/(credentials|messages)") ||
                 path.matches("/api/asks/[^/]+/answer")) return es ? "Cambiar las credenciales de tu Cofre" : "Change credentials in your Vault";
-            if (path.startsWith("/api/banking/")) return es ? "Cambiar el acceso de Faro a tus cuentas" : "Change Faro’s access to your accounts";
             if (path.startsWith("/api/budget/") || path.startsWith("/api/agents/")) return es ? "Cambiar el límite de gasto" : "Change the spending limit";
             if (path.startsWith("/api/providers/")) return es ? "Guardar una clave de proveedor" : "Save a provider key";
             // Always show the specific operation on a future API, even if the page sends an unrelated description.

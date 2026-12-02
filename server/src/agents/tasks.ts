@@ -7,8 +7,8 @@ import { bankLevel, mayReceiveBank } from '../services/bank-context.ts'
 /** What may wait in an agent's inbox: notes to it, and the replies and errors of its own tasks. */
 const INBOX = "(task_id IS NULL OR (type IN ('reply','error') AND task_id IN (SELECT id FROM agent_tasks WHERE requester_agent_id = ?)))"
 
-/** The most of her bank data an agent may receive now (Banking.mayReceive). */
-const receivable = (app: Pick<App, 'banking'>, agentId: string) => (mayReceiveBank(app, agentId, 2) ? 2 : mayReceiveBank(app, agentId, 1) ? 1 : 0)
+/** The most of her bank data an agent may receive now (services/bank-context.ts mayReceiveBank: only the main agent). */
+const receivable = (app: Pick<App, 'db'>, agentId: string) => (mayReceiveBank(app, agentId, 2) ? 2 : mayReceiveBank(app, agentId, 1) ? 1 : 0)
 
 /*
  * Durable delegated work (docs/jueces/13 §3), shaped like A2A: a thread per pair of agents (its own working
@@ -567,8 +567,8 @@ export class AgentTasks {
   /**
    * What waits for an agent's next turn (`on_done: inbox`, informs): taken once. `maxBank`: what the turn that takes
    * them may take in of her bank data; what carries more waits for another one (inboxWaiting names it). What carries
-   * more than she lets the agent receive now (she lowered its access in Finanzas after it was written) waits too, for
-   * as long as notes wait: given back the access, it reads it (services/bank-context.ts).
+   * more than the agent may receive now (it is no longer the main agent) waits too, for as long as notes wait: the main
+   * agent again, it reads it (services/bank-context.ts).
    */
   takeInbox(agentId: string, limit = 8, maxBank = 2): AgentMessage[] {
     const rows = this.db

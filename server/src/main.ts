@@ -14,7 +14,7 @@ import { log, token } from './util.ts'
 
 /*
  * The Faro server ("agentd"). Normally started by the desktop app, which passes:
- *   FARO_DATA_DIR      where the database, media and Actual cache live
+ *   FARO_DATA_DIR      where the database and media live
  *   FARO_PORT          local port (bound to 127.0.0.1 only; the tailnet reaches it through faro-tsnet)
  *   FARO_TOKENS_VIA_IPC=1  then sends {type:'tokens', admin, strong, bridge, proxy} over IPC: the desktop's token,
  *                          the strong token Electron's main process sends only after Touch ID, the agents'

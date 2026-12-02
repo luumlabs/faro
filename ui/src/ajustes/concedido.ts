@@ -4,7 +4,7 @@ import { readableCollaborationPermission } from '../components/collaboration-mod
 import { clock, dayMonth, H24, list, money, weekday } from '../fmt.ts'
 import { t, type Key } from '../i18n/index.ts'
 import { agentMark } from '../components/agent-mark.ts'
-import type { MarkRef } from '../finanzas/marks.ts'
+import type { MarkRef } from '../art/marks.ts'
 
 /*
  * Lo que ella concedió y sigue en pie, cada cosa como una frase de Faro con su «Quitar»: quién puede consultar a

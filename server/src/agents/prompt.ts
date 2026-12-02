@@ -144,8 +144,8 @@ export function systemPrompt(app: App, agent: Agent, tools: Tool[], memory: stri
   // The person's mode and rules (changes in Ajustes reach the next turn; the rest of the prefix stays cached).
   if (tools.length) parts.push(app.policy.forAgent(agent.id, (id) => app.agents.list().find((a) => a.id === id)?.name))
   // Her standing instructions, next to her rules: they change rarely, and break the cache once when they do. One said
-  // where her bank data was read reaches only a chat that carries as much, of an agent she lets receive it; elsewhere
-  // it is named, not told (services/bank-context.ts).
+  // where her bank data was read reaches only a chat that carries as much, of the main agent (the only one that may
+  // receive it); elsewhere it is named, not told (services/bank-context.ts).
   const chatBank = bankLevel(opts.bank)
   const standing = tools.length
     ? app.preferences?.forAgent((p) => (!mayReceiveBank(app, agent.id, p.bank) ? BANK_NOT_YOURS : p.bank > chatBank ? BANK_NOT_HERE : undefined))

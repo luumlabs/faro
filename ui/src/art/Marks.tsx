@@ -1,13 +1,13 @@
 import type { ReactNode } from 'react'
-import type { MarkRef } from '../finanzas/marks.ts'
+import type { MarkRef } from './marks.ts'
 import { strokesOf } from './brands.ts'
 import { PAINT } from './marks-data.ts'
 import '../styles/marks.css'
 
 /*
- * Un dibujo pequeño al lado de un nombre: la marca de quien cobró, el objeto de un gasto, el sello de un banco, el
- * servicio de una conexión. De la misma mano que el faro —tinta con pulso sobre una aguada—, y callado: las
- * palabras de al lado ya dicen qué es, así que el dibujo no se lee en voz alta, no se toca y no se mueve.
+ * Un dibujo pequeño al lado de un nombre: el servicio de una conexión o de un modelo, el sello de lo que no tiene
+ * dibujo propio, el emblema de un agente. De la misma mano que el faro —tinta con pulso sobre una aguada—, y
+ * callado: las palabras de al lado ya dicen qué es, así que el dibujo no se lee en voz alta, no se toca y no se mueve.
  *
  * No lleva filtros: el temblor está ya en el trazado (marks-data.ts). Un renglón cuesta un `<svg>` con unos
  * cuantos `<path>`.

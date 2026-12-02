@@ -167,11 +167,6 @@ export class BrowserBridge {
   private syncHooks: ((held: string[]) => void)[] = []
   private keptHooks: ((state: ControlState) => void)[] = []
   private controlHooks: (() => void)[] = []
-  /**
-   * Faro's own services on this Mac the agents' browser may open (services/own-origins.ts: its Actual), told to the
-   * desktop each time it connects and whenever they change (app.ts): its proxy lets exactly these through.
-   */
-  ownOrigins: () => string[] = () => []
   /** A scoped collaboration is checked again for every transport operation, including after credential reads. */
   collaborationScope: (op: string, params: Record<string, unknown>) => import('../../../shared/collaboration-browser.ts').CollaborationBrowserLease | undefined = () => undefined
   /**
@@ -179,7 +174,6 @@ export class BrowserBridge {
    * sending it. Nothing allows until the app sets this.
    */
   certificateAsk: (request: { sessionKey: string; host: string; name: string }) => Promise<boolean> = async () => false
-  private sentOrigins?: string
   /** Agent operations waiting for her to give back a window she took herself. */
   private herTurns = new Map<string, Set<(how: HerTurn) => void>>()
   /** Windows she used and gave back that the agent has not read again yet. */
@@ -704,25 +698,9 @@ export class BrowserBridge {
       for (const key of [...this.herTurns.keys()]) this.turnOver(key, 'ended')
       bus.publish({ type: 'browser.status', connected: false })
     })
-    // Only now can the desktop's answers reach a waiting call. A desktop that (re)connects starts with none of Faro's
-    // own services allowed (agent-browser.ts): it hears them only if there are any.
-    this.sentOrigins = '[]'
-    this.refreshOwnOrigins()
+    // Only now can the desktop's answers reach a waiting call.
     for (const [sessionKey, drive] of this.watched) this.watch(sessionKey, true, drive)
     for (const hook of this.connectHooks) hook()
-  }
-
-  /** Tells the desktop Faro's own services it may open (only when they changed since it last heard). */
-  refreshOwnOrigins() {
-    if (!this.connected) return
-    let origins: string[] = []
-    try {
-      origins = this.ownOrigins().filter((o) => /^http:\/\/127\.0\.0\.1:\d{4,5}$/.test(o))
-    } catch {}
-    const text = JSON.stringify(origins)
-    if (text === this.sentOrigins) return
-    this.sentOrigins = text
-    this.socket!.send(JSON.stringify({ type: 'local', origins }))
   }
 
   call<T = any>(op: string, params: Record<string, unknown>, options: number | CallOptions = {}): Promise<T> {

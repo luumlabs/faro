@@ -35,7 +35,7 @@ export function startShell() {
       if (!el) return
       if (
         el.matches(
-          '.work-line, .bt-jump, .fz-also-btn, .fz-chip, .seg button, .words button, .sheet-item, .set-go, .set-back, [role="switch"], input[type="checkbox"], summary',
+          '.work-line, .bt-jump, .seg button, .words button, .sheet-item, .set-go, .set-back, [role="switch"], input[type="checkbox"], summary',
         )
       ) {
         hapticIfQuiet('selection')
@@ -80,10 +80,9 @@ export function startShell() {
   for (const type of ['dragover', 'drop'] as const) window.addEventListener(type, (e) => e.preventDefault())
 }
 
-/** Where a destination of the Mac's menu (or a tapped notice) lands: one of the three places, or Ajustes. */
+/** Where a destination of the Mac's menu (or a tapped notice) lands: one of the two places, or Ajustes. */
 function placeOf(target: string): Place | 'settings' {
   if (target === 'faro' || target.startsWith('agent:')) return 'faro'
-  if (target === 'finanzas') return 'finanzas'
   if (target === 'settings' || target.startsWith('settings:')) return 'settings'
   return 'bitacora'
 }

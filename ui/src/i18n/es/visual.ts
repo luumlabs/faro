@@ -1,5 +1,5 @@
 // Las gráficas, las tablas y las láminas del chat (chat/Visual.tsx, chat/Chart.tsx, chat/Deck.tsx y chat/plot/).
-// Lo común con Finanzas está en explorar.*; se reutilizan chat.verLosNumeros, chat.ocultarLosNumeros, chat.verGrande,
+// Explorar una gráfica está en explorar.*; se reutilizan chat.verLosNumeros, chat.ocultarLosNumeros, chat.verGrande,
 // chat.cerrar, chat.anterior, chat.siguiente, chat.diapositivaDe y las columnas chat.v*.
 export default {
   // La ficha y lo que dice la región viva.

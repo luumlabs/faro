@@ -1,8 +1,5 @@
 import type { App } from '../app.ts'
-import type { BankAccess } from '../../../shared/banking.ts'
 import { log, now } from '../util.ts'
-
-const BANK_RANK: Record<BankAccess, number> = { none: 0, balances: 1, transactions: 2 }
 
 /** Move legacy work to Faro in one transaction. An interrupted upgrade can be retried on the next start. */
 export function migrateSoloFaro(app: App) {
@@ -15,16 +12,6 @@ export function migrateSoloFaro(app: App) {
     if (main.tools.includes('agents')) app.agents.update(main.id, { tools: main.tools.filter(g => g !== 'agents') })
     const ts = now()
     const specialists = app.agents.list().filter(a => a.id !== main.id)
-    const owner = db.setting<string | null>('banking.agent', null)
-    const grants = db.setting<Record<string, BankAccess>>('banking.grants', {})
-    // Only the active, designated finance owner hands over its existing bank access.
-    if (Object.keys(grants).some(id => id !== main.id)) {
-      const inherited = owner && specialists.some(a => a.id === owner) ? grants[owner] : undefined
-      const level = grants[main.id] ?? 'none'
-      const best = inherited && BANK_RANK[inherited] > BANK_RANK[level] ? inherited : level
-      db.setSetting('banking.grants', best === 'none' && !(main.id in grants) ? {} : { [main.id]: best })
-    }
-    if (owner && owner !== main.id) db.setSetting('banking.agent', main.id)
 
     for (const spec of specialists) {
       app.memory.handOver(spec.id, 'pass', main.id)
@@ -44,7 +31,6 @@ export function migrateSoloFaro(app: App) {
       result.archivedAgents++
     }
 
-    db.run('UPDATE banking_reviews SET agent_id = ?, updated_at = ? WHERE agent_id != ?', main.id, ts, main.id)
     result.withdrawnSuggestions = Number(db.run(`UPDATE asks SET status = 'withdrawn', replied_at = ?
       WHERE status = 'open' AND (agent_suggestion IS NOT NULL OR EXISTS
         (SELECT 1 FROM json_each(CASE WHEN json_valid(asks.options) THEN asks.options ELSE '[]' END) AS option

@@ -199,28 +199,6 @@ test('where a turn runs says nothing: a result coming back to Faro’s own work 
   assert.equal(R.passesToday(app.db).runs, 1)
 })
 
-test('the finance review is in the ledger, though it runs as a pass in a chat of its own; what she writes there, and what follows it, is hers', async (t) => {
-  const { app, mk } = setup(t)
-  const finanzas = mk('finance')
-  const own = app.conversations.create(finanzas.id, 'chat', 'Revisión de finanzas')
-  script = () => ({ text: 'Revisé tres movimientos.' })
-  // A look of the review, as services/finance-review.ts queues it (test/finance-review.test.ts pins that it says `alone`).
-  app.runtime.enqueue(own.id, { kind: 'scheduled', input: { text: '[Revisión]', source: 'finance-review', hidden: true }, opts: { depth: 0, background: true, pass: true, tainted: true, cap: ['finance', 'web', 'notify'], alone: 'finance' } })
-  await idle(app)
-  assert.deepEqual(ledger(app).map((r) => [r.kind, r.status, r.agent_id, r.steps]), [['finance', 'acted', finanzas.id, 1]])
-  // She asks there, and a step of that turn she approved goes on: none of it is Faro by itself.
-  app.runtime.send(own.id, { text: '¿qué viste?', source: 'mac' })
-  await idle(app)
-  app.runtime.resume(own.id, '[Sigue con la tarea desde aquí.]', 'approval', false)
-  await idle(app)
-  assert.equal(ledger(app).length, 1)
-  assert.equal(R.passesToday(app.db).runs, 1)
-  // A routine that happens to run in that chat is a routine.
-  await app.runtime.runTask(app.tasks.create({ agentId: finanzas.id, title: 'Cierre del mes', instructions: 'Resume el mes.', schedule: { type: 'interval', minutes: 60 }, conversationId: own.id }))
-  await idle(app)
-  assert.deepEqual(ledger(app).map((r) => r.kind), ['finance', 'routine'])
-})
-
 test('work one agent hands another is in the ledger only when what asked for it was not her', async (t) => {
   const { app, faro, chat, mk } = setup(t)
   const inv = mk('research')

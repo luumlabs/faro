@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 /*
  * Asked for (14 nov 2026): in the Bitácora the sections (Te aviso, He hecho, Hoy, Algo no funciona…) were hard to tell
  * apart: their titles were small, faint capitals. Now each title is in Faro's serif, bold, in ink, with a brush stroke
- * of watercolour under it (the same titles head Finanzas' sections).
+ * of watercolour under it.
  */
 
 const css = readFileSync(new URL('../src/styles/bitacora.css', import.meta.url), 'utf8')

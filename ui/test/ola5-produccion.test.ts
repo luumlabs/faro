@@ -7,17 +7,13 @@ const ROOT = join(import.meta.dirname, '..')
 const read = (rel: string) => readFileSync(join(ROOT, rel), 'utf8')
 
 describe('Ola 5 — rendimiento, code splitting y accesibilidad visual', () => {
-  it('carga diferida (React.lazy + Suspense) para Ajustes, Finanzas, Pair y Welcome, y difiere montaje de Finanzas', () => {
+  it('carga diferida (React.lazy + Suspense) para Ajustes, Pair y Welcome, y monta el chat de Faro un momento después', () => {
     const app = read('src/App.tsx')
     assert.match(app, /const Ajustes = lazy\(\(\) => import\('\.\/views\/Ajustes\.tsx'\)/)
-    assert.match(app, /const loadFinanzas = \(\) => import\('\.\/views\/Finanzas\.tsx'\)/)
-    assert.match(app, /const Finanzas = lazy\(loadFinanzas\)/)
     assert.match(app, /const Pair = lazy\(\(\) => import\('\.\/views\/Pair\.tsx'\)/)
     assert.match(app, /const Welcome = lazy\(\(\) => import\('\.\/views\/Welcome\.tsx'\)/)
-    assert.match(app, /<Suspense fallback=\{null\}>[\s\S]*<Finanzas \/>/)
     assert.match(app, /<Suspense fallback=\{null\}>[\s\S]*<Ajustes /)
-    // Pre-mounts only Faro chat after 1.8s; keeps Finanzas unmounted until visited so /api/banking is deferred.
-    assert.doesNotMatch(app, /setTimeout\(\(\) => setMounted\(\['bitacora',\s*'faro',\s*'finanzas'\]\)/)
+    // Pre-mounts Faro chat after 1.8s, so going there from the Bitácora is instant.
     assert.match(app, /setMounted\(\(m\) => \(m\.includes\('faro'\) \? m : \[\.\.\.m, 'faro'\]\)\)/)
   })
 

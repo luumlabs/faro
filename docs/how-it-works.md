@@ -15,7 +15,7 @@ flowchart LR
 
   subgraph mac["Your Mac"]
     subgraph app["Faro.app, Electron"]
-      ui["Window, menu bar, quick panel<br/>Logbook, Faro, Money"]
+      ui["Window, menu bar, quick panel<br/>Logbook and Faro"]
       browser["Agents' browser<br/>own Chromium, own cookies"]
       vault["Vault<br/>encrypted, key in the Keychain"]
     end
@@ -73,10 +73,9 @@ Mac: Faro.app (Electron)                          faro-tsnet (tsnet: its own nod
      ├─ Apple apps (JXA): Mail, Contacts, Notes, Shortcuts, Reminders, Messages (reading, and sending iMessages)
      ├─ calendar: Faro's own, importing from Apple Calendar
      ├─ Proton Mail, through Proton Mail Bridge
-     ├─ MCP: any server (stdio, HTTP or SSE) and a gallery of connectors
+     ├─ MCP: any server (stdio, HTTP or SSE) and a gallery of connectors (YNAB and PocketSmith for your budget)
      ├─ plugins: skills and JavaScript tools in a sandbox (agents can write them)
-     ├─ sandbox (Seatbelt): the terminal, plugins and local MCP servers
-     └─ money: bank feeds, read-only, and Actual Budget
+     └─ sandbox (Seatbelt): the terminal, plugins and local MCP servers
 ```
 
 </details>

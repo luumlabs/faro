@@ -6,9 +6,9 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 
 /*
- * What she removes on purpose does not live on in the copies of faro.db (fourth audit, C019 / C066 / C087): a bank
- * disconnected, a Cofre item, a connector, a routine, a standing instruction withdrawn, and the two kinds of grant
- * between agents. Each removal owes the copies a refresh, and the refresh leaves no copy that still holds the row.
+ * What she removes on purpose does not live on in the copies of faro.db (fourth audit, C019 / C066 / C087): what
+ * Finanzas kept of her money when it left Faro, a Cofre item, a connector, a routine, a standing instruction withdrawn,
+ * and the two kinds of grant between agents. Each removal owes the copies a refresh, and the refresh leaves no copy that still holds the row.
  * Every database lives in a temp folder; nothing here touches the person's data.
  */
 
@@ -16,7 +16,7 @@ process.env.FARO_SECRETS = 'file'
 
 const { App } = await import('../src/app.ts')
 const { listBackups } = await import('../src/services/backups.ts')
-const { BankAdapters } = await import('../src/services/banking-providers.ts')
+const { financeFarewell } = await import('../src/services/finance-farewell.ts')
 
 const dirs: string[] = []
 after(() => dirs.forEach((d) => rmSync(d, { recursive: true, force: true })))
@@ -57,25 +57,18 @@ function fixture(t: { after(fn: () => unknown): void }) {
   return { app, dir, main, other, copy, newest, refreshed }
 }
 
-const sealed = (f: ReturnType<typeof fixture>) => {
-  const raw = f.newest<{ value: string }>("SELECT value FROM settings WHERE key = 'banking.sealed'")[0]?.value
-  return raw === undefined ? undefined : (JSON.parse(raw) as string)
-}
-
-test('disconnecting a bank replaces the copies that held its sealed snapshot', async (t) => {
+test('the farewell to Finanzas replaces the copies that held her sealed bank snapshot', async (t) => {
   const f = fixture(t)
-  const feed = { errors: [], accounts: [{ id: 'checking', name: 'Cuenta', org: { domain: 'example.bank' }, currency: 'USD', balance: '10.00', 'balance-date': Math.floor(Date.now() / 1000), transactions: [] }] }
-  ;(f.app.banking as any).adapters = new BankAdapters(async (url: URL) => ({ status: 200, body: url.pathname.includes('/claim/') ? 'https://u:p@bridge.simplefin.org/simplefin' : JSON.stringify(feed) }))
-  await f.app.banking.connect('simplefin', { setupToken: Buffer.from('https://bridge.simplefin.org/simplefin/claim/test-token').toString('base64') })
-  const before = f.app.db.setting<string>('banking.sealed', '')
-  assert.ok(before)
+  // What an install with Finanzas kept (invented): the sealed snapshot and a connection.
+  f.app.db.setSetting('banking.sealed', 'c29icmUtc2VsbGFkby1pbnZlbnRhZG8=')
+  f.app.db.setSetting('banking.config', { connections: [{ provider: 'simplefin', connectedAt: '2026-11-01T10:00:00.000Z', syncedAt: null, attemptedAt: null, error: null, warnings: [] }], syncHours: 12 })
   await f.copy()
-  assert.equal(sealed(f), before)
-  await f.app.banking.disconnect('simplefin')
+  assert.equal(f.newest("SELECT 1 FROM settings WHERE key = 'banking.sealed'").length, 1, 'control: the copy holds it')
+  // Its quick part, at start: the settings go, and the copies are owed a refresh.
+  const result = await financeFarewell(f.app, { exec: async () => ({ code: 0, stdout: '', stderr: '' }), kill: () => { throw new Error('no such process') } })
+  assert.deepEqual(result.owed.slice(0, 1), ['sandbox'], 'secrets and settings done')
   await f.refreshed()
-  const after = f.app.db.setting<string>('banking.sealed', '')
-  assert.notEqual(after, before)
-  assert.equal(sealed(f), after, 'the copy holds the snapshot without that bank')
+  assert.deepEqual(f.newest("SELECT key FROM settings WHERE substr(key, 1, 8) = 'banking.'"), [], 'the fresh copy holds nothing of it')
 })
 
 test('removing a Cofre item replaces the copies that held its label and grants', async (t) => {

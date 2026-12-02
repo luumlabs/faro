@@ -1,7 +1,8 @@
 # Security
 
 Faro runs on your Mac with a lot of reach: it browses for you, uses your apps, reads your mail, holds your passwords
-and cards in its Vault, sees your bank's data if you let it, and answers your iPhone or iPad through a private tunnel.
+and cards in its Vault, reads your budget if you connect YNAB or PocketSmith, and answers your iPhone or iPad through a
+private tunnel.
 If you find a way to abuse any of that, please tell me privately.
 
 ## Reporting a vulnerability

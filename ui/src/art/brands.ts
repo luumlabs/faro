@@ -1,4 +1,4 @@
-import type { BrandId, MarkRef } from '../finanzas/marks.ts'
+import type { BrandId, MarkRef } from './marks.ts'
 import { AGENT_ART, arc, c, draw, f, GLYPHS, k, O, poly, R, ring, rot, sealSpecs, seedOf, shift, star, T, w as wash, type Spec, type Stroke, type Tone } from './marks-data.ts'
 
 /*
@@ -7,8 +7,8 @@ import { AGENT_ART, arc, c, draw, f, GLYPHS, k, O, poly, R, ring, rot, sealSpecs
  * sencilla escrita aquí: ningún trazado, imagen ni tipografía de nadie. Las letras son las del alfabeto de
  * marks-data.ts.
  *
- * Una marca solo se pone al lado de su propio nombre, para decir de qué servicio es un movimiento, una cuenta o una
- * conexión. Nunca en lo que es de Faro (cabeceras, tarjetas de permiso, avisos, el icono).
+ * Una marca solo se pone al lado de su propio nombre, para decir de qué servicio es una conexión, un modelo o un
+ * enlace. Nunca en lo que es de Faro (cabeceras, tarjetas de permiso, avisos, el icono).
  */
 
 /** La aguada de una marca lleva más pigmento que la de un objeto: su color es lo que se reconoce. La tinta, casi toda. */

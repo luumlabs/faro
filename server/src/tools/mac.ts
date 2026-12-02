@@ -19,14 +19,14 @@ export const CLOSED_TO_SHELL =
   /(^|[;&|(`]\s*|\bsudo\s+)(\/usr\/bin\/)?security\s+[a-z]|Library\/Keychains|Application(\\?\s|%20)+Support["']?\/+["']?Faro\b|faro\.db|secrets\.enc/im
 /**
  * In automatic mode only what stays closed there (seatbelt.ts faroClosed): the Keychain, Faro's database and secret
- * stores, its Tailscale state, its backups and its models. The rest of Faro's data folder (actual-server/, media, logs) is open.
+ * stores, its Tailscale state, its backups and its models. The rest of Faro's data folder (media, logs) is open.
  */
 export const CLOSED_TO_SHELL_AUTO =
   /(^|[;&|(`]\s*|\bsudo\s+)(\/usr\/bin\/)?security\s+[a-z]|Library\/Keychains|faro\.db|secrets\.(enc|dev\.json)|Application(\\?\s|%20)+Support["']?\/+["']?(Faro|faro-desktop)["']?\/+["']?(tailscale|backups|models)\b/im
 const CLOSED_NOTE =
-  'La terminal de Faro no puede entrar en el Llavero ni en la carpeta de datos de Faro (están cerrados a propósito): el comando fallaría aunque tu persona lo aprobara, así que no se lo pido. Lo de Faro se hace con sus herramientas (memoria, tareas, actual_status y actual_setup para Actual, los ajustes). '
+  'La terminal de Faro no puede entrar en el Llavero ni en la carpeta de datos de Faro (están cerrados a propósito): el comando fallaría aunque tu persona lo aprobara, así que no se lo pido. Lo de Faro se hace con sus herramientas (memoria, tareas, los ajustes). '
 const CLOSED_NOTE_AUTO =
-  'En modo automático la terminal llega a toda la carpeta personal de tu persona, también a la de datos de Faro (actual-server/ de Actual incluida), salvo lo que rompería Faro o le pediría su contraseña de la Mac: faro.db, secrets.enc, tailscale/, backups/, models/ y el Llavero. Este comando toca algo de eso: fallaría igual, así que no lo ejecuté ni se lo pido. Lo de Faro se hace con sus herramientas (memoria, tareas, actual_status y actual_setup para Actual, los ajustes). '
+  'En modo automático la terminal llega a toda la carpeta personal de tu persona, también a la de datos de Faro, salvo lo que rompería Faro o le pediría su contraseña de la Mac: faro.db, secrets.enc, tailscale/, backups/, models/ y el Llavero. Este comando toca algo de eso: fallaría igual, así que no lo ejecuté ni se lo pido. Lo de Faro se hace con sus herramientas (memoria, tareas, los ajustes). '
 
 const REDIRECT_OP_RE = /^(?:\d?&)?>>?\|?$/
 const REDIRECT_PREFIX_RE = /^(?:\d?&)?>>?\|?(.+)$/
@@ -78,7 +78,7 @@ export function closedToShell(command: string, mode: Autonomy, dataDir?: string)
 
 /** Where passwords are, for an agent tempted to read one from the terminal. */
 export const PASSWORDS_NOTE =
-  'Las contraseñas no se leen desde la terminal. Las de Faro (las de Actual, los proveedores, el cofre) están cifradas dentro de Faro, no en el Llavero, y ningún comando las lee: para Actual usa actual_status y actual_setup. Si tu persona quiere ver una contraseña suya, no la leas tú: la ve ella en su gestor. Si ese gestor es una web (Proton Pass, por ejemplo), ábrele la ficha y pásale el control con browser_handoff. Nunca escribas una contraseña en el chat.'
+  'Las contraseñas no se leen desde la terminal. Las de Faro (los proveedores, el cofre) están cifradas dentro de Faro, no en el Llavero, y ningún comando las lee. Si tu persona quiere ver una contraseña suya, no la leas tú: la ve ella en su gestor. Si ese gestor es una web (Proton Pass, por ejemplo), ábrele la ficha y pásale el control con browser_handoff. Nunca escribas una contraseña en el chat.'
 
 /*
  * Computer use on the Mac lives in computer.ts (the resident macctl engine, Codex-style). This file keeps the

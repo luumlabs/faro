@@ -1,5 +1,5 @@
 // The chat's charts, tables and slides (chat/Visual.tsx, chat/Chart.tsx, chat/Deck.tsx and chat/plot/).
-// What Money shares is in explorar.*; chat.verLosNumeros, chat.ocultarLosNumeros, chat.verGrande, chat.cerrar,
+// Exploring a chart is in explorar.*; chat.verLosNumeros, chat.ocultarLosNumeros, chat.verGrande, chat.cerrar,
 // chat.anterior, chat.siguiente, chat.diapositivaDe and the chat.v* columns are reused.
 export default {
   // The slip, and what the live region says.

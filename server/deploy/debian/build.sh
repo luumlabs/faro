@@ -32,7 +32,7 @@ case "$kind" in
 esac
 cp --remove-destination "$runtime" "$root/opt/faro/bin/node"
 install -m 0644 "$license" "$root/opt/faro/Node-LICENSE"
-"$root/opt/faro/bin/node" -e 'const load = require("node:module").createRequire("/package/opt/faro/server/dist/faro-server.js"); const db = load("better-sqlite3")(":memory:"); if (db.prepare("SELECT 42 AS value").get().value !== 42) process.exit(1); db.close()'
+"$root/opt/faro/bin/node" -e 'const { DatabaseSync } = require("node:sqlite"); const db = new DatabaseSync(":memory:"); if (db.prepare("SELECT 42 AS value").get().value !== 42) process.exit(1); db.close()'
 ln -s /opt/faro/bin/faro-server "$root/usr/bin/faro-server"
 install -m 0644 /packaging/faro-server.service "$root/usr/lib/systemd/user/faro-server.service"
 install -m 0644 /packaging/faro-server-health.service /packaging/faro-server-health.timer "$root/usr/lib/systemd/user/"

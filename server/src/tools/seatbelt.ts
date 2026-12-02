@@ -23,7 +23,7 @@ import { guardLaunch } from './app-launch.ts'
  * It cannot tell apart remote addresses other than this Mac, so it does not keep a box off the local network.
  *
  * The agents' terminal in automatic mode (the person's choice: «tu Mac entera») uses a wider scope, `home`: it reads
- * and writes anywhere in her home folder, Faro's data folder included (Actual's `actual-server/`), and only what
+ * and writes anywhere in her home folder, Faro's data folder included, and only what
  * would corrupt Faro or pop a macOS password dialog stays closed (faroClosed: faro.db*, secrets.enc, the Tailscale
  * state, the backups, the Keychain files and the Keychain service); Faro's runtimes are read and run, never changed.
  *
@@ -124,12 +124,6 @@ export interface SandboxPolicy {
   keychain?: boolean
   /** Faro's own ports, always closed. Defaults to faroPorts(). */
   ports?: number[]
-  /**
-   * A local server in the box (Actual): the one port it may listen on; a bind to any other port is refused. Seatbelt
-   * pins the port, not the interface (it lets the wildcard address through): binding to 127.0.0.1 is the server's
-   * own setting, which the caller checks.
-   */
-  listen?: number
   /**
    * false: the box cannot hand work to processes outside it: no asking macOS to open an app or a document
    * (LaunchServices: `open x.app`, `open x.command`, lsregister) and no Apple Events (osascript, Shortcuts). What
@@ -321,7 +315,7 @@ export interface FaroClosed {
  * backups, the models it runs: what a swapped dictation model «hears» is sent as her message, the key that signs its
  * updates) or pop a macOS password dialog (the Keychain). Its runtimes are only closed to writes: Faro's own
  * connectors run them with the Keychain and open writes, so a swapped binary would get both. Everything else in her
- * home, Faro's data folder included (Actual's actual-server/), is open to the terminal there.
+ * home, Faro's data folder included, is open to the terminal there.
  */
 export function faroClosed(dataDir: string, home = homedir()): FaroClosed {
   const dirs = faroDataDirs(dataDir, home)
@@ -501,11 +495,6 @@ function finish(lines: string[], policy: SandboxPolicy): string {
   if (policy.network === 'none') lines.push('(deny network*)')
   else if (policy.network === 'internet') lines.push('(deny network-outbound (remote ip "localhost:*"))')
   else for (const port of ports) lines.push(`(deny network-outbound (remote ip "localhost:${port}"))`)
-  if (policy.listen !== undefined) {
-    const port = policy.listen
-    if (!Number.isInteger(port) || port < 1024 || port > 65535 || ports.includes(port)) throw new Error('Puerto inválido para la caja de seguridad')
-    lines.push('(deny network-bind)', `(allow network-bind (local ip "localhost:${port}"))`)
-  }
   return `${lines.join('\n')}\n`
 }
 

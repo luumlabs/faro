@@ -43,7 +43,7 @@ const FOOT = 10
 const feather = (across: number) => Math.min(16, Math.max(6, across * 0.25))
 /** A round glow on a loose point (scatter). */
 const GLOW = 26
-/** The lantern's own glow round a datum on a line (Finanzas §3.1: a circle of 11, .7 → 0). */
+/** The lantern's own glow round a datum on a line: a circle of 11, .7 → 0. */
 const LANTERN = 11
 /** How far past a ring's outer edge its light reaches. */
 const RIM = 16

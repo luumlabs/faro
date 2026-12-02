@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
 
 /*
  * The width a drawing has to draw in, in whole pixels: measured before the first paint, and again whenever its box
- * changes (the column, the window, a sheet seen large). The charts of the chat draw to this width, and Finanzas' will:
+ * changes (the column, the window, a sheet seen large). The charts of the chat draw to this width, and only to it:
  * never to the window's, since `100vw` counts the Mac's scroll bar and the page would scroll sideways.
  */
 

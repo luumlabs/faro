@@ -1,11 +1,8 @@
 import collaboration from './collaboration.ts'
-import financeReview from './financeReview.ts'
+import financeFarewell from './financeFarewell.ts'
 import calendar from './calendar.ts'
 import computerLive from './computerLive.ts'
-import banking from './banking.ts'
-import bankingProviders from './bankingProviders.ts'
 // English: the same keys as Spanish, checked by TypeScript (Mirror) and by test/i18n.test.ts.
-import actualInstall from './actualInstall.ts'
 import agentTools from './agentTools.ts'
 import agentSuggest from './agentSuggest.ts'
 import agents from './agents.ts'
@@ -29,8 +26,6 @@ import conversations from './conversations.ts'
 import core from './core.ts'
 import create from './create.ts'
 import dispatch from './dispatch.ts'
-import finance from './finance.ts'
-import financeTools from './financeTools.ts'
 import forget from './forget.ts'
 import http from './http.ts'
 import macTools from './macTools.ts'
@@ -75,12 +70,9 @@ import settings from './settings.ts'
 
 export default {
   collaboration,
-  financeReview,
+  financeFarewell,
   calendar,
   computerLive,
-  banking,
-  bankingProviders,
-  actualInstall,
   agentTools,
   agentSuggest,
   agents,
@@ -104,8 +96,6 @@ export default {
   core,
   create,
   dispatch,
-  finance,
-  financeTools,
   forget,
   http,
   macTools,

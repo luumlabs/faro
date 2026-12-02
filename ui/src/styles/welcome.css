@@ -286,7 +286,7 @@
 }
 
 @media (max-width: 720px) {
-  /* El mismo titular que la Bitácora y Finanzas en el iPhone. */
+  /* El mismo titular que la Bitácora en el iPhone. */
   .wl-title {
     font-size: 1.875rem;
   }

@@ -104,7 +104,6 @@ export class Base {
       computer: { held: null },
       handoffs: [],
       codes: {},
-      finance: null,
       network: null,
       settings: { onboarding: 'done', lang: 'es', locale: 'es-ES' },
       memory: {},

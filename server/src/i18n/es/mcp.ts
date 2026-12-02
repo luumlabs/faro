@@ -13,6 +13,7 @@ export default {
   aliasDenied: 'Dos acciones pueden compartir el nombre de una regla «Nunca». Revisa esa regla antes de reconectar.',
   toolUnavailable: 'La herramienta {name} ya no está conectada.',
   toolPermissionChanged: 'Ya no tienes permiso para usar esta acción del conector.',
+  soloElAgentePrincipal: 'Este conector lleva las cuentas y los movimientos de tu persona: solo su agente principal puede usarlo.',
   invalidArguments: 'Los argumentos no coinciden con lo que acepta esta acción del conector.',
   invalidResult: 'La respuesta del conector no coincide con su contrato.',
   accessRenewed: 'El acceso del conector había caducado y ya lo renové. La acción no se ejecutó: puedes pedirla de nuevo.',

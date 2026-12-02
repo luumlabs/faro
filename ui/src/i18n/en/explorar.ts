@@ -1,4 +1,4 @@
-// Exploring a chart with the lighthouse's light (ui/src/explore and components/explore): shared by the chat and Money.
+// Exploring a chat's chart with the lighthouse's light (ui/src/explore and components/explore).
 export default {
   // A chart is one tab stop; this is what the screen reader says on reaching it.
   grafica: 'A chart you can explore',

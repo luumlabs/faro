@@ -1,15 +1,12 @@
 {
   "registrySnapshot": "2026-11-30T23:00:00Z",
-  "lockSha256": "4f96cb67f5d594a59078cd2fa7322ce3374d94409ffab8a3928319145c4a931f",
+  "lockSha256": "5493cba69869879cb1077e13b0fd141c436535154208e181e4e8653b9684c76a",
   "overrides": {
-    "@bufbuild/protobuf": "2.16.0",
     "@hono/node-server": "2.1.6",
     "@huggingface/jinja": "0.5.13",
     "@simple-git/argv-parser": "3.0.0",
-    "better-sqlite3": "13.0.3",
     "cross-spawn": "7.0.6",
     "encodeurl": "2.0.1",
-    "es-toolkit": "1.53.1",
     "express-rate-limit": "8.7.2",
     "graceful-fs": "4.2.11",
     "hono": "4.13.16",

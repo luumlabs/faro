@@ -1,4 +1,4 @@
-// Explorar una gráfica con la luz del faro (ui/src/explore y components/explore): lo común al chat y a Finanzas.
+// Explorar una gráfica del chat con la luz del faro (ui/src/explore y components/explore).
 export default {
   // Una gráfica es un solo alto del tabulador; esto es lo que dice el lector de pantalla al llegar.
   grafica: 'Gráfica que se puede recorrer',

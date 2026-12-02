@@ -75,11 +75,6 @@ export interface DesktopBridge {
   setBadge?(count: number): void
   claudeLogin?(): Promise<boolean>
   openExternal(url: string): void
-  /**
-   * Actual inside Faro, beside the chat (desktop/src/actual-view.ts), at a place of it; signed in by the main process,
-   * never through the page. Absent on an app built before it.
-   */
-  openActual?(o?: { place?: 'presupuesto' | 'cuentas' | 'nueva-cuenta' | 'banco' | 'importar'; step?: string }): Promise<{ opened: boolean; updated: boolean }>
   /** The Mac's preferred languages (BCP 47) and its region locale, for «Idioma: Como tu Mac». */
   languages?: string[]
   locale?: string

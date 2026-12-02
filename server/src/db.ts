@@ -93,21 +93,13 @@ export const SIDE_TABLES = `
   CREATE TRIGGER IF NOT EXISTS vault_removal_item_cleanup BEFORE DELETE ON vault_items BEGIN
     DELETE FROM vault_edit_proposals WHERE json_extract(payload, '$.decision') IS NULL AND EXISTS (SELECT 1 FROM json_each(payload, '$.removals') WHERE json_extract(value, '$.id') = OLD.id);
   END;
-  CREATE TABLE IF NOT EXISTS banking_review_research (
-    conversation_id TEXT NOT NULL, fingerprint TEXT NOT NULL, merchant_hash TEXT NOT NULL,
-    url_hash TEXT NOT NULL, created_at TEXT NOT NULL,
-    PRIMARY KEY (conversation_id, fingerprint, merchant_hash, url_hash)
-  );
-  -- Only fingerprints, counts and lifecycle metadata; financial contents stay in banking.sealed.
-  CREATE TABLE IF NOT EXISTS banking_reviews (
-    id TEXT PRIMARY KEY, snapshot TEXT NOT NULL UNIQUE, agent_id TEXT NOT NULL,
-    conversation_id TEXT NOT NULL, state TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
-    attempt_pending INTEGER NOT NULL DEFAULT 0, attempt_classified INTEGER NOT NULL DEFAULT 0,
-    total INTEGER NOT NULL DEFAULT 0, pending INTEGER NOT NULL DEFAULT 0, classified INTEGER NOT NULL DEFAULT 0,
-    ask_id TEXT, answer_attempts INTEGER NOT NULL DEFAULT 0, answer_retry_at TEXT, questions TEXT NOT NULL DEFAULT '[]', choices TEXT NOT NULL DEFAULT '{}',
-    token TEXT, lease_until TEXT, retry_at TEXT, reason TEXT,
-    created_at TEXT NOT NULL, updated_at TEXT NOT NULL, reviewed_at TEXT
-  );
+  -- Finanzas left Faro (1 Dec 2026): the tables of its review of her movements leave the installs that had them. What
+  -- they pointed at is handled by services/finance-farewell.ts, which reads none of them: the settings go; the review's
+  -- chat and its questions stay hers, with only what was provably Finanzas' turned into notes.
+  DROP TABLE IF EXISTS banking_review_research;
+  DROP TABLE IF EXISTS banking_reviews;
+  DROP TABLE IF EXISTS banking_review_answer_receipts;
+  DROP TABLE IF EXISTS ask_followups;
   -- start_ms, end_ms: the span of instants the record's events fall in (calendarRecordSpan), so a read of a range takes
   -- the records that meet it (services/internal-calendar.ts). The default is the open span: read for every range.
   -- A database made before has none of them: Db.spanCalendar adds them (the index too) and fills them.
@@ -119,16 +111,6 @@ export const SIDE_TABLES = `
   CREATE TABLE IF NOT EXISTS calendar_event_receipts (
     request_id TEXT PRIMARY KEY, draft_hash TEXT NOT NULL, state TEXT NOT NULL CHECK(state IN ('pending','saved')),
     event_id TEXT, occurrence TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
-  );
-  -- One immutable continuation per answered question; holds only IDs and its exact answer revision.
-  CREATE TABLE IF NOT EXISTS banking_review_answer_receipts (
-    ask_id TEXT PRIMARY KEY REFERENCES asks(id) ON DELETE CASCADE,
-    agent_id TEXT NOT NULL, conversation_id TEXT NOT NULL, answer_at TEXT NOT NULL
-  );
-  CREATE TABLE IF NOT EXISTS ask_followups (
-    ask_id TEXT PRIMARY KEY REFERENCES asks(id) ON DELETE CASCADE,
-    previous_ask_id TEXT UNIQUE REFERENCES asks(id) ON DELETE SET NULL,
-    answer_at TEXT NOT NULL
   );
   CREATE TABLE IF NOT EXISTS ask_reply_policy (
     ask_id TEXT PRIMARY KEY REFERENCES asks(id) ON DELETE CASCADE,

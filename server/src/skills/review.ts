@@ -180,7 +180,7 @@ export function reviewBlocked(app: App, conversation: Conversation, error?: stri
   } catch {
     return 'agent'
   }
-  if (!toolsFor(app, agent, { conversationId: conversation.id }).some((t) => t.name === 'skill_manage')) return 'no skills'
+  if (!toolsFor(app, agent).some((t) => t.name === 'skill_manage')) return 'no skills'
   const task = conversation.kind === 'delegation' ? lastTask(db, conversation) : undefined
   // Her «Nunca» or «Preguntar» on memory (or on everything) turns background learning off too, without asking.
   if (app.policy.evaluate(agent.id, SKILL_MANAGE_ACTION, conversation.tainted, [], task?.chain ?? []).effect !== 'allow') return 'rules'

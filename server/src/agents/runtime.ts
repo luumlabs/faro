@@ -1499,10 +1499,10 @@ export class Runtime {
    * The ledger of what Faro does without her (background_runs): one row for every turn that is part of something
    * Faro started by itself. What it was, how long, how many steps, what it cost and whether it told or asked her
    * anything; never what it said. Until then only passes were written down (services/vigia.ts backgroundRun, which
-   * still writes its own): the finance review was most of what Faro spent by itself, and it was in no count at all.
+   * still writes its own), and what else Faro spent by itself was in no count at all.
    *
-   * Whoever starts such work says what it is (`opts.alone`: a routine, the morning summary, a look of the finance
-   * review, work handed to another agent by one of those), and it travels with the work: a turn that goes on with
+   * Whoever starts such work says what it is (`opts.alone`: a routine, the morning summary, work handed to another
+   * agent by one of those), and it travels with the work: a turn that goes on with
    * it later (past the step ceiling, a result coming back, a step nobody answered) is `more` — cost of the same
    * work, not another time Faro woke. Where a turn runs says nothing: what she writes in a routine's conversation
    * is hers, and so is what follows a step she approved or a question she answered.
@@ -1641,7 +1641,7 @@ export class Runtime {
     void app.memory.warm().catch(() => undefined)
     let reasoning = effort(this.reasoningFor(agent, info, !!opts.background))
     this.reasoningUsed.set(conversationId, reasoning)
-    let tools = toolsFor(app, agent, { conversationId, task: opts.task })
+    let tools = toolsFor(app, agent)
     let toolSpecs = specs(tools)
     const signal = opts.signal ?? new AbortController().signal
     // The memory part of the system prompt is frozen per conversation so the cached prefix survives new
@@ -1936,8 +1936,6 @@ export class Runtime {
       said.push({ text: asked.content, tools: [] })
       answered = true
     }
-    // One Finance-specific correction of a premature final reply, paid from this pass's ordinary budget.
-    let financeRecoveryUsed = false
     // Every message the person sent gets an answer, even when stopped before the model said anything.
     let noted = false
     const stopped = () => {
@@ -1958,8 +1956,7 @@ export class Runtime {
     const decodedPictures = new Map<string, Picture | null>()
     const readHistory = async () => {
       keepTold()
-      const messages = await app.conversations.providerHistory(conversation, vision, Infinity, agent.provider, false, decodedPictures)
-      return app.financeReview?.modelHistory(conversationId, messages, { messageId: opened.id, humanMessageId: ctx.humanMessageId }) ?? messages
+      return app.conversations.providerHistory(conversation, vision, Infinity, agent.provider, false, decodedPictures)
     }
     const releaseProtection = () => releaseProtectedScope(ctx)
     signal.addEventListener('abort', releaseProtection, { once: true })
@@ -1998,9 +1995,7 @@ export class Runtime {
           app.conversations.add(conversationId, {
             role: 'user',
             content: opts.pass
-              ? app.financeReview?.ownsConversation(conversationId)
-                ? '(Te quedan dos pasos en esta revisión financiera. Guarda sólo categorías respaldadas y, si investigaste dudas reales, agrúpalas con finance_ask. Para una pregunta nueva omite followUpOf; para continuar una respondida usa el vínculo vigente y todos sus remanentes. No preguntes por páginas no leídas ni por errores técnicos. Si faltan lecturas o evidencia, conserva los pendientes y termina con un resumen fiel: el servicio retomará el recorrido. Leer no equivale a clasificar.)'
-                : '(Te quedan dos pasos en esta pasada: termina ahora. Lo que ella deba saber, notify_user o ask_person; si hace falta seguir mirando, apúntate un plan_check. Si no hay nada, responde NADA.)'
+              ? '(Te quedan dos pasos en esta pasada: termina ahora. Lo que ella deba saber, notify_user o ask_person; si hace falta seguir mirando, apúntate un plan_check. Si no hay nada, responde NADA.)'
               : opts.task
                 ? '(Te quedan dos pasos en este encargo: termina ahora con un resumen breve de lo que hiciste y lo que falta; quien te lo encargó decide si sigues.)'
                 : '(Te quedan dos pasos en este turno: termina ahora con un resumen breve de lo que hiciste y lo que falta. Si queda trabajo, dilo: tu persona te dirá «sigue» y continuarás aquí mismo.)',
@@ -2009,7 +2004,7 @@ export class Runtime {
             meta: { turnOf },
           })
         conversation = app.conversations.get(conversationId)
-        // Her bank data reached this chat during the turn (Finanzas read her movements): what she keeps for chats that
+        // Her bank data reached this chat during the turn (a finance connector read her movements): what she keeps for chats that
         // carry it (her money rules, pinned memories, notebook lines, skills, standing instructions) is in the prompt
         // from the next call of this same turn, not one turn late. Its memory part is frozen again: the cache is lost
         // once, as when it is refreshed.
@@ -2276,15 +2271,6 @@ export class Runtime {
             }
             app.conversations.add(conversationId, { role: 'assistant', content: 'La respuesta quedó cortada por su longitud. Dime «sigue» y continúo.', source: 'error' })
           }
-          if (!ending && !financeRecoveryUsed && opts.pass && !opts.task && input.source === 'finance-review' && !TRUNCATED.has(result.finishReason)
-            && passInput < PASS_MAX_INPUT_TOKENS && step < maxSteps - 2 && !signal.aborted) {
-            const recovery = await app.financeReview?.prematureFinal(ctx, this.active.get(conversationId)?.runId).catch(() => null)
-            if (recovery && !signal.aborted) {
-              financeRecoveryUsed = true
-              app.conversations.add(conversationId, { role: 'user', content: recovery, source: 'continue', hidden: true, meta: { turnOf } })
-              continue
-            }
-          }
           answered = true
           break
         }
@@ -2321,7 +2307,7 @@ export class Runtime {
         }
         // A plugin created in this turn is usable right away.
         if (message.toolCalls.some((c) => c.name === 'plugin_create')) {
-          tools = toolsFor(app, agent, { conversationId, task: opts.task })
+          tools = toolsFor(app, agent)
           toolSpecs = specs(tools)
           system = systemPrompt(app, agent, tools, frozen.text, frozen.skills, { bank: bankCarried(app.db, conversationId) })
         }
@@ -2437,8 +2423,7 @@ export class Runtime {
         } else if (opts.pass) {
           // A pass cut at its ceiling did not look at everything: it is not «NADA» (its transcript would be erased and
           // its checks closed as done). It ends as one that did not finish: its transcript stays and its checks are not done.
-          // The finance review has its own way of resuming where it stopped, and ends as before.
-          if (opts.alone !== 'finance') throw new PassCeiling(steps)
+          throw new PassCeiling(steps)
         } else {
           if (progress && progressPersisted) {
             progress.status = 'stopped'
@@ -2498,10 +2483,8 @@ export class Runtime {
   ): Promise<ToolResult> {
     const app = this.app
     const tool = tools.find((t) => t.name === call.name)
-    // A stale call to a schema hidden by the review still gets its authoritative
-    // refusal, rather than suggesting that the person should grant another group.
     // Marked as not done: the line she reads must never say «usé…» for a tool that was not there to run.
-    if (!tool) return { content: app.financeReview?.toolRefusal(call.name, ctx) ?? missingToolNote(app, ctx.agent, call.name), outcome: 'blocked', effect: 'none' }
+    if (!tool) return { content: missingToolNote(app, ctx.agent, call.name), outcome: 'blocked', effect: 'none' }
     // The list is the one the turn started with: a group she switched off in Ajustes since is off from this step on.
     const off = switchedOffNote(app, ctx.agent, tool)
     if (off) return { content: off, outcome: 'blocked', effect: 'none' }
@@ -2524,8 +2507,6 @@ export class Runtime {
     const args: any = tool.name === 'browser_verification' ? (parsed.args.done === true ? { done: true } : {}) : parsed.args
     const collaborationRefusal = app.collaboration?.toolRefusal(ctx, tool.name, args)
     if (collaborationRefusal) return { content: collaborationRefusal }
-    const financeRefusal = app.financeReview?.toolRefusal(tool.name, ctx, args)
-    if (financeRefusal) return { content: financeRefusal }
 
     // Apps that macOS guards with a permission prompt are first used with the person in front of the screen.
     // A morning routine at 08:00 must not be what brings the prompt up.

@@ -56,7 +56,7 @@
 }
 @keyframes wash-gust-far-a {
   0% {
-    transform: translate3d(calc(var(--gust-dir, 1) * var(--gust-span, 1) * 18%), -1.4%, 0) scaleX(1.065);
+    transform: translate3d(calc(var(--gust-dir, 1) * 18%), -1.4%, 0) scaleX(1.065);
     opacity: 0.48;
   }
   26% {
@@ -69,7 +69,7 @@
 }
 @keyframes wash-gust-far-b {
   0% {
-    transform: translate3d(calc(var(--gust-dir, 1) * var(--gust-span, 1) * 18%), -1.4%, 0) scaleX(1.065);
+    transform: translate3d(calc(var(--gust-dir, 1) * 18%), -1.4%, 0) scaleX(1.065);
     opacity: 0.48;
   }
   26% {
@@ -82,7 +82,7 @@
 }
 @keyframes wash-gust-near-a {
   0% {
-    transform: translate3d(calc(var(--gust-dir, 1) * var(--gust-span, 1) * 32%), 2.2%, 0) scaleX(1.12);
+    transform: translate3d(calc(var(--gust-dir, 1) * 32%), 2.2%, 0) scaleX(1.12);
     opacity: 0.36;
   }
   28% {
@@ -95,7 +95,7 @@
 }
 @keyframes wash-gust-near-b {
   0% {
-    transform: translate3d(calc(var(--gust-dir, 1) * var(--gust-span, 1) * 32%), 2.2%, 0) scaleX(1.12);
+    transform: translate3d(calc(var(--gust-dir, 1) * 32%), 2.2%, 0) scaleX(1.12);
     opacity: 0.36;
   }
   28% {
@@ -194,7 +194,7 @@
 }
 @keyframes birds-gust-a {
   from {
-    transform: translate3d(calc(var(--gust-dir, 1) * var(--gust-span, 1) * 9vw), 0, 0);
+    transform: translate3d(calc(var(--gust-dir, 1) * 9vw), 0, 0);
   }
   to {
     transform: translate3d(0, 0, 0);
@@ -202,7 +202,7 @@
 }
 @keyframes birds-gust-b {
   from {
-    transform: translate3d(calc(var(--gust-dir, 1) * var(--gust-span, 1) * 9vw), 0, 0);
+    transform: translate3d(calc(var(--gust-dir, 1) * 9vw), 0, 0);
   }
   to {
     transform: translate3d(0, 0, 0);
@@ -214,10 +214,9 @@
   -webkit-mask-image: linear-gradient(to bottom, #000 54%, transparent);
   mask-image: linear-gradient(to bottom, #000 54%, transparent);
 }
-/* Los pájaros vuelan por el cielo libre, nunca sobre las letras: en las cabeceras de la Bitácora y de Finanzas, junto
-   al faro, a la derecha del texto; en el chat, por el margen a la derecha de la conversación (en el teléfono no hay). */
-.bt-head .sky-birds,
-.fz-head .sky-birds {
+/* Los pájaros vuelan por el cielo libre, nunca sobre las letras: en la cabecera de la Bitácora, junto al faro, a la
+   derecha del texto; en el chat, por el margen a la derecha de la conversación (en el teléfono no hay). */
+.bt-head .sky-birds {
   left: 68%;
   /* Entran y salen de su cielo difuminándose, nunca cortados por el borde de la ventana. */
   -webkit-mask-image: linear-gradient(to right, transparent, #000 14%, #000 80%, transparent);

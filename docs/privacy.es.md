@@ -43,8 +43,7 @@
     push de Apple, la base envía a Apple el token de avisos del dispositivo, un aviso genérico y un contenido cifrado. El
     iPhone o el iPad emparejado puede descifrar el aviso para mostrarlo en la pantalla de bloqueo.
   - las descargas que pides: los modelos de dictado y de búsqueda por significado en la Mac (`bge-m3`) desde Hugging Face, Proton Mail Bridge y, si dices que sí, las
-    herramientas de línea de comandos de Proton Pass y Drive, `uv` para los conectores en Python, el servidor de Actual
-    Budget;
+    herramientas de línea de comandos de Proton Pass y Drive, `uv` para los conectores en Python;
   - la búsqueda de una versión nueva en GitHub que hace la app instalada, cuya firma se comprueba con una clave que la
     app lleva dentro.
 - Faro Server independiente cifra las credenciales que guarda. En macOS y Linux, la ruta predeterminada de su clave es

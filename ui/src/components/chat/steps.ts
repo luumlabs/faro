@@ -58,7 +58,6 @@ export const WORDS: Record<string, Words> = {
   notify: { did: tx('chat.teAviso'), doing: tx('chat.avisandote'), icon: 'bell' },
   ask: { did: tx('chat.consultoAOtroAgente'), doing: tx('chat.consultandoAOtroAgente'), icon: 'chat' },
   shell: { did: tx('chat.usoLaTerminal'), doing: tx('chat.usandoLaTerminal'), icon: 'wrench' },
-  money: { did: tx('chat.revisoTusCuentas'), doing: tx('chat.revisandoTusCuentas'), icon: 'card' },
   image: { did: tx('chat.dibujoUnaImagen'), many: tx('chat.dibujoNImagenes'), doing: tx('chat.dibujando'), icon: 'camera' },
   chart: { did: tx('chat.preparoUnaGrafica'), many: tx('chat.preparoNGraficas'), doing: tx('chat.preparandoUnaGrafica'), icon: 'activity' },
   table: { did: tx('chat.preparoUnaTabla'), many: tx('chat.preparoNTablas'), doing: tx('chat.preparandoUnaTabla'), icon: 'activity' },
@@ -104,7 +103,6 @@ export const WORDS: Record<string, Words> = {
   vault: { did: tx('chat.usoElCofre'), doing: tx('chat.usandoElCofre'), icon: 'vault' },
   calendaredit: { did: tx('chat.cambioTuCalendario'), doing: tx('chat.cambiandoTuCalendario'), icon: 'tasks' },
   attachsave: { did: tx('chat.guardoTuArchivo'), doing: tx('chat.guardandoTuArchivo'), icon: 'attach' },
-  actual: { did: tx('chat.preparoTusFinanzas'), doing: tx('chat.preparandoTusFinanzas'), icon: 'card' },
   other: { did: tx('chat.hizoUnPasoMas'), many: tx('chat.hizoNPasosMas'), doing: tx('chat.trabajando'), icon: 'spark' },
 }
 
@@ -206,11 +204,6 @@ export const TOOL_KIND: Record<string, string> = {
   apple_calendar_events: 'calendar',
   apple_calendar_write: 'event',
   attachment_save: 'attachsave',
-  actual_status: 'actual',
-  actual_setup: 'actual',
-  actual_open: 'actual',
-  actual_screen: 'actual',
-  actual_point: 'actual',
   shell_processes: 'shell',
   shell_stop: 'shell',
   agent_collaborate: 'ask',
@@ -333,9 +326,15 @@ export function picturesOf(s: { args: unknown; result?: { visual?: unknown } }):
   return shown?.kind === 'showimage' ? shown.n : picturesShown(s.args)
 }
 
+/**
+ * Tools Faro no longer has, that a conversation she kept may still show: its own Finanzas and Actual (her money now
+ * reaches it through her connections). A step like any other, said in the generic words, never by its old name.
+ */
+const RETIRED = { names: /^(finance|actual)_/, kind: 'other' } as const
+
 /** A tool's kind of work and its words. A visual tool's kind is what it showed (`shownOf`): `visual` is what its result carries. */
 export function words(name: string, args?: unknown, visual?: unknown): [kind: string, words: Words] {
-  const kind = shownOf(name, args, visual)?.kind ?? listed(TOOL_KIND, name) ?? (name.startsWith('browser_') ? 'browser' : name.startsWith('mac_') ? 'mac' : name.startsWith('finance_') ? 'money' : undefined)
+  const kind = shownOf(name, args, visual)?.kind ?? listed(TOOL_KIND, name) ?? (name.startsWith('browser_') ? 'browser' : name.startsWith('mac_') ? 'mac' : RETIRED.names.test(name) ? RETIRED.kind : undefined)
   if (kind) return [kind, WORDS[kind]!]
   if (name.startsWith('mcp__') || name.startsWith('plugin__')) {
     const known = connectorNames.get(name)
@@ -923,14 +922,6 @@ function describeOperation(s: Step, names: Map<string, ToolName>, done: boolean)
     }
     case 'mac_handoff':
       return { icon: 'handoff', title: vt(tx('chat.esperandoteEnTuMac'), tx('chat.tePasoElControlDeTuMac')), detail: quoted(a.reason, 44) }
-    case 'finance_accounts':
-      return { icon: 'card', title: vt(tx('chat.revisandoTusSaldos'), tx('chat.revisoTusSaldos')) }
-    case 'finance_transactions':
-      return { icon: 'card', title: vt(tx('chat.revisandoTusMovimientos'), tx('chat.revisoTusMovimientos')), detail: a.account ? tx('chat.gramFromWho', { x: q(a.account, 30) }) : undefined }
-    case 'finance_sync':
-      return { icon: 'card', title: vt(tx('chat.sincronizandoTusBancos'), tx('chat.sincronizoTusBancos')) }
-    case 'finance_create_account':
-      return { icon: 'card', title: a.name || a.nombre ? vt(tx('chat.creandoLaCuentaClip', { clip: clip(a.name ?? a.nombre, 30) }), tx('chat.creoLaCuentaClip', { clip: clip(a.name ?? a.nombre, 30) })) : vt(tx('chat.creandoUnaCuenta'), tx('chat.creoUnaCuenta')) }
     case 'proton_connect': {
       // Each step of connecting Proton by talking, said as what it is (server/src/tools/proton.ts).
       const said: Record<string, [string, string]> = {
@@ -942,18 +933,6 @@ function describeOperation(s: Step, names: Map<string, ToolName>, done: boolean)
         desconectar: [tx('chat.protonDesconectando'), tx('chat.protonDesconecto')],
       }
       return { icon: 'plug', title: vt(...(listed(said, a.paso) ?? [tx('chat.protonMirando'), tx('chat.protonMiro')])) }
-    }
-    case 'actual_status':
-      return { icon: 'card', title: vt(tx('chat.mirandoComoEstaActual'), tx('chat.miroComoEstaActual')) }
-    case 'actual_setup':
-      return { icon: 'card', title: vt(tx('chat.preparandoActual'), tx('chat.preparoActual')) }
-    case 'actual_open':
-      return { icon: 'card', title: vt(tx('chat.abriendoActual'), tx('chat.abrioActual')), detail: typeof a.paso === 'string' || typeof a.step === 'string' ? clip(a.paso ?? a.step, 60) : undefined }
-    case 'actual_screen':
-      return { icon: 'card', title: vt(tx('chat.leyendoLaPantallaDeActual'), tx('chat.leyoLaPantallaDeActual')) }
-    case 'actual_point': {
-      const what = a.texto ?? a.text ?? a.label ?? a.elemento
-      return { icon: 'card', title: what ? vt(tx('chat.senalandoteClip', { clip: clip(what, 30) }), tx('chat.teSenaloClip', { clip: clip(what, 30) })) : vt(tx('chat.senalandoteAlgoEnActual'), tx('chat.teSenaloAlgoEnActual')) }
     }
     case 'image_generate':
       return { icon: 'camera', title: vt(tx('chat.dibujandoUnaImagen'), tx('chat.dibujoUnaImagen')), detail: quoted(a.prompt, 50) }

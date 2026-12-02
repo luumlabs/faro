@@ -3,8 +3,6 @@ export default {
   elAgentePrincipalNoSePuede: 'El agente principal no se puede borrar; elige otro como principal primero.',
   tpl_main_name: 'Faro',
   tpl_main_tagline: 'Tu asistente principal',
-  tpl_finance_name: 'Finanzas',
-  tpl_finance_tagline: 'Saldos, gastos y alertas',
   tpl_shopping_name: 'Compras',
   tpl_shopping_tagline: 'Busca, compara y compra',
   tpl_research_name: 'Investigador',

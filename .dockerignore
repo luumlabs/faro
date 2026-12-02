@@ -9,7 +9,6 @@
 !THIRD_PARTY_NOTICES.md
 !desktop/package.json
 !desktop/build/icon.png
-!desktop/licenses/GPL-3.0.txt
 !mobile/package.json
 !mobile/plugins/faro-secure/package.json
 !mobile/plugins/faro-tailscale/package.json
@@ -44,12 +43,9 @@ native/tsnet/*_test.go
 !server/src/services/connector-preload/keys.cjs
 !server/src/services/connector-preload/sitecustomize.py
 !server/scripts/build-proton.mjs
-!server/scripts/bundled-licenses.mjs
 !server/scripts/clean-package-metadata.mjs
-!server/scripts/vendor.mjs
 !server/scripts/prepare-linux-dependencies.mjs
 !server/licenses/packages.json
-!server/licenses/packages/*.txt
 !server/licenses/LICENSE-*
 !server/licenses/ThirdPartyNotices-*.txt
 

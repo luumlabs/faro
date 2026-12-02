@@ -450,7 +450,7 @@ export function openChat() {
   opener?.('faro')
 }
 
-/** The shell says how to go to one of the three places (App.tsx). */
+/** The shell says how to go to one of the two places (App.tsx). */
 export function setOpener(fn: Opener | undefined) {
   opener = fn
 }

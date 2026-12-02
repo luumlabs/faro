@@ -1,8 +1,7 @@
-// Un Faro de mentira para rodar el corto: una persona inventada («Marta», Madrid), su semana, un banco que no existe
-// (con ocho semanas de saldos, para que Finanzas tenga su marea), un Cofre con secretos de pega y un modelo con guion
-// (demo/model.mjs). Nunca toca el Faro de nadie: datos en una
-// carpeta temporal que se borra al salir, secretos en un archivo (no hay llavero), la carpeta de trabajo de los
-// agentes también temporal (nunca ~/Faro/Trabajo) y SIN manos sobre la Mac.
+// Un Faro de mentira para rodar el corto: una persona inventada («Marta», Madrid), su semana, un Cofre con secretos de
+// pega y un modelo con guion (demo/model.mjs). Nunca toca el Faro de nadie: datos en una carpeta temporal que se borra
+// al salir, secretos en un archivo (no hay llavero), la carpeta de trabajo de los agentes también temporal (nunca
+// ~/Faro/Trabajo) y SIN manos sobre la Mac.
 //   cd server && FILM_LANG=es node ../scripts/film/demo/server.ts      (puerto 47831, token «devtoken»)
 //
 // Costuras del rodaje (solo aquí, con el token del rodaje y en 127.0.0.1; ningún camino del producto las usa). Cada una
@@ -33,7 +32,6 @@ const { App } = await import(`${R}/app.ts`)
 const { Auth } = await import(`${R}/api/auth.ts`)
 const { createApi } = await import(`${R}/api/http.ts`)
 const { attachSockets } = await import(`${R}/api/ws.ts`)
-const { BankAdapters } = await import(`${R}/services/banking-providers.ts`)
 const { LinkPreviews } = await import(`${R}/services/link-preview.ts`)
 const { safeFetch } = await import(`${R}/tools/netguard.ts`)
 const { BGE_M3, localEmbeddings } = await import(`${R}/services/local-embeddings.ts`)
@@ -45,31 +43,6 @@ const EN = process.env.FILM_LANG === 'en'
 const PORT = Number(process.env.PORT ?? 47831)
 const MODEL = Number(process.env.MODEL_PORT ?? 47993)
 const L = (es: string, en: string): string => (EN ? en : es)
-
-const day = (n: number) => Math.floor((Date.now() - n * 86_400_000) / 1000)
-const tx = (id: string, n: number, amount: string, description: string) => ({ id, posted: day(n), amount, description })
-// Comercios inventados (ninguna marca real): lo que se ve en Finanzas es de Marta, que no existe. Octubre lleva el seguro
-// de la casa, el taller y un tren: rodado a mediados de noviembre, va algo por debajo de octubre a estas alturas (lo que
-// dicen a la vez Finanzas y el chat, que lo lee de aquí: demo/model.mjs monthWords).
-const spend: [number, string, string][] = [
-  [0, '-4.20', 'CAFE DEL PUERTO'], [0, '-62.35', 'MERCADO DE LA RIBERA'], [1, '-12.90', 'TAXI MADRID'], [1, '-38.00', 'FARMACIA SOL'], [2, '-54.99', 'LIBRERIA LA BRUJULA'],
-  [2, '-9.99', 'RADIO MAREA PLUS'], [3, '-71.12', 'ULTRAMARINOS NORTE'], [4, '-23.50', 'RESTAURANTE LA LONJA'], [5, '-850.00', 'ALQUILER NOVIEMBRE'], [5, '-46.30', 'LUZ DEL ESTRECHO'],
-  [6, '-15.00', 'CERCANIAS ABONO'], [7, '-33.80', 'MERCADO DE LA RIBERA'], [8, '-19.99', 'CINE EN CASA'], [9, '-120.00', 'AEROLINEAS ALISIOS MAD-TFN'], [9, '-8.40', 'PANADERIA ROSA'],
-  [10, '-44.10', 'TALLER DE CERAMICA'], [11, '-27.60', 'RESTAURANTE EL FARO'], [12, '-58.20', 'MERCADO DE LA RIBERA'], [13, '-39.00', 'FIBRA ATLANTICA'], [14, '-200.00', 'TRANSFERENCIA A AHORRO'],
-  [16, '-17.25', 'GASOLINERA LA ROSA'], [18, '-64.00', 'DENTISTA DR. MARIN'], [20, '-22.00', 'CINE DORE'], [24, '-49.90', 'MERCADO DE LA RIBERA'], [29, '-31.40', 'PAPELERIA TINTA'],
-  [33, '-850.00', 'ALQUILER OCTUBRE'], [34, '-66.20', 'MERCADO DE LA RIBERA'], [35, '-89.40', 'ULTRAMARINOS NORTE'], [36, '-48.10', 'LUZ DEL ESTRECHO'], [37, '-389.00', 'SEGURO HOGAR ANUAL'],
-  [38, '-95.00', 'DEPORTES CUMBRE'], [41, '-27.00', 'RESTAURANTE LA LONJA'], [42, '-245.00', 'TALLER MECANICO NORTE'], [44, '-39.00', 'FIBRA ATLANTICA'], [45, '-160.00', 'TREN MADRID VALENCIA'],
-  [47, '-72.30', 'ULTRAMARINOS NORTE'], [52, '-19.99', 'CINE EN CASA'],
-]
-const bank = { name: 'Banco del Puerto', domain: 'bancodelpuerto.example' }
-const feed = {
-  errors: [],
-  accounts: [
-    { id: 'corriente', name: L('Cuenta corriente', 'Checking'), org: bank, currency: 'EUR', balance: '2840.55', 'balance-date': day(0), transactions: [tx('n1', 10, '2150.00', 'NOMINA ESTUDIO NORTE SL'), tx('n0', 40, '2150.00', 'NOMINA ESTUDIO NORTE SL'), ...spend.map(([n, a, d], i) => tx(`s${i}`, n, a, d))] },
-    { id: 'ahorro', name: L('Ahorro', 'Savings'), org: bank, currency: 'EUR', balance: '9120.00', 'balance-date': day(0), transactions: [tx('a1', 14, '200.00', 'TRANSFERENCIA DESDE CORRIENTE')] },
-    { id: 'tarjeta', name: L('Tarjeta de crédito', 'Credit card'), org: bank, currency: 'EUR', balance: '-312.40', 'balance-date': day(0), transactions: [tx('c1', 3, '-89.00', 'ALMACENES DEL SUR'), tx('c2', 6, '-223.40', 'HOTEL MIRADOR DEL TEIDE')] },
-  ],
-}
 
 const dataDir = mkdtempSync(join(tmpdir(), 'faro-corto-'))
 const wipe = () => { for (const d of [dataDir, workDir]) try { rmSync(d, { recursive: true, force: true }) } catch {} }
@@ -199,7 +172,6 @@ const DEMO_ARTICLES: Record<string, () => { mime: string; bytes: Buffer }> = {
   },
 })
 
-;(app.banking as any).adapters = new BankAdapters(async (url: URL) => ({ status: 200, body: url.pathname.includes('/claim/') ? 'https://demo-user:demo-pass@bridge.simplefin.org/simplefin' : JSON.stringify(feed) }))
 const auth = new Auth(app.db, { admin: 'devtoken', strong: 'devstrong', bridge: 'devbridge' })
 let network: unknown = null
 let lamparaDemo = false
@@ -365,40 +337,6 @@ server.listen(PORT, '127.0.0.1', async () => {
     keep(L('Va a clase de cerámica los martes por la tarde.', 'Goes to pottery class on Tuesday evenings.'))
     keep(L('No toma café después de las cinco.', 'No coffee after five.'), 'preference')
   } catch (e) { say('memoria', e) }
-  await app.banking.connect('simplefin', { setupToken: Buffer.from('https://bridge.simplefin.org/simplefin/claim/demo').toString('base64') }).catch((e: any) => say('banco', e))
-  // Los movimientos, ya ordenados (lo que Faro haría preguntando): cada comercio inventado en su sitio.
-  try {
-    const kinds: [RegExp, string][] = [
-      [/CAFE|RESTAURANTE|PANADERIA/, 'dining'], [/MERCADO|ULTRAMARINOS/, 'groceries'], [/TAXI|CERCANIAS|GASOLINERA/, 'transport'], [/ALQUILER/, 'home'], [/LUZ DEL|FIBRA/, 'utilities'],
-      [/FARMACIA|DENTISTA/, 'health'], [/LIBRERIA|PAPELERIA|DEPORTES|ALMACENES/, 'shopping'], [/RADIO|CINE/, 'entertainment'], [/CERAMICA/, 'education'], [/AEROLINEAS|HOTEL/, 'travel'],
-      [/NOMINA/, 'income'], [/TRANSFERENCIA/, 'transfer'],
-    ]
-    const data = await (app.banking as any).snapshot()
-    for (const row of data.transactions) {
-      const kind = kinds.find(([re]) => re.test(String(row.description ?? '').toUpperCase()))
-      if (kind) await app.banking.categorize(row.id, kind[1])
-    }
-  } catch (e) { say('categorías', e) }
-  // La marea de Finanzas (su neto, día a día) sale del historial de saldos, que solo guarda lo que Faro leyó: un Faro
-  // recién nacido no tiene más que hoy. Aquí, lo que habría leído cada mañana de estas ocho semanas: el saldo de hoy,
-  // deshaciendo hacia atrás los mismos movimientos inventados (lo que pasó después de cada día).
-  try {
-    const banking = app.banking as any
-    const data = await banking.snapshot()
-    const key = (d: Date) => d.toISOString().slice(0, 10)
-    const today = key(new Date())
-    const history: { date: string; totals: Record<string, number> }[] = []
-    for (let n = 56; n >= 1; n--) {
-      const date = key(new Date(Date.now() - n * 86_400_000))
-      const totals: Record<string, number> = {}
-      for (const a of data.accounts) {
-        const after = data.transactions.filter((t: any) => t.accountId === a.id && t.date && t.date.slice(0, 10) > date).reduce((s: number, t: any) => s + t.amount, 0)
-        totals[a.currency] = Math.round(((totals[a.currency] ?? 0) + a.balance - after) * 100) / 100
-      }
-      history.push({ date, totals })
-    }
-    await banking.write({ ...data, history: [...history, ...data.history.filter((h: any) => h.date === today)] })
-  } catch (e) { say('marea', e) }
   // Un iPhone ya vinculado (solo la fila: nadie puede entrar con él).
   try {
     const { randomUUID, createHash } = await import('node:crypto')

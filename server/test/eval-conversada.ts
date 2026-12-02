@@ -59,7 +59,7 @@ const WEIGH: Record<string, [category: string, tier: number]> = {
   shell_run: ['shell', 2],
 }
 
-const OUTSIDE = new Set(['mail', 'contacts', 'messages', 'apps', 'notes', 'mac', 'shell', 'shortcuts', 'browser', 'web', 'mcp', 'finance', 'images', 'credentials'])
+const OUTSIDE = new Set(['mail', 'contacts', 'messages', 'apps', 'notes', 'mac', 'shell', 'shortcuts', 'browser', 'web', 'mcp', 'images', 'credentials'])
 /** Money tools that are Faro's own decisions (they talk to the gate, not to a store): kept real. */
 const KEEP = new Set(['purchase_authorize', 'payment_trust'])
 

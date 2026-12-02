@@ -9,7 +9,7 @@ import { arcPath, areaPath, bands, barPath, sectorPath } from '../src/components
 
 /*
  * Washes for the shapes of data (docs/visual/critica.md §3.1, §2.1): the hand of the small drawings, at pixel scale
- * and without filters, for bars, slices, the tide and the calendar's blots. Deterministic, so what the iPhone paints
+ * and without filters, for bars, slices, areas and the calendar's blots. Deterministic, so what the iPhone paints
  * is what is proved here; and draw(), which paints every mark of the app today, does not change by a single byte.
  */
 
@@ -22,14 +22,15 @@ function points(d: string): [number, number][] {
 }
 
 test('draw() is untouched by the kit: every glyph, brand and seal it draws today is the same to the byte', () => {
-  // The fingerprint was taken on the base of this work (57bffaac), before shake() was exported.
+  // The fingerprint was taken on the base of this work (57bffaac), before shake() was exported; the marks of YNAB and
+  // PocketSmith joined it on 1 Dec 2026 (without them it is still 378 entries and 0cc234e6…, to the byte).
   const all: unknown[] = []
   for (const [id, specs] of Object.entries(GLYPHS)) all.push(id, draw(specs, seedOf(id)))
   for (const [id, specs] of Object.entries(BRAND_ART)) all.push(id, draw(specs, seedOf(id)))
   // (Two of these tones are not a seal's: the hand draws whatever it is given, and the fingerprint keeps them.)
   for (const tone of ['red', 'sea', 'ink'] as Parameters<typeof sealSpecs>[0][]) for (const s of ['B', 'BB', 'XYZ', '']) all.push(tone, s, draw(sealSpecs(tone, s, seedOf(tone + s)), seedOf(s)))
-  assert.equal(all.length, 378)
-  assert.equal(createHash('sha256').update(JSON.stringify(all)).digest('hex'), '0cc234e648ec8de829c6cd4ee16b1ad201fccf1899ca30a175cef47704a0841f')
+  assert.equal(all.length, 382)
+  assert.equal(createHash('sha256').update(JSON.stringify(all)).digest('hex'), 'bd9028f1a6525375c9158c0c495c3a9f4cbade0e35212041bab8da724a13d594')
 })
 
 test('shake() is the hand of draw(): the same seed trembles the same way, and its pigment settles inside', () => {
@@ -70,7 +71,7 @@ test('a painted bar trembles at most ±1.6 px off its exact outline; its pigment
 })
 
 test('the pigment settles inside its own shape: a ring\'s slice keeps out of the hole, a long area under its line reaches both ends', () => {
-  // A ring as the chat and Money draw it (sectorPath: clockwise from 12 o'clock), the pigment settled round its middle.
+  // A ring as the chat draws it (sectorPath: clockwise from 12 o'clock), the pigment settled round its middle.
   const [c, r0, r1] = [110, 60, 96]
   const off = (x: number, y: number, inner: number, to: number) => {
     const r = Math.hypot(x - c, y - c)
@@ -90,17 +91,17 @@ test('the pigment settles inside its own shape: a ring\'s slice keeps out of the
       assert.ok(worst <= most, `a ${deg}° slice from ${inner}: the pigment is ${worst.toFixed(1)} px outside it`)
     }
   }
-  // The tide: 90 days, on the iPhone (375) and on a wide Mac (1200), settled towards its base.
+  // A long area of the chat: 90 days, on the iPhone (375) and on a wide Mac (1200), settled towards its base.
   const days = Array.from({ length: 90 }, (_, i) => 2400 + Math.round(900 * Math.sin(i / 9) + 420 * Math.sin(i / 3.3) + i * 6))
   const [lo, hi] = [Math.min(...days), Math.max(...days)]
   for (const W of [375, 1200]) {
     const [x0, x1, base, top] = [44, W - 8, 176, 10]
     const line = days.map((v, i): [number, number] => [x0 + ((x1 - x0) * i) / (days.length - 1), base - ((v - lo) / (hi - lo)) * (base - top) * 0.9])
     const shape: [number, number][] = [...line, [x1, base], [x0, base]]
-    const { pool } = paintShape(areaPath(line, base, 'straight'), 11, HAND.tide, { to: 'base', y: base })
+    const { pool } = paintShape(areaPath(line, base, 'straight'), 11, HAND.chart, { to: 'base', y: base })
     const worst = Math.max(...points(pool).map(([x, y]) => outside(shape, x, y)))
-    // No further out than the water's own edge trembles (±3.4 px with this hand), and a hair.
-    assert.ok(worst <= HAND.tide.amount * 1.4 * 1.25, `${W}: the pigment is ${worst.toFixed(1)} px outside the tide`)
+    // No further out than the pigment's own tremor (its layer trembles half as much again as the water: ±2.3 px).
+    assert.ok(worst <= HAND.chart.amount * 1.5 * 1.4, `${W}: the pigment is ${worst.toFixed(1)} px outside the area`)
     const xs = points(pool).map(([x]) => x)
     assert.ok(Math.min(...xs) <= x0 + 2 && Math.max(...xs) >= x1 - 2, `${W}: the pigment spans ${Math.min(...xs)}–${Math.max(...xs)} of ${x0}–${x1}`)
   }
@@ -213,10 +214,8 @@ test('the largest chart that is painted (160 shapes, up to its 150 KB) is painte
   assert.ok(bytes <= PAINTS.maxBytes, `${bytes} bytes`)
 })
 
-test('the tide and the blots have their own hands; the hands are named once', () => {
-  assert.deepEqual(Object.keys(HAND).sort(), ['blot', 'chart', 'tide'])
-  const tide = paintShape('M0,80C200,60 400,90 1200,70L1200,120L0,120Z', 4, HAND.tide)
-  assert.ok(tide.body.length > 100 && tide.body.length < 40_000, `${tide.body.length}`)
+test('the blots have their own hand; the hands are named once', () => {
+  assert.deepEqual(Object.keys(HAND).sort(), ['blot', 'chart'])
   const blot = paintShape(sectorPath(12, 12, 0, 6, 0, Math.PI * 2), seedOf('2026-11-12'), HAND.blot)
   for (const [x, y] of points(blot.body)) assert.ok(Math.hypot(x - 12, y - 12) < 6 + 1.5, 'a small blot stays a blot')
 })

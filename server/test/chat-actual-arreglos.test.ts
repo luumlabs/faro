@@ -76,9 +76,9 @@ test('the terminal refuses to read passwords from the Keychain before asking her
 })
 
 test('a tool she switched off says so instead of «no existe»', () => {
-  const app: any = { db: { setting: (k: string, d: unknown) => (k === 'capabilities.disabled' ? ['finance'] : d) } }
-  const agent: any = { tools: ['finance', 'web'] }
-  assert.match(missingToolNote(app, agent, 'actual_status'), /apagó ese grupo \(«finance»\) en Ajustes › Conexiones/)
-  assert.match(missingToolNote(app, { tools: ['web'] } as any, 'actual_status'), /no es tuyo/)
+  const app: any = { db: { setting: (k: string, d: unknown) => (k === 'capabilities.disabled' ? ['web'] : d) } }
+  const agent: any = { tools: ['web', 'memory'] }
+  assert.match(missingToolNote(app, agent, 'web_search'), /apagó ese grupo \(«web»\) en Ajustes › Conexiones/)
+  assert.match(missingToolNote(app, { tools: ['memory'] } as any, 'web_search'), /no es tuyo/)
   assert.match(missingToolNote(app, agent, 'no_such_tool'), /no existe/)
 })

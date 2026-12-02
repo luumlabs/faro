@@ -16,7 +16,7 @@ import { join } from 'node:path'
  *
  * Her rule since: «Face ID is for money and for the Cofre (her saved passwords and cards), not for working with
  * Faro». What is proven from a phone is what touches either: saving into the Cofre, a model provider's key, a
- * spending cap raised, her bank, exporting everything, an «allow» rule. Working with Faro is a plain request from
+ * spending cap raised, exporting everything, an «allow» rule. Working with Faro is a plain request from
  * the phone: taking the Mac or the browser, resuming after a pause, the model an agent thinks with, its own
  * initiative, removing one of her standing instructions, scheduled work on her ChatGPT plan. What only the Mac
  * changes is unchanged.
@@ -132,7 +132,7 @@ test('the signed message: the action is the request, the body is hashed in canon
   // Key order does not matter; a value, a path, a method or a nonce does.
   const base = proof.proofMessage('PUT', '/api/budget', 'n', { monthlyUsd: 50, dailyUsd: 5 })
   assert.equal(proof.proofMessage('PUT', '/api/budget', 'n', { dailyUsd: 5, monthlyUsd: 50 }), base)
-  for (const other of [proof.proofMessage('PUT', '/api/budget', 'n', { dailyUsd: 5, monthlyUsd: 500 }), proof.proofMessage('PUT', '/api/banking/access', 'n', { dailyUsd: 5, monthlyUsd: 50 }), proof.proofMessage('POST', '/api/budget', 'n', { dailyUsd: 5, monthlyUsd: 50 }), proof.proofMessage('PUT', '/api/budget', 'm', { dailyUsd: 5, monthlyUsd: 50 })]) assert.notEqual(other, base)
+  for (const other of [proof.proofMessage('PUT', '/api/budget', 'n', { dailyUsd: 5, monthlyUsd: 500 }), proof.proofMessage('PUT', '/api/rules', 'n', { dailyUsd: 5, monthlyUsd: 50 }), proof.proofMessage('POST', '/api/budget', 'n', { dailyUsd: 5, monthlyUsd: 50 }), proof.proofMessage('PUT', '/api/budget', 'm', { dailyUsd: 5, monthlyUsd: 50 })]) assert.notEqual(other, base)
   // The phone's own SHA-256 (no secure context needed) is Node's, for every length around the block edges and beyond.
   for (let n = 0; n < 300; n++) {
     const text = 'añ€😀x'.repeat(n).slice(0, n) + 'y'.repeat(n % 5)
@@ -153,10 +153,6 @@ test('widening or narrowing: one small pure function per kind, from the stored v
   assert.deepEqual(w.added(['web', 'mail'], ['mail', 'shell', 'web', 'shell']), ['shell'])
   assert.deepEqual(w.added(['web', 'mail'], ['web']), [])
   assert.deepEqual(w.added(['web'], 'shell'), [])
-  // none < balances < transactions.
-  for (const [from, to, raised] of [['none', 'balances', true], ['balances', 'transactions', true], ['none', 'transactions', true], [undefined, 'balances', true], ['raro', 'balances', true], ['transactions', 'balances', false], ['balances', 'none', false], ['balances', 'balances', false], ['none', 'todo', false]] as const) {
-    assert.equal(w.bankAccessRaised(from, to), raised, `${from} → ${to}`)
-  }
   for (const [from, to, raised] of [['own', 'profile', true], ['profile', 'shared', true], ['own', 'shared', true], ['shared', 'own', false], ['shared', 'shared', false], ['own', undefined, false], ['own', 'todo', false]] as const) {
     assert.equal(w.memoryAccessRaised(from, to), raised, `${from} → ${to}`)
   }
@@ -203,7 +199,7 @@ test('the proof itself: a fresh nonce and a signature over this very request; an
   needsProof(await p.proved('PUT', route, body, { nonce: 'inventado-000000000000' }), 'unknown nonce')
   // The right nonce, signed for another body, another route, another method, or by another key.
   needsProof(await p.proved('PUT', route, body, { signed: { body: { monthlyUsd: 25 } } }), 'another body')
-  needsProof(await p.proved('PUT', route, body, { signed: { path: '/api/banking/access' } }), 'another route')
+  needsProof(await p.proved('PUT', route, body, { signed: { path: '/api/rules' } }), 'another route')
   needsProof(await p.proved('PUT', route, body, { signed: { method: 'POST' } }), 'another method')
   needsProof(await p.proved('PUT', route, body, { key: generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey }), 'another key')
   // A nonce that expired.
@@ -583,7 +579,7 @@ test('10 · an «allow» rule from the phone is proven in every category; the Ma
   const had = rules()
   const soft = { effect: 'allow', category: 'apps', tool: '*' }
   // Until now only the strong categories asked.
-  for (const category of ['apps', 'web', 'memory', 'notify', 'tasks', 'finance', 'shell', '*']) {
+  for (const category of ['apps', 'web', 'memory', 'notify', 'tasks', 'shell', '*']) {
     const r = await p.as('POST', '/api/rules', { effect: 'allow', category })
     assert.equal(r.status, 403, category)
   }
@@ -624,58 +620,6 @@ test('11 · removing one of her standing instructions is hers from the phone as 
   assert.deepEqual((await p.as('DELETE', '/api/preferences/std_nope')).json, { ok: true, removed: false })
   assert.deepEqual((await mac('DELETE', `/api/preferences/${second}`)).json, { ok: true, removed: true })
   assert.deepEqual(left(), [])
-  cleanup()
-})
-
-test('12 · her money: seeing more, connecting a bank and enabling Finance on Faro are proven; seeing less is free', async () => {
-  const { app, mac, phone, cleanup, main, helper } = await setup()
-  const p = await phone()
-  const sees = (id = main.id) => app.banking.access(id)
-  const set = (access: string, agentId = main.id) => ({ agentId, access })
-  needsProof(await p.as('PUT', '/api/banking/access', set('balances')))
-  needsProof(await p.as('PUT', '/api/banking/access', set('transactions')))
-  needsProof(await p.proved('PUT', '/api/banking/access', set('transactions'), { signed: { body: set('balances') } }), 'another level')
-  needsProof(await p.proved('PUT', '/api/banking/access', set('balances'), { signed: { body: set('balances', helper.id) } }), 'another agent')
-  assert.equal(sees(), 'none')
-  const good = await p.proved('PUT', '/api/banking/access', set('transactions'))
-  ok(good)
-  assert.equal(sees(), 'transactions')
-  ok(await p.as('PUT', '/api/banking/access', set('balances')), 'less is free')
-  needsProof(await p.proved('PUT', '/api/banking/access', set('transactions'), { nonce: good.nonce }), 'a reused nonce')
-  ok(await p.as('PUT', '/api/banking/access', set('none')))
-  assert.equal(sees(), 'none')
-  ok(await mac('PUT', '/api/banking/access', set('balances', helper.id)))
-  assert.equal(sees(helper.id), 'balances')
-  // Several agents in one request, under one proof: all of it or none of it.
-  const both = { changes: [set('none', helper.id), set('balances')] }
-  needsProof(await p.as('PUT', '/api/banking/access', both), 'one of them sees more')
-  assert.deepEqual([sees(helper.id), sees()], ['balances', 'none'], 'not even the lowering was written')
-  assert.equal((await p.proved('PUT', '/api/banking/access', { changes: [set('none', helper.id), set('todo')] })).status, 400)
-  assert.deepEqual([sees(helper.id), sees()], ['balances', 'none'])
-  ok(await p.proved('PUT', '/api/banking/access', both))
-  assert.deepEqual([sees(helper.id), sees()], ['none', 'balances'])
-  ok(await p.as('PUT', '/api/banking/access', { changes: [set('none'), set('none', helper.id)] }), 'only lowering: free')
-  assert.equal(sees(), 'none')
-
-  // Connecting a bank: the proof comes before anything is read from the body.
-  const connect = { provider: 'simplefin', credentials: { setupToken: 'no-es-un-token' } }
-  needsProof(await p.as('POST', '/api/banking/connect', connect))
-  needsProof(await p.proved('POST', '/api/banking/connect', connect, { signed: { body: { ...connect, credentials: { setupToken: 'otro' } } } }), 'another token')
-  // With it the request reaches the service (which refuses this provider's name by itself).
-  const reached = await p.proved('POST', '/api/banking/connect', { provider: 'ninguno', credentials: {} })
-  assert.notEqual(reached.status, 403)
-  assert.notEqual((await mac('POST', '/api/banking/connect', { provider: 'ninguno', credentials: {} })).status, 403)
-
-  // The finance agent.
-  const team = () => app.agents.list().length
-  const had = team()
-  needsProof(await p.as('POST', '/api/banking/agent', {}))
-  assert.deepEqual([team(), app.db.setting('banking.agent', null)], [had, null])
-  const made = await p.proved('POST', '/api/banking/agent', {})
-  ok(made)
-  assert.equal(made.json.id, app.agents.main()!.id)
-  assert.deepEqual([team(), app.db.setting('banking.agent', null)], [had, app.agents.main()!.id])
-  ok(await mac('POST', '/api/banking/agent', {}))
   cleanup()
 })
 

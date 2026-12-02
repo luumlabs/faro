@@ -11,9 +11,9 @@ import { BITE, BOX, CARD_SCALE, LARGE_GRAIN, LARGE_SCALE, SCALE, SPILL, TONES, l
  * desenfoque corto y el grano del papel que se come parte del pigmento).
  *
  * Ese filtro es caro, y el navegador lo volvía a calcular cada vez que la aguada aparecía (en el iPhone, cada vez
- * que se cambiaba a la Bitácora o a Finanzas: se notaba como una carga). Así que cada capa se pinta UNA vez a una
- * imagen en memoria (`paint`) y lo que se enseña y se mueve es esa imagen, que no cuesta nada. Si pintarla falla,
- * queda el dibujo con su filtro, como antes.
+ * que se cambiaba a la Bitácora: se notaba como una carga). Así que cada capa se pinta UNA vez a una imagen en
+ * memoria (`paint`) y lo que se enseña y se mueve es esa imagen, que no cuesta nada. Si pintarla falla, queda el
+ * dibujo con su filtro, como antes.
  *
  * Cada imagen es grande (hasta 1750 × 650 px) y las tarjetas de artículos pueden pedir muchas: se guardan como mucho
  * 24 que no estén en pantalla (las que se ven nunca se sueltan) y la que lleva más tiempo sin verse se suelta y se
@@ -72,7 +72,7 @@ const SCENES: Record<string, Blot[][]> = {
     [{ cx: 330, cy: 112, rx: 245, ry: 68, tone: 'sea', strength: 0.4, rotate: -3 }],
     [{ cx: 560, cy: 84, rx: 165, ry: 48, tone: 'light', strength: 0.3, rotate: 5 }],
   ],
-  /** Nubes costeras serenas (Finanzas y cielo del chat): dos bandas vivas y equilibradas, sin apelotonarse. */
+  /** Nubes costeras serenas (el cielo del chat y la espera): dos bandas vivas y equilibradas, sin apelotonarse. */
   tide: [
     [
       { cx: 235, cy: 110, rx: 290, ry: 64, tone: 'sea', strength: 0.44, rotate: -2 },
@@ -172,7 +172,7 @@ export function Wash({ scene = 'dawn', seed: asked = 4, size = 'scene', glow = f
   const gusting = !!travel && !!viewPlace && travel.target === viewPlace && travel.seq > 0
   const gustParity = gusting ? (travel.seq % 2 === 0 ? 'a' : 'b') : undefined
   const gustStyle = gusting
-    ? ({ ['--gust-dir' as string]: travel.dir, ['--gust-span' as string]: travel.span } as CSSProperties)
+    ? ({ ['--gust-dir' as string]: travel.dir } as CSSProperties)
     : undefined
   const layers = SCENES[scene] ?? SCENES.dawn!
   const palette = useSyncExternalStore(onTheme, glow ? readGlow : readColors)

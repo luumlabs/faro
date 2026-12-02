@@ -1,8 +1,7 @@
-// Three things she chose on 2 Dec 2026, after a walk through the demo: the drawings of Ajustes looked like generic line
+// Two things she chose on 2 Dec 2026, after a walk through the demo: the drawings of Ajustes looked like generic line
 // icons (a compass circle, a ruled box, a wash nearly gone, and none at all by night), so they are drawn by hand like
-// the controls where she writes; by night the washes of Finanzas looked like grey stones and slabs, so a day with
-// spending is a small light and each month a column of light; and a line of a single moment (the first day of a
-// month) was a lonely dot on an empty grid, so it is said as its figure. Invented data only.
+// the controls where she writes; and a line of a single moment (the first day of a month) was a lonely dot on an empty
+// grid, so it is said as its figure. Invented data only.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -63,31 +62,6 @@ test('by night the wash of each drawing of Ajustes takes the pigments that give 
   for (const night of [block(css, ":root:not([data-theme='light']) .setting-wash"), block(css, ":root[data-theme='dark'] .setting-wash")]) {
     for (const tone of ['sea', 'light', 'sand', 'rose']) assert.match(night, new RegExp(`--wash-${tone}: var\\(--glow-${tone}\\);`), tone)
     assert.match(night, /mix-blend-mode: screen;/)
-  }
-})
-
-test('Finanzas by day keeps its even washes; by night a day with spending is a small light and each month a column of light', () => {
-  const css = sheet('styles/finanzas-meses.css')
-  // By day, the stops of every light are alike: the same even wash as before.
-  assert.match(block(css, '.fz-glow-core,\n.fz-glow-mid,\n.fz-glow-rim'), /stop-color: var\(--ink\);\s*stop-opacity: 0\.3;/)
-  assert.match(block(css, '.fz-wash-top,\n.fz-wash-foot'), /stop-color: var\(--ink\);\s*stop-opacity: 0\.22;/)
-  assert.match(block(css, '.fz-sea-top,\n.fz-sea-foot'), /stop-color: var\(--wash-sea\);\s*stop-opacity: 0\.55;/)
-  assert.match(block(css, '.fz-months[data-focus] .fz-wash-top,\n.fz-months[data-focus] .fz-wash-foot'), /stop-color: var\(--wash-sand\);/)
-  // No rule paints over the light with a flat fill.
-  for (const body of ['.fz-blot-body', '.fz-mwash-body', '.fz-msea-body']) assert.doesNotMatch(block(css, body), /(^|\s)fill:/, body)
-  const opacity = (b: string) => Number(/stop-opacity: ([\d.]+);/.exec(b)?.[1])
-  for (const night of [":root:not([data-theme='light'])", ":root[data-theme='dark']"]) {
-    const core = block(css, `${night} .fz-glow-core`)
-    const mid = block(css, `${night} .fz-glow-mid`)
-    const rim = block(css, `${night} .fz-glow-rim`)
-    for (const b of [core, mid, rim]) assert.match(b, /stop-color: var\(--glow-light\);/)
-    assert.ok(opacity(core) > opacity(mid) && opacity(mid) > opacity(rim) && opacity(rim) === 0, 'light that fades to nothing at its edge')
-    assert.match(block(css, `${night} .fz-blot-pool`), /fill-opacity: 0;/)
-    const top = block(css, `${night} .fz-months:not([data-focus]) .fz-wash-top`)
-    const foot = block(css, `${night} .fz-months:not([data-focus]) .fz-wash-foot`)
-    assert.match(top, /stop-color: var\(--glow-light\);/)
-    assert.ok(opacity(top) > opacity(foot) * 5, 'light at the top of what went out, fading to the foot')
-    assert.match(block(css, `${night} .fz-sea-top`), /stop-color: var\(--glow-sea\);/)
   }
 })
 

@@ -4,7 +4,7 @@ import { UserError } from '../util.ts'
 
 /*
  * The check that Faro.app is still the folders it was opened from, right before the server launches a program that lives
- * inside it: the voice and PDF helpers, the bundled Node (the dictation worker, plugins, local connectors, Actual) and
+ * inside it: the voice and PDF helpers, the bundled Node (the dictation worker, plugins, local connectors) and
  * whatever else is run from Resources. macctl has its own (tools/computer.ts) and the desktop checks before the programs
  * it launches itself (desktop/src/place-guard.ts); all of them ask the same record (shared/app-place.ts). A program that
  * is not inside Faro.app is not asked about, and without the desktop's record (development, tests) nothing is checked.

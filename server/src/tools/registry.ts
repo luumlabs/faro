@@ -1,7 +1,7 @@
-import { moneyConnector } from '../services/mcp-money.ts'
+import { bankConnector, moneyConnector } from '../services/mcp-money.ts'
 export { moneyConnector } from '../services/mcp-money.ts'
 import { McpCallBlocked, McpCallUnverified } from '../services/mcp.ts'
-import { defineTool, ToolError, type Tool, type ToolContext } from './types.ts'
+import { defineTool, ToolError, type Tool } from './types.ts'
 import { withRetryVerification } from './effects.ts'
 import { coreTools } from './core.ts'
 import { skillTools } from '../skills/tools.ts'
@@ -15,7 +15,6 @@ import { appleTools } from './apple.ts'
 import { createTools, pluginTier } from './create.ts'
 import { visualTools } from './visuals.ts'
 import { agentTools, isCommsTool } from './agents.ts'
-import { financeTools } from './finance.ts'
 import { paymentTrust } from './payment-trust.ts'
 import { purchaseAuthorize } from './purchase.ts'
 import { preferenceTools } from './preferences.ts'
@@ -32,6 +31,7 @@ import type { App } from '../app.ts'
 import type { Agent } from '../agents/agents.ts'
 import type { ToolSpec } from '../providers/types.ts'
 import { say } from '../i18n/index.ts'
+import { mayReceiveBank } from '../services/bank-context.ts'
 import { sha256, stableJson } from '../util.ts'
 
 /**
@@ -59,7 +59,7 @@ export function toolWords(name: string): string {
 }
 
 // The skill tools sit right after the core ones: their place in this order is part of every agent's cached prefix.
-const STATIC: Tool[] = [...coreTools, ...branchTools, conversationRecall, ...skillTools, ...webTools, ...browserTools, paymentTrust, purchaseAuthorize, ...preferenceTools, ...selfTools, ...providerTools, ...protonTools, vaultManage, vaultAccounts, vaultPrepareAccount, vaultImportFile, ...macTools, ...appTools, ...appleTools, ...financeTools, ...createTools, ...visualTools, ...shellTools, ...agentTools, ...attachmentTools]
+const STATIC: Tool[] = [...coreTools, ...branchTools, conversationRecall, ...skillTools, ...webTools, ...browserTools, paymentTrust, purchaseAuthorize, ...preferenceTools, ...selfTools, ...providerTools, ...protonTools, vaultManage, vaultAccounts, vaultPrepareAccount, vaultImportFile, ...macTools, ...appTools, ...appleTools, ...createTools, ...visualTools, ...shellTools, ...agentTools, ...attachmentTools]
 
 export { isCommsTool, pluginTier }
 
@@ -169,14 +169,23 @@ export function mailsIn(answer: string): { from: string | undefined; text: strin
   return out
 }
 
-function mcpTools(app: App): Tool[] {
+function mcpTools(app: App, agent: Agent): Tool[] {
   const servers = new Map((app.mcp.servers?.() ?? []).map((s) => [s.id, s]))
-  return app.mcp.tools().map((t) => {
+  // Her personal-finance connectors (YNAB, PocketSmith…) answer with her accounts and movements, which only her main
+  // agent may receive (services/bank-context.ts): another agent is not offered their tools at all.
+  let mainAgent: boolean | undefined
+  const receivesBank = () => (mainAgent ??= mayReceiveBank(app, agent.id, 2))
+  return app.mcp.tools().flatMap((t) => {
+    const finance = bankConnector(servers.get(t.serverId))
+    if (finance && !receivesBank()) return []
     const money = moneyConnector(servers.get(t.serverId))
     const mail = readsHerMail(t, servers.get(t.serverId))
+    // What such a connector says marks the conversation that reads it, so it goes on reaching only her main agent.
+    // Faro's own words (a call refused before it went) carry nothing of hers.
+    const bank = finance ? { bank: 2 } : {}
     const replay = (args: Record<string, unknown>) => sha256(stableJson([t.serverId, t.name, args]))
     const binding = (key: string) => sha256(JSON.stringify([t.binding, key]))
-    return withRetryVerification(defineTool<Record<string, unknown>>({
+    return [withRetryVerification(defineTool<Record<string, unknown>>({
       name: t.qualified,
       group: 'mcp',
       description: `[${t.server}] ${t.description}`,
@@ -200,6 +209,9 @@ function mcpTools(app: App): Tool[] {
         }
       },
       async run(args, ctx) {
+        // Whatever list a turn started with (an agent archived, or no longer the main one since): her finance
+        // connectors run only for her main agent, and nothing goes out otherwise.
+        if (finance && !mayReceiveBank(app, ctx.agent.id, 2)) return { content: say('mcp.soloElAgentePrincipal'), outcome: 'blocked', effect: 'none' }
         const action = ctx.action
         const key = binding(replay(args))
         const authorize = () => {
@@ -223,12 +235,12 @@ function mcpTools(app: App): Tool[] {
           if (r.isError) {
             // The server answered with an error: whether its side effect happened is unknown, never success
             // (docs/proactividad-v3.md §2). A read that failed did nothing.
-            if (action?.tier) return { content: `${outsideText(r.text)}\n${say('mcp.callUnverified')}`, outcome: 'unverified', effect: 'unknown', next: 'observe', tainted: true }
-            return { content: outsideText(r.text), outcome: 'blocked', effect: 'none', tainted: true }
+            if (action?.tier) return { content: `${outsideText(r.text)}\n${say('mcp.callUnverified')}`, outcome: 'unverified', effect: 'unknown', next: 'observe', tainted: true, ...bank }
+            return { content: outsideText(r.text), outcome: 'blocked', effect: 'none', tainted: true, ...bank }
           }
           if (mail) for (const m of mailsIn(r.text)) noteHerCodes(ctx.conversationId, m.text, { mail: m.from })
           // A read has no effect of its own; a write's reply is not proof of its effect either (absence = unspecified).
-          return { content: outsideText(r.text) || '(sin contenido)', ...(action?.tier === 0 ? { effect: 'none' as const } : {}), images: r.images, tainted: true }
+          return { content: outsideText(r.text) || '(sin contenido)', ...(action?.tier === 0 ? { effect: 'none' as const } : {}), images: r.images, tainted: true, ...bank }
         } catch (error) {
           // Blocked before dispatch: nothing was sent. The call has to be fixed or re-authorized.
           if (error instanceof McpCallBlocked) return { content: error.message, outcome: 'blocked', effect: 'none', next: 'fix_request', tainted: true }
@@ -237,7 +249,7 @@ function mcpTools(app: App): Tool[] {
           return { content: error.message, outcome: 'unverified', effect: 'unknown', next: 'observe', tainted: true }
         }
       },
-    }))
+    }))]
   })
 }
 
@@ -248,19 +260,16 @@ function mcpTools(app: App): Tool[] {
 export const REAL_MAC_GROUPS: ReadonlySet<string> = new Set(['mac', 'apps', 'mail', 'contacts', 'notes', 'messages', 'shortcuts', 'shell'])
 
 /** Tools an agent may use, in a stable order so the tool block of the prompt stays cacheable. */
-export function toolsFor(app: App, agent: Agent, context?: Pick<ToolContext, 'conversationId' | 'task'>): Tool[] {
+export function toolsFor(app: App, agent: Agent): Tool[] {
   const disabled = new Set(app.db.setting<string[]>('capabilities.disabled', []))
   const groups = new Set(agent.tools.filter((g) => !disabled.has(g)))
-  if (app.banking?.enabled() && app.banking.access(agent.id) === 'none') groups.delete('finance')
   // Solo Faro: inter-agent communication tools are retired (single-agent architecture).
-  const available = [...STATIC, ...pluginTools(app), ...mcpTools(app)].filter((t) => groups.has(t.group) && !isCommsTool(t.name) && !(app.realMac === false && REAL_MAC_GROUPS.has(t.group) && !INTERNAL_CALENDAR_TOOLS.has(t.name)) && !(app.banking?.enabled() && (t.name.startsWith('actual_') || t.name === 'finance_create_account')) && !(t.name === 'finance_transactions' && app.banking?.enabled() && app.banking.access(agent.id) !== 'transactions')
+  const available = [...STATIC, ...pluginTools(app), ...mcpTools(app, agent)].filter((t) => groups.has(t.group) && !isCommsTool(t.name) && !(app.realMac === false && REAL_MAC_GROUPS.has(t.group) && !INTERNAL_CALENDAR_TOOLS.has(t.name))
     // Setting Proton up (installing on her Mac, her mailbox's password) is the main agent's;
     // and so is connecting a model provider.
     && !((t.name === 'proton_connect' || t.name === 'provider_connect') && agent.role !== 'main'))
   if (groups.has('mac') && guestSocket()) available.push(...guestDesktopTools)
-  // A review must not spend its bounded model pass reading schemas it can never use.
-  // Keep the execution guard authoritative; ordinary conversations remain unchanged.
-  return available.filter((t) => !context || !app.financeReview?.toolRefusal(t.name, { ...context, agent }))
+  return available
 }
 
 /**

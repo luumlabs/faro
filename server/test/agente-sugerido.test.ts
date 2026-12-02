@@ -32,7 +32,6 @@ const { normalize, terms } = await import('../src/memory/memory.ts')
 const { setLanguage, say } = await import('../src/i18n/index.ts')
 const { MAX_AGENTS, RISKY_GROUPS } = await import('../src/agents/specialist.ts')
 const { sha256 } = await import('../src/util.ts')
-const { financeAgent } = await import('../src/services/banking.ts')
 const { bus } = await import('../src/bus.ts')
 
 import type { App as AppT } from '../src/app.ts'
@@ -326,7 +325,8 @@ test('covered: Finanzas takes money, Compras takes shopping, and one she let go 
   const themes = themesNow(app, main, at)
   assert.deepEqual(themes.map((t) => t.key), ['g:dinero'])
   assert.equal(S.pickCandidate(app, themes, at), themes[0], 'nobody takes it yet')
-  const finance = app.agents.create({ template: 'finance', provider: 'fake-ags', model: 'm' })
+  // An agent of hers for her money (Finanzas as a built-in agent is gone: one she makes herself).
+  const finance = app.agents.create({ template: 'research', name: 'Finanzas', tagline: 'Saldos, gastos y presupuestos', provider: 'fake-ags', model: 'm' })
   assert.equal(S.pickCandidate(app, themes, at), undefined, 'Finanzas does')
   app.agents.archive(finance.id)
   assert.equal(S.pickCandidate(app, themes, at), undefined, 'Finanzas, let go, still took money with it')
@@ -335,25 +335,17 @@ test('covered: Finanzas takes money, Compras takes shopping, and one she let go 
   cleanup()
 })
 
-test('covered in English too: the Finance agent banking makes, or the template, takes her budget', () => {
-  for (const make of ['banking', 'template']) {
-    const { app, main, cleanup } = setup()
-    setLanguage('en')
-    const at = noon()
-    plant(app, main, at, BUDGET_EN)
-    const themes = themesNow(app, main, at)
-    assert.deepEqual(themes.map((t) => t.key), ['g:dinero'], make)
-    assert.equal(S.pickCandidate(app, themes, at)?.key, 'g:dinero', `${make}: nobody takes it yet`)
-    const fin = make === 'banking' ? financeAgent(app) : app.agents.create({ template: 'finance', provider: 'fake-ags', model: 'm' })
-    if (make === 'banking') {
-      assert.equal(fin.id, main.id)
-      assert.equal(app.agents.list().length, 1)
-    } else {
-      assert.equal(fin.name, 'Finance')
-      assert.equal(S.pickCandidate(app, themes, at), undefined)
-    }
-    cleanup()
-  }
+test('covered in English too: an agent of hers for her money takes her budget', () => {
+  const { app, main, cleanup } = setup()
+  setLanguage('en')
+  const at = noon()
+  plant(app, main, at, BUDGET_EN)
+  const themes = themesNow(app, main, at)
+  assert.deepEqual(themes.map((t) => t.key), ['g:dinero'])
+  assert.equal(S.pickCandidate(app, themes, at)?.key, 'g:dinero', 'nobody takes it yet')
+  app.agents.create({ template: 'research', name: 'Finance', tagline: 'Balances, spending and budgets', provider: 'fake-ags', model: 'm' })
+  assert.equal(S.pickCandidate(app, themes, at), undefined)
+  cleanup()
   setLanguage('es')
   // Money in plain English names the theme too.
   assert.deepEqual(T.groupsOf(terms('money spending balances financial')), ['dinero'])

@@ -74,7 +74,6 @@ async function startMacServer() {
             browser: { connected: false, control: {} },
             computer: { held: null },
             codes: {},
-            finance: null,
             network: null,
             settings: { onboarding: 'done', lang: 'es', locale: 'es-ES' },
             memory: {},
@@ -145,9 +144,7 @@ async function startMacServer() {
       if (req.method === 'GET' && u.pathname === '/api/today/coming') return res.end(JSON.stringify({ days: [] }))
       if (req.method === 'GET' && u.pathname === '/api/notifications/summary') return res.end(JSON.stringify({ unseen: [], approvals: [], badge: 0 }))
       if (req.method === 'GET' && u.pathname === '/api/push/delivered') return res.end(JSON.stringify({ settled: [], waiting: [] }))
-      if (req.method === 'GET' && (u.pathname.startsWith('/api/ledger') || u.pathname.startsWith('/api/banking'))) {
-        return res.end(JSON.stringify({ items: [], accounts: [], connections: [], institutions: [], transactions: [] }))
-      }
+      if (req.method === 'GET' && u.pathname.startsWith('/api/ledger')) return res.end(JSON.stringify({ items: [] }))
       res.end('{}')
     })
   })

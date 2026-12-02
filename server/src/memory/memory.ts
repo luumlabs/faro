@@ -63,8 +63,7 @@ export interface Memory {
   sensitiveCategory: SensitiveTopic | null
   /**
    * Her bank data it carries (services/bank-context.ts): what the conversation it was learned or last rewritten in
-   * carried; 0 nothing, 1 balances, 2 movements. Only an agent she gave that much in Finanzas knows it (mayKnowBank),
-   * besides its learner.
+   * carried; 0 nothing, 1 balances, 2 movements. Only the main agent knows it (mayKnowBank), besides its learner.
    */
   bank: number
   /**
@@ -755,18 +754,17 @@ export class MemoryService {
   visibleTo(agentId: string, alias = ''): { sql: string; params: string[] } {
     const p = alias ? `${alias}.` : ''
     const shared = this.seesPersonMemories(agentId) ? '1' : '0'
-    // Her bank data a memory carries reaches only an agent with that much access in Finanzas, and its learner.
-    const finance = ` AND (${p}bank <= ? OR COALESCE(${p}learned_by, ${p}agent_id) = ?)`
+    // Her bank data a memory carries reaches only the main agent, and its learner (services/bank-context.ts).
+    const bank = ` AND (${p}bank <= ? OR COALESCE(${p}learned_by, ${p}agent_id) = ?)`
     return {
-      sql: `(${p}agent_id = ? OR (${p}agent_id IS NULL AND ((${p}audience IS NULL AND ${shared}) OR (${p}audience IS NOT NULL AND EXISTS (SELECT 1 FROM json_each(${p}audience) aud WHERE aud.value = ?)))))${finance}`,
+      sql: `(${p}agent_id = ? OR (${p}agent_id IS NULL AND ((${p}audience IS NULL AND ${shared}) OR (${p}audience IS NOT NULL AND EXISTS (SELECT 1 FROM json_each(${p}audience) aud WHERE aud.value = ?)))))${bank}`,
       params: [agentId, agentId, String(bankAccess(this.db, agentId)), agentId],
     }
   }
 
   /**
-   * Whether an agent may know a memory that carries her bank data (`bank`): its learner, or an agent she gave that much
-   * in Finanzas. What it carries follows it, not the agent: a memory learned where nothing of the bank was read carries
-   * nothing.
+   * Whether an agent may know a memory that carries her bank data (`bank`): its learner, or the main agent. What it
+   * carries follows it, not the agent: a memory learned where nothing of the bank was read carries nothing.
    */
   mayKnowBank(reader: string, m: { bank?: number | null; learnedBy?: string | null; agentId?: string | null }): boolean {
     const level = Number(m.bank ?? 0) || 0

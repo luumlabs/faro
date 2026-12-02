@@ -13,10 +13,6 @@ import { usableAnswers, type AddressCheck } from '../../shared/inside-address.ts
  *
  * A name usually has several addresses (IPv6 and IPv4): all of them are checked, and the connection tries them in
  * turn (Happy Eyeballs), so a Mac on a network without IPv6 still reaches sites that publish an IPv6 address first.
- *
- * One exception, Faro's own: its Actual Budget on this Mac, at exactly 127.0.0.1 and the port Faro runs it on
- * (`ownLocal`, told by the server). Never a name (a name that answers 127.0.0.1 is still refused: rebinding), never
- * another port, never localhost or [::1]. Which pages may reach it (only its own) is agent-browser.ts's check.
  */
 
 /** Why a connection was refused: an address inside this Mac or the local network, or a name that does not resolve. */
@@ -39,8 +35,6 @@ export interface ProxyOptions {
   reach?: (ip: string) => string
   /** Told about each refusal (agent-browser.ts turns it into a clear error for the agent). */
   onRefused?: (host: string, why: RefusedWhy) => void
-  /** Faro's own service on this Mac: true only for the literal 127.0.0.1 and the port Faro runs its Actual on. */
-  ownLocal?: (host: string, port: number) => boolean
   /** How long an upstream connection may stay silent before it is dropped (default UPSTREAM_IDLE_MS; tests pass a short one). */
   upstreamIdleMs?: number
 }
@@ -121,9 +115,7 @@ function refuse(socket: Duplex, status = '403 Forbidden') {
   socket.destroy()
 }
 
-async function check(host: string, port: number, opts: ProxyOptions): Promise<string[] | RefusedWhy> {
-  // Faro's own Actual: the literal address, never a name, never another port.
-  if (host === '127.0.0.1' && opts.ownLocal?.(host, port)) return ['127.0.0.1']
+async function check(host: string, opts: ProxyOptions): Promise<string[] | RefusedWhy> {
   try {
     return await checkedAddresses(host, opts)
   } catch (e) {
@@ -143,7 +135,7 @@ const STATUS: Record<RefusedWhy, string> = { inside: '403 Forbidden', unresolved
  * «200»); `preface` goes to the server first (a WebSocket's request line and headers).
  */
 async function tunnel(socket: Duplex, host: string, port: number, head: Buffer, io: { reply?: string; preface?: Buffer }, opts: ProxyOptions) {
-  const addrs = await check(host, port, opts)
+  const addrs = await check(host, opts)
   // The browser gave up while the address was being checked: nothing to answer, and no connection made for nobody.
   if (socket.destroyed) return
   if (typeof addrs === 'string') return refuse(socket, STATUS[addrs])
@@ -194,7 +186,7 @@ function forward(req: IncomingMessage, res: ServerResponse, opts: ProxyOptions) 
   }
   const headers: Record<string, string | string[]> = {}
   for (const [k, v] of Object.entries(req.headers)) if (v !== undefined && !HOP.has(k)) headers[k] = v
-  void check(u.hostname, Number(u.port || 80), opts).then((addrs) => {
+  void check(u.hostname, opts).then((addrs) => {
     if (typeof addrs === 'string') {
       res.writeHead(Number(STATUS[addrs].slice(0, 3)), { 'content-type': 'text/plain; charset=utf-8' }).end(addrs === 'inside' ? 'Faro: esta dirección está en este Mac o en la red local.' : 'Faro: ese nombre no existe.')
       return

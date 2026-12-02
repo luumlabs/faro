@@ -9,7 +9,7 @@ import { choiceOnly, vaultReviewRequired, type Choice, type ReplyPolicy } from '
 
 /*
  * Notices, as plain rules (nothing here touches the screen, the server or the phone, so they are tested on their
- * own): what a notice is, where a tap on it leads among the three places, whether what it points to is already in
+ * own): what a notice is, where a tap on it leads among the two places, whether what it points to is already in
  * front of her, which device says it, and which of its words may leave the app.
  */
 
@@ -116,7 +116,7 @@ export function readTap(raw: any): Tap {
   return { ...(id(raw?.noticeId) ? { noticeId: raw.noticeId } : {}), ...(id(raw?.approvalId) ? { approvalId: raw.approvalId } : {}), ...(id(raw?.askId) ? { askId: raw.askId } : {}), target: readTarget(raw?.target) }
 }
 
-/** The three places, and the sheet of Ajustes: where each target is. */
+/** The two places, and the sheet of Ajustes: where each target is. */
 export function placeOf(target: Target): Place | 'ajustes' {
   return target.kind === 'conversation' ? 'faro' : target.kind === 'settings' ? 'ajustes' : 'bitacora'
 }
@@ -171,7 +171,7 @@ export function approvalOnScreen(a: Pick<Approval, 'conversationId'>, s: Screen)
  */
 export function macContext(s: Screen, w: { visible: boolean; focused: boolean }): { visible: boolean; focused: boolean; view: { kind: string; id?: string }; chats: string[] } {
   const chat = !s.covered && s.place === 'faro' ? s.chat : null
-  const kind = s.covered ? 'settings' : s.place === 'bitacora' ? 'today' : s.place === 'faro' ? 'agent' : 'finances'
+  const kind = s.covered ? 'settings' : s.place === 'bitacora' ? 'today' : 'agent'
   return { visible: w.visible, focused: w.focused, view: { kind, ...(chat ? { id: chat.agentId } : {}) }, chats: chat ? [chat.conversationId] : [] }
 }
 

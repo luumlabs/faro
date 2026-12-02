@@ -118,7 +118,7 @@ async function main() {
   const H = `http://shop.faro.test:${site.http}`
   const S = `https://shop.faro.test:${site.https}`
   const said: any[] = []
-  // Her mode and the settings the tools read (the Actual Faro runs: services/own-origins.ts), as the gate would say.
+  // Her mode and the settings the tools read, as the gate would say.
   let mode: 'ask' | 'auto' = 'ask'
   const settings = new Map<string, unknown>()
   /** The Cofre, for the scenarios that sign in with it: its real rule for which login goes on which host, and nothing else of it. */
@@ -2369,27 +2369,18 @@ async function main() {
         ctx.tainted = false
       }
     })
-    await scenario('el Actual de Faro en este Mac: solo su puerto y sus propias páginas; la contraseña que ella dio entra sin leerse', async () => {
-      // The server says which of Faro's own services exist (its Actual at 127.0.0.1:<port>); the desktop allows exactly that.
-      const own = `http://127.0.0.1:${site.http}`
-      settings.set('actual.install', { runtime: 'sandbox', engine: null, port: site.http, installed: true, job: false, version: 'x', installedAt: null })
-      bridge.ownOrigins = () => [own]
-      bridge.refreshOwnOrigins()
-      await sleep(150)
+    await scenario('una contraseña que ella escribió en el chat: en «Automático» entra en su campo como la del Cofre, sin leerse; una inventada, nunca', async () => {
       try {
-        // Opened by the agent, in either mode: through the proxy, at exactly that port, with its own requests.
-        const r = await tool('browser_open', { url: `${own}/app-login` })
-        expect(!r.startsWith('Error'), r)
+        await open(`${S}/app-login`)
         let s = ''
         for (let i = 0; i < 25 && !/Contraseña/.test(s); i++) {
           await sleep(200)
           s = await snap()
         }
-        expect(/Entra a tu cuenta/.test(s), `su página no pidió sus datos: ${s.slice(0, 400)}`)
-        expect(site.hits.some((h) => h.startsWith(`127.0.0.1:${site.http} /api/config`)), 'la petición de su propia página no llegó')
+        expect(/Entra a tu cuenta/.test(s), `la página no pidió sus datos: ${s.slice(0, 400)}`)
         // Her password, from her own words, in «Automático»: filled like the Cofre's, never read back.
         const pass = ref(s, /Contraseña/)
-        said.push({ role: 'user', content: 'La clave de Actual es S3creta!x, entra tú', source: 'app' })
+        said.push({ role: 'user', content: 'La clave de la tienda es S3creta!x, entra tú', source: 'app' })
         const refused = await tool('browser_type', { ref: pass, text: 'S3creta!x' })
         expect(/no lo escribes tú/.test(refused), `«Pregúntame antes» la escribió: ${refused}`)
         mode = 'auto'
@@ -2399,29 +2390,10 @@ async function main() {
         expect(!/S3creta/.test(JSON.stringify(filled)) && !/S3creta/.test(await snap()), 'la contraseña se lee de vuelta')
         const madeUp = await tool('browser_type', { ref: pass, text: 'Inventada-99' })
         expect(/No inventes ni solicites secretos/.test(madeUp), madeUp)
-        // Another port, localhost and [::1] stay refused.
-        for (const u of [`http://127.0.0.1:${site.https}/`, `http://localhost:${site.http}/`, `http://[::1]:${site.http}/`]) {
-          const x = await open(u).then(
-            (y) => `abrió ${y.url}`,
-            (e) => String(e.message),
-          )
-          expect(/este Mac o de la red local/.test(x), `${u}: ${x}`)
-        }
-        // A public page cannot reach it behind the agent's back: only Actual's own pages do.
-        await open(`${H}/sneaky`)
-        let t = ''
-        for (let i = 0; i < 25 && !/local: \S+/.test(t); i++) {
-          await sleep(200)
-          t = await text()
-        }
-        expect(/local: bloqueado/.test(t), t)
-        return `abierto ${own}; otros puertos, localhost y [::1] rechazados`
+        return 'la suya entra sin leerse; la inventada, no'
       } finally {
         mode = 'ask'
         said.length = 0
-        settings.delete('actual.install')
-        bridge.ownOrigins = () => []
-        bridge.refreshOwnOrigins()
       }
     })
     await scenario('incógnito: al terminar, lo que dejaron sus páginas se va, pero no la sesión que otro chat del mismo agente abrió mientras tanto en ese sitio', async () => {

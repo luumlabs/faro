@@ -1,7 +1,6 @@
 export default {
   bitacora: 'Logbook',
   faro: 'Faro',
-  finanzas: 'Finances',
   ajustes: 'Settings',
   lugares: 'Places',
   necesitaTuPermiso: '{name} needs your permission',

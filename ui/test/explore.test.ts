@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { angleHits, bandHits, cellHits, nearest, pointHits, sameSpot, type Anchor, type Spot } from '../src/components/explore/hits.ts'
 import { EMPTY, explore, onGesture, onKey, snapWindow, wheelPan, wheelZoom, zoomBy, type ExploreEvent, type Exploring } from '../src/components/explore/state.ts'
 import { between, fitRange, panBy, zoomAround } from '../src/components/explore/window.ts'
-import { FRESH_MS, firstTime, fresh, stillNow } from '../src/components/explore/motion.ts'
+import { FRESH_MS, fresh, stillNow } from '../src/components/explore/motion.ts'
 import { cpuNow } from '../../server/test/support/wait.ts'
 
 /*
@@ -243,8 +243,6 @@ test('just arrived: drawn in once, if its message is younger than 30 s; the hist
   assert.equal(fresh('v1', '2026-11-16T09:59:45.000Z', now), false, 'the second time it is already drawn')
   assert.equal(fresh('v2', '2026-11-16T09:59:20.000Z', now), false, 'older than 30 s')
   assert.equal(fresh('v3', 'not a date', now), false)
-  assert.equal(firstTime('marea'), true)
-  assert.equal(firstTime('marea'), false)
   assert.equal(stillNow(), true, 'without a page there is nothing to animate')
 })
 

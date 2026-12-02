@@ -20,22 +20,19 @@ import type { Level } from './views/Ajustes.tsx'
 import { Faro } from './views/Faro.tsx'
 
 const Ajustes = lazy(() => import('./views/Ajustes.tsx').then((m) => ({ default: m.Ajustes })))
-const loadFinanzas = () => import('./views/Finanzas.tsx').then((m) => ({ default: m.Finanzas }))
-const Finanzas = lazy(loadFinanzas)
 const Pair = lazy(() => import('./views/Pair.tsx').then((m) => ({ default: m.Pair })))
 const Welcome = lazy(() => import('./views/Welcome.tsx').then((m) => ({ default: m.Welcome })))
 
 /*
- * Faro tiene tres lugares y un botón pequeño:
+ * Faro tiene dos lugares y un botón pequeño:
  *   Bitácora — lo primero al abrir: lo que te pregunta, lo que hizo, tu día.
  *   Faro     — hablar con él (y, desde ahí, con otro agente o en otra sesión).
- *   Finanzas — tu dinero, sin ruido.
  */
-export type Place = 'bitacora' | 'faro' | 'finanzas'
-const PLACES: Place[] = ['bitacora', 'faro', 'finanzas']
+export type Place = 'bitacora' | 'faro'
+const PLACES: Place[] = ['bitacora', 'faro']
 
 /**
- * The three places as buttons, by their words; the one you are in carries its small drawing beside it, on the bar of
+ * The two places as buttons, by their words; the one you are in carries its small drawing beside it, on the bar of
  * the Mac and the iPad as on the phone's dock (shell.css sizes it for each).
  */
 function Places({ place, onGo, waiting, working, dock = false }: { place: Place; onGo: (p: Place) => void; waiting: number; working: boolean; dock?: boolean }) {
@@ -119,7 +116,7 @@ function readMobilePlace(): Place | null {
   if (platform !== 'mobile' || typeof sessionStorage === 'undefined') return null
   try {
     const v = sessionStorage.getItem(MOBILE_PLACE_KEY)
-    return v === 'bitacora' || v === 'faro' || v === 'finanzas' ? v : null
+    return v === 'bitacora' || v === 'faro' ? v : null
   } catch {
     return null
   }
@@ -186,11 +183,9 @@ export function App() {
     const prev = placeRef.current
     if (next === prev) return
     placeRef.current = next
-    const delta = PLACES.indexOf(next) - PLACES.indexOf(prev)
-    const dir: -1 | 1 = delta >= 0 ? 1 : -1
-    const span: 1 | 2 = Math.abs(delta) >= 2 ? 2 : 1
+    const dir: -1 | 1 = PLACES.indexOf(next) >= PLACES.indexOf(prev) ? 1 : -1
     const seq = ++travelSeq.current
-    setSkyTravel({ seq, dir, span, target: next })
+    setSkyTravel({ seq, dir, target: next })
     setLeaving({ place: prev, seq })
     if (leaveTimer.current !== null) window.clearTimeout(leaveTimer.current)
     leaveTimer.current = window.setTimeout(() => {
@@ -208,13 +203,13 @@ export function App() {
     setSettingsJump((n) => n + 1)
     setSettings(true)
   }
-  // Lo que sube al deslizar no se cruza con las tres palabras: el velo de papel se cierra en cuanto algo pasa por debajo.
+  // Lo que sube al deslizar no se cruza con las dos palabras: el velo de papel se cierra en cuanto algo pasa por debajo.
   const [scrolled, setScrolled] = useState(false)
   /**
-   * Los tres lugares se quedan montados: cambiar de uno a otro es enseñar el que ya está, con lo que ya tiene y por
+   * Los dos lugares se quedan montados: cambiar de uno a otro es enseñar el que ya está, con lo que ya tiene y por
    * donde ella lo dejó, no volver a montarlo y a pedirlo todo (en el iPhone cada petición cruza la red privada, y el
-   * cambio se notaba como una carga). El primero se monta al abrir; los otros dos, un momento después, ya listos
-   * para cuando vaya.
+   * cambio se notaba como una carga). El primero se monta al abrir; el otro, un momento después, ya listo para
+   * cuando vaya.
    */
   const [mounted, setMounted] = useState<Place[]>(['bitacora'])
   // «Reintentar» on a place that broke draws it again (ui/Safe.tsx `reset`).
@@ -228,7 +223,7 @@ export function App() {
   useShell(place, setPlace, openSettingsAt)
   // Los avisos: qué está a la vista (para no repetirlo), y lo que llega mientras no mira.
   useNotices(place, settings)
-  // Un aviso tocado, o una orden del menú de la Mac, lleva a uno de los tres lugares.
+  // Un aviso tocado, o una orden del menú de la Mac, lleva a uno de los dos lugares.
   useEffect(() => {
     // Un aviso tocado con Ajustes abierto: la hoja se cierra, o el cambio de lugar pasaría por debajo de ella.
     setOpener((p) => {
@@ -245,7 +240,7 @@ export function App() {
     }
     const openPlace = (e: Event) => {
       const next = (e as CustomEvent<{ place?: Place }>).detail?.place
-      if (next === 'bitacora' || next === 'faro' || next === 'finanzas') {
+      if (next === 'bitacora' || next === 'faro') {
         setSettings(false)
         setPlace(next)
       }
@@ -271,10 +266,9 @@ export function App() {
   useEffect(() => setConversationBehind(place !== 'faro'), [place])
   useEffect(() => {
     if (!ready) return
-    // Pre-mount Faro chat so switching from Bitácora is instant; keep Finanzas lazy until she opens it (defers bundle + /api/banking).
+    // Pre-mount Faro chat so switching from Bitácora is instant.
     const timer = setTimeout(() => {
       setMounted((m) => (m.includes('faro') ? m : [...m, 'faro']))
-      void loadFinanzas().catch(() => undefined)
     }, 1800)
     return () => clearTimeout(timer)
   }, [ready])
@@ -321,7 +315,7 @@ export function App() {
   return (
     <TopSlotsContext.Provider value={slots}>
       <div className={`app${platform === 'desktop' ? ' in-mac' : ''}`} data-place={place} data-scrolled={scrolled || undefined} data-reconnecting={reconnecting || undefined} inert={(reconnecting && settings) || undefined}>
-        {/* One row: the place in front says what it shows at the left and keeps its tools at the right; the three
+        {/* One row: the place in front says what it shows at the left and keeps its tools at the right; the two
             places stay in the middle. What is left of the row is where the Mac's window is dragged from. */}
         <header className="top">
           <div className="top-side top-left">
@@ -367,11 +361,6 @@ export function App() {
                       <Safe reset={retries[p] ?? 0} fallback={<Waiting line={t('ui.algoNoFunciona')} onRetry={() => setRetries((r) => ({ ...r, [p]: (r[p] ?? 0) + 1 }))} />}>
                         {p === 'bitacora' && <Bitacora onTalk={() => setPlace('faro')} />}
                         {p === 'faro' && <Faro selected={isActive} reconnecting={reconnecting} />}
-                        {p === 'finanzas' && (
-                          <Suspense fallback={null}>
-                            <Finanzas />
-                          </Suspense>
-                        )}
                       </Safe>
                     </ViewActiveContext.Provider>
                   </ViewPlaceContext.Provider>

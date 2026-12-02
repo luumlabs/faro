@@ -229,7 +229,6 @@ export interface State {
   focus: Record<string, { editable: boolean; kind?: string; at: number }>
   /** A notice or card asked to open this conversation's live view, in control mode (consumed by the chat). */
   liveRequest: { conversationId: string; at: number } | null
-  finance: any
   network: any
   settings: any
   memoryStats: any
@@ -273,7 +272,6 @@ const initial: State = {
   codes: {},
   focus: {},
   liveRequest: null,
-  finance: null,
   network: null,
   settings: {},
   memoryStats: {},
@@ -468,7 +466,6 @@ export async function refreshState() {
     guestDesktop: s.computer?.guestDesktop === true,
     handoffs: parseHandoffs(over.handoffs ?? handoffs),
     codes: over.codes ?? codesBase,
-    finance: s.finance,
     network: s.network,
     settings: s.settings,
     memoryStats: s.memory,
@@ -1326,8 +1323,7 @@ function onEvent(e: any) {
       location.reload()
       break
     case 'plugins.updated':
-    case 'banking.updated':
-      bump(e.type.split('.')[0])
+      bump('plugins')
       break
     case 'skills.updated':
       // What an agent learned to do (its profile's «Habilidades»): refreshed in place, never announced.

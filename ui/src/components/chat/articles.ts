@@ -1,5 +1,5 @@
 import { seedOf } from '../../art/marks-data.ts'
-import { publisherName } from '../../finanzas/marks.ts'
+import { publisherName } from '../../art/marks.ts'
 import { ago, dayShort } from '../../fmt.ts'
 import { t } from '../../i18n/index.ts'
 import type { LinkCard } from './visual/types.ts'

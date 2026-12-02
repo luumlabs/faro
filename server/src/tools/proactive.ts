@@ -38,7 +38,7 @@ export function herRoutine(ctx: Pick<ToolContext, 'app' | 'conversationId'> & Pa
   const running = ctx.app.runtime?.routineIn?.(ctx.conversationId)
   if (running) return isHers(ctx.app.tasks.find(running))
   // Outside an active scheduled run: never fall back to unrelated tasks of a chat conversation, nor for non-routine
-  // unattended work (e.g. a delegated resume alone:'more', vigía pass, finance, check).
+  // unattended work (e.g. a delegated resume alone:'more', vigía pass, check).
   if (ctx.alone && ctx.alone !== 'routine') return false
   if (originOf(ctx) !== 'task') return false
   type Row = { created_by: 'user' | 'agent' | 'suggested'; mandate: string | null; own: number }

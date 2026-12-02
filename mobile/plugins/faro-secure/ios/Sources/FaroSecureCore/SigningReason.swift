@@ -91,7 +91,6 @@ public enum SigningReason {
             return spanish ? "Cambiar una cuenta guardada en tu Cofre" : "Update a saved account in your Vault"
         }
         if at(1) == "asks", parts.last == "answer" { return spanish ? "Cambiar una cuenta del Cofre como propone Faro" : "Change a saved account as Faro proposes" }
-        if at(1) == "banking" { return spanish ? "Dejar que Faro vea más de tu dinero" : "Let Faro see more of your money" }
         if at(1) == "budget" || at(1) == "agents" { return spanish ? "Subir o quitar el tope de lo que Faro puede gastar" : "Raise or remove what Faro may spend" }
         if at(1) == "providers" { return spanish ? "Poner una llave para que Faro piense con ella" : "Add a key for Faro to think with" }
         return nil

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
 import { transformSync } from 'esbuild'
 import { peekOf, sourcesOf } from '../src/components/chat/thread.ts'
-import { brandOfAddress } from '../src/finanzas/marks.ts'
+import { brandOfAddress } from '../src/art/marks.ts'
 import { t } from '../src/i18n/index.ts'
 import type { Message } from '../src/api/store.ts'
 
@@ -26,7 +26,7 @@ function threadModule(): Record<string, any> {
     'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' },
     'react-dom': { createPortal: (children: unknown) => ({ type: 'portal', props: { children } }) },
     '../i18n/index.ts': { t },
-    '../finanzas/marks.ts': { brandOfAddress },
+    '../art/marks.ts': { brandOfAddress },
     '../art/Marks.tsx': { Mark: 'Mark' },
     './Reader.tsx': { useReader: () => undefined },
   }

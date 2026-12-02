@@ -15,8 +15,7 @@ import { bankRefusal } from '../services/bank-context.ts'
  *
  * Routes are a star in code: the main agent talks to every specialist and every specialist to it (ask and
  * task). Between specialists a grant is needed. A `none` grant always wins. What carries her bank data (the
- * conversation it is written from: services/bank-context.ts) goes only to an agent she gave that much in Finanzas;
- * no grant opens that.
+ * conversation it is written from: services/bank-context.ts) goes only to the main agent; no grant opens that.
  */
 
 export type GrantScope = 'ask' | 'task' | 'memory' | 'board' | '*'

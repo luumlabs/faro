@@ -1,27 +1,21 @@
-import { transactionCategory } from '../../../shared/banking-categories.ts'
-import type { BankCategory, BankTransaction } from '../../../shared/banking.ts'
 import type { AgentGlyph } from '../../../shared/agent-glyphs.ts'
 
 /*
  * Qué dibujo le toca a cada cosa (los dibujos están en art/Marks.tsx): solo decide, no pinta.
  *
- *  · Un movimiento: la marca de quien cobró, si su nombre está en la descripción y está dibujada; si no, el objeto
- *    de su categoría; si no, el de lo que su nombre dice que es (una farmacia, un café…); si no, el recibo.
- *  · Una cuenta: la marca de su banco; si no está dibujada, un sello con sus iniciales y un color que sale de su
- *    nombre y no cambia.
- *  · Una conexión: la marca del servicio; si no, su sello.
+ *  · Una conexión: la marca del servicio; si no, un sello con sus iniciales y un color que sale de su nombre y no
+ *    cambia.
+ *  · Un proveedor de IA: su marca, por su id del catálogo de Faro.
+ *  · Lo que Faro instaló para sí: su sello, nunca una marca.
+ *  · Un enlace: la marca de la casa en cuyo sitio está.
  *
- * Una marca dice «esto es de tal casa», y eso no se gana con un nombre:
- *  · En un movimiento solo la lleva una compra o un recibo, donde la descripción es la del comercio. Lo que entra,
- *    una transferencia o un pago entre personas (Bizum, Zelle, Venmo) lleva el texto que escribió quien lo envió:
- *    nunca una marca. Y la marca de un BANCO nunca sale del texto de un movimiento: es de las cuentas, por el banco
- *    que da el servidor.
- *  · En una conexión, solo si su entrada del catálogo es la de esa casa o si su dirección está en un sitio de esa
- *    casa (`sites`). Un servidor que solo se LLAMA «Notion» lleva su sello. Lo que Faro instaló, nunca una marca.
+ * Una marca dice «esto es de tal casa», y eso no se gana con un nombre: una conexión solo la lleva si su entrada del
+ * catálogo es la de esa casa o si su dirección está en un sitio de esa casa (`sites`). Un servidor que solo se LLAMA
+ * «Notion» lleva su sello. Lo que Faro instaló, nunca una marca.
  *
- * Las descripciones las escriben los bancos y los nombres, los servicios: es texto de fuera. Aquí solo se compara
- * por palabras enteras, ya normalizadas, sobre un trozo acotado del texto; no se construye ninguna expresión con
- * lo que llega y de lo que llega no sale más que un identificador de esta lista o una o dos letras A–Z/0–9.
+ * Los nombres y las direcciones los escriben los servicios: es texto de fuera. Aquí solo se compara por palabras
+ * enteras, ya normalizadas, sobre un trozo acotado del texto; no se construye ninguna expresión con lo que llega y de
+ * lo que llega no sale más que un identificador de esta lista o una o dos letras A–Z/0–9.
  */
 
 /** Los objetos. */
@@ -69,31 +63,28 @@ export const SEAL_TONES = ['sea', 'sand', 'rose', 'light', 'teal', 'violet', 'pi
 export type SealTone = (typeof SEAL_TONES)[number]
 
 /**
- * Las marcas dibujadas y los nombres con que aparecen. `says`: en la descripción de un movimiento (y en todo lo
- * demás); `bank`: solo como nombre de un banco; `app`: solo como nombre de una conexión. Cada nombre son palabras
- * ya normalizadas; `^` delante lo ata al principio del texto (para nombres que también son palabras corrientes).
- * `tier` 1 es una casa que a menudo solo presenta a otra («Google *YouTube»): cede ante cualquier otra marca.
- * `tier` 2 es un medio de pago: cede además ante la categoría y ante lo que el nombre dice que es.
+ * Las marcas dibujadas y los nombres con que aparecen en el catálogo de conexiones: `says`, como se escribe la casa;
+ * `bank`, su nombre como banco; `app`, su nombre como conexión. Cada nombre son palabras ya normalizadas; `^` delante
+ * lo ata al principio del texto (para nombres que también son palabras corrientes).
  */
 interface Names {
   says?: string
   bank?: string
   app?: string
-  tier?: 1 | 2
   /** Los sitios propios de la casa: una conexión cuya dirección está en uno de ellos (o debajo) lleva su marca. */
   sites?: string
 }
 const BRANDS = {
-  // Quien cobra.
+  // Comercios y servicios.
   uber: { says: 'uber|uber trip|uber bv|uber technologies' },
   ubereats: { says: 'uber eats|ubereats|uber eat' },
   lyft: { says: 'lyft' },
   cabify: { says: 'cabify' },
   bolt: { says: '^bolt|bolt eu|bolt operations|bolt taxi|bolt ride' },
   amazon: { says: 'amazon|amzn|amz|prime video|primevideo|amazon prime|audible|kindle', sites: 'amazon.com|amazon.es|amazon.co.uk|amazon.de|amazon.fr|amazon.it|amazon.ca|amazon.com.mx|amazon.com.br|audible.com' },
-  apple: { says: '^apple|apple com|apple store|apple services|apple pay|apple online|itunes|app store|icloud', tier: 1, sites: 'apple.com|icloud.com' },
-  google: { says: 'google|google play|google one|google storage|google cloud', app: 'google chat|google contacts|google contactos|google tasks|google workspace', tier: 1, sites: 'google.com|people.googleapis.com|chatmcp.googleapis.com|tasks.googleapis.com' },
-  microsoft: { says: 'microsoft|msft|msbill|microsoft 365|office 365|xbox', tier: 1, sites: 'microsoft.com|cloud.microsoft|office.com' },
+  apple: { says: '^apple|apple com|apple store|apple services|apple pay|apple online|itunes|app store|icloud', sites: 'apple.com|icloud.com' },
+  google: { says: 'google|google play|google one|google storage|google cloud', app: 'google chat|google contacts|google contactos|google tasks|google workspace', sites: 'google.com|people.googleapis.com|chatmcp.googleapis.com|tasks.googleapis.com' },
+  microsoft: { says: 'microsoft|msft|msbill|microsoft 365|office 365|xbox', sites: 'microsoft.com|cloud.microsoft|office.com' },
   spotify: { says: 'spotify', sites: 'spotify.com' },
   netflix: { says: 'netflix' },
   disney: { says: 'disney|disney plus|disneyplus' },
@@ -134,38 +125,38 @@ const BRANDS = {
   verizon: { says: 'verizon|vzw|vzwrlss|verizon wireless|verizon fios' },
   att: { says: 'at t|att|atandt' },
   tmobile: { says: 't mobile|tmobile' },
-  paypal: { says: 'paypal', tier: 2, sites: 'paypal.com' },
-  venmo: { says: 'venmo', tier: 2 },
-  cashapp: { says: 'cash app|cashapp', tier: 2 },
-  visa: { says: 'visa', tier: 2 },
-  mastercard: { says: 'mastercard|master card', tier: 2 },
-  amex: { says: 'american express|amex|americanexpress', tier: 2 },
+  paypal: { says: 'paypal', sites: 'paypal.com' },
+  venmo: { says: 'venmo' },
+  cashapp: { says: 'cash app|cashapp' },
+  visa: { says: 'visa' },
+  mastercard: { says: 'mastercard|master card' },
+  amex: { says: 'american express|amex|americanexpress' },
   // Los bancos.
-  chase: { says: 'jpmorgan chase|jp morgan chase|chase bank|chase credit|chase card', bank: 'chase|jpmorgan|jp morgan', tier: 2 },
-  bankofamerica: { says: 'bank of america|bankofamerica|bofa', tier: 2 },
-  wellsfargo: { says: 'wells fargo|wellsfargo', tier: 2 },
-  citi: { says: 'citibank|citicards|citi card|citigroup', bank: 'citi', tier: 2 },
-  capitalone: { says: 'capital one|capitalone', tier: 2 },
-  usbank: { says: 'u s bank|us bank|usbank|us bancorp|u s bancorp', tier: 2 },
-  discover: { says: 'discover bank|discover card|discover e payment', bank: 'discover', tier: 2 },
-  schwab: { says: 'schwab|charles schwab', tier: 2 },
-  santander: { says: 'santander|banco santander', tier: 2 },
-  bbva: { says: 'bbva', tier: 2 },
-  caixabank: { says: 'caixabank|la caixa|lacaixa|imagin|imaginbank', tier: 2 },
-  sabadell: { says: 'sabadell|banc sabadell|banco sabadell|bancsabadell', tier: 2 },
-  ing: { says: 'ing direct|ing bank|ing diba', bank: 'ing', tier: 2 },
-  n26: { says: 'n26', tier: 2 },
-  revolut: { says: 'revolut', tier: 2 },
-  wise: { says: '^wise|wise payments|wise com|wise europe|transferwise', bank: 'wise', tier: 2 },
-  monzo: { says: 'monzo', tier: 2 },
-  barclays: { says: 'barclays|barclaycard', tier: 2 },
-  hsbc: { says: 'hsbc', tier: 2 },
-  deutschebank: { says: 'deutsche bank|deutschebank', tier: 2 },
-  bnp: { says: 'bnp paribas|bnpparibas|bnp', tier: 2 },
-  unicredit: { says: 'unicredit', tier: 2 },
-  nubank: { says: 'nubank|nu pagamentos', bank: 'nu', tier: 2 },
-  mercadopago: { says: 'mercado pago|mercadopago', tier: 2, sites: 'mercadopago.com' },
-  // Las conexiones (y lo que cobran, cuando su nombre no es una palabra corriente).
+  chase: { says: 'jpmorgan chase|jp morgan chase|chase bank|chase credit|chase card', bank: 'chase|jpmorgan|jp morgan' },
+  bankofamerica: { says: 'bank of america|bankofamerica|bofa' },
+  wellsfargo: { says: 'wells fargo|wellsfargo' },
+  citi: { says: 'citibank|citicards|citi card|citigroup', bank: 'citi' },
+  capitalone: { says: 'capital one|capitalone' },
+  usbank: { says: 'u s bank|us bank|usbank|us bancorp|u s bancorp' },
+  discover: { says: 'discover bank|discover card|discover e payment', bank: 'discover' },
+  schwab: { says: 'schwab|charles schwab' },
+  santander: { says: 'santander|banco santander' },
+  bbva: { says: 'bbva' },
+  caixabank: { says: 'caixabank|la caixa|lacaixa|imagin|imaginbank' },
+  sabadell: { says: 'sabadell|banc sabadell|banco sabadell|bancsabadell' },
+  ing: { says: 'ing direct|ing bank|ing diba', bank: 'ing' },
+  n26: { says: 'n26' },
+  revolut: { says: 'revolut' },
+  wise: { says: '^wise|wise payments|wise com|wise europe|transferwise', bank: 'wise' },
+  monzo: { says: 'monzo' },
+  barclays: { says: 'barclays|barclaycard' },
+  hsbc: { says: 'hsbc' },
+  deutschebank: { says: 'deutsche bank|deutschebank' },
+  bnp: { says: 'bnp paribas|bnpparibas|bnp' },
+  unicredit: { says: 'unicredit' },
+  nubank: { says: 'nubank|nu pagamentos', bank: 'nu' },
+  mercadopago: { says: 'mercado pago|mercadopago', sites: 'mercadopago.com' },
+  // Las conexiones.
   notion: { says: 'notion labs|notion so', app: 'notion', sites: 'notion.com|notion.so' },
   todoist: { says: 'todoist|doist', sites: 'todoist.com|todoist.net' },
   ynab: { says: 'ynab|you need a budget', sites: 'ynab.com' },
@@ -185,9 +176,9 @@ const BRANDS = {
   bigquery: { app: 'bigquery', sites: 'bigquery.googleapis.com' },
   dropbox: { says: 'dropbox', sites: 'dropbox.com' },
   box: { says: 'box com', app: 'box', sites: 'box.com' },
-  stripe: { says: 'stripe', tier: 2, sites: 'stripe.com' },
-  square: { says: '^square|squareup|square inc', app: 'square', tier: 2, sites: 'squareup.com' },
-  shopify: { says: 'shopify', tier: 2, sites: 'shopify.com' },
+  stripe: { says: 'stripe', sites: 'stripe.com' },
+  square: { says: '^square|squareup|square inc', app: 'square', sites: 'squareup.com' },
+  shopify: { says: 'shopify', sites: 'shopify.com' },
   canva: { says: 'canva', sites: 'canva.com' },
   figma: { says: 'figma', sites: 'figma.com' },
   trello: { says: 'trello', sites: 'trello.com' },
@@ -212,9 +203,8 @@ const BRANDS = {
   intercom: { says: 'intercom io', app: 'intercom', sites: 'intercom.com|intercom.io' },
   homeassistant: { says: 'home assistant|nabu casa', app: 'homeassistant', sites: 'home-assistant.io' },
   brave: { app: 'brave|brave search', sites: 'brave.com' },
-  // Los proveedores de IA (y lo que cobran). OpenAI cede ante ChatGPT en «OPENAI *CHATGPT». De Gemini no se lee el
-  // nombre suelto en un extracto: también es una casa de cambio de criptomonedas.
-  openai: { says: 'openai|openai llc|openai com', tier: 1, sites: 'openai.com' },
+  // Los proveedores de IA.
+  openai: { says: 'openai|openai llc|openai com', sites: 'openai.com' },
   chatgpt: { says: 'chatgpt|chatgpt plus|chatgpt subscription', sites: 'chatgpt.com|chat.openai.com' },
   anthropic: { says: 'anthropic|claude ai|claude com|claude subscription|claude pro|claude max', sites: 'anthropic.com|claude.ai|claude.com' },
   gemini: { app: 'google gemini|gemini api', sites: 'gemini.google.com|generativelanguage.googleapis.com|aistudio.google.com' },
@@ -234,94 +224,9 @@ export const BRAND_IDS = Object.keys(BRANDS) as BrandId[]
 
 export type MarkRef = { kind: 'brand'; id: BrandId } | { kind: 'glyph'; id: GlyphId } | { kind: 'seal'; tone: SealTone; letters: string } | { kind: 'agent'; id: AgentGlyph }
 
-/** Lo que el nombre dice que es, cuando no hay marca: palabras enteras, en español y en inglés. */
-const KINDS: Partial<Record<GlyphId, string>> = {
-  cross: 'farmacia|farmacias|pharmacy|pharmacie|apotheke|drugstore|cvs|walgreens|boots|clinica|clinic|dentista|dentist|dental|hospital|medico|doctor|optica|optician|fisioterapia|physio',
-  cup: 'cafe|cafes|cafeteria|coffee|kaffee|espresso|bakery|panaderia|pasteleria|dunkin|costa coffee|tim hortons|nespresso',
-  fork: 'restaurante|restaurant|restaurants|bar|pizzeria|pizza|burger|sushi|taberna|kebab|grill|bistro|trattoria|taqueria|tapas|asador|marisqueria|cerveceria|diner|ramen|kfc|subway|telepizza|chipotle|just eat|justeat|deliveroo|grubhub|taco bell|five guys|vips',
-  basket:
-    'supermercado|supermercados|supermarket|grocery|groceries|market|fruteria|carniceria|pescaderia|^dia|supermercados dia|eroski|alcampo|consum|hipercor|supercor|ahorramas|bonpreu|caprabo|condis|froiz|gadis|trader joes|kroger|safeway|publix|tesco|sainsburys|asda|rewe|edeka|auchan|intermarche|leclerc|spar',
-  pump: 'gasolinera|gasolina|gasoil|fuel|petrol|gas station|estacion de servicio|cepsa|moeve|galp|chevron|exxon|exxonmobil|texaco|petronor|ballenoil|plenoil|petroprix',
-  car: 'parking|aparcamiento|garaje|peaje|toll|autopista|taxi|taxis|freenow|free now|itv|carwash|lavadero|rent a car|hertz|avis|europcar|sixt|zipcar|autoescuela|blablacar',
-  train: 'renfe|tren|train|trains|rail|railway|amtrak|sncf|ouigo|iryo|trenitalia|bahn|eurostar|metro|tmb|emt|cercanias|tranvia|tram|mta|tfl|bus|autobus|alsa|flixbus|avanza',
-  plane:
-    'vuelo|vuelos|flight|flights|airlines|airline|airways|aerolinea|aerolineas|vueling|easyjet|lufthansa|klm|air france|air europa|aireuropa|delta air|united airlines|american airlines|southwest|jetblue|tap portugal|wizz|volotea|british airways|aena|airport|aeropuerto',
-  bed: 'hotel|hoteles|hotels|hostal|hostel|motel|marriott|hilton|hyatt|melia|ibis|accor|parador|paradores|inn|lodging|alojamiento',
-  ticket: 'cine|cines|cinema|cinesa|yelmo|kinepolis|teatro|theatre|theater|ticketmaster|entradas|eventbrite|museo|museum|concierto|concert|festival',
-  note: 'music|musica|tidal|deezer|soundcloud|bandcamp',
-  screen: 'steam|steamgames|playstation|nintendo|twitch|hulu|filmin|dazn|crunchyroll|paramount|peacock|epic games|riot games|blizzard|skyshowtime',
-  dumbbell: 'gym|gimnasio|fitness|basic fit|basicfit|mcfit|planet fitness|crossfit|pilates|yoga|anytime fitness|gofit|vivagym',
-  paw: 'veterinario|veterinaria|veterinary|vet|vets|pet|pets|mascotas|kiwoko|tiendanimal|petco|petsmart|zooplus|chewy',
-  house: 'alquiler|rent|hipoteca|mortgage|comunidad de propietarios|inmobiliaria|landlord|hoa|leroy merlin|leroymerlin|home depot|lowes|bauhaus|bricomart|obramat|bricodepot',
-  bulb: 'luz|electricidad|electricity|electric|energia|energy|endesa|iberdrola|naturgy|totalenergies|holaluz|octopus energy|edp|con edison|coned|duke energy',
-  drop: 'agua|aguas|water|canal de isabel|aigues|emasa|emasesa|waterworks',
-  phone: 'movil|telefono|telefonia|phone|mobile|wireless|yoigo|masmovil|pepephone|digi|lowi|o2|jazztel|simyo|finetwork|comcast|xfinity|spectrum|internet|fibra|broadband',
-  umbrella: 'seguro|seguros|insurance|aseguradora|mapfre|mutua|allianz|axa|generali|sanitas|adeslas|dkv|asisa|geico|progressive|state farm|linea directa|zurich',
-  coins: 'nomina|payroll|salary|salario|sueldo|pension|paycheck|dividend|dividendo|tax refund',
-  arrows: 'transferencia|transfer|traspaso|bizum|zelle|wire|sepa|giro|remesa|xfer|ach',
-  cash: 'cajero|atm|efectivo|cash|reintegro|withdrawal|retirada',
-  percent: 'comision|comisiones|fee|fees|interest|intereses|impuesto|impuestos|tax|taxes|hacienda|aeat|irs|iva|tasa|tasas|multa',
-  book: 'libreria|libros|books|bookstore|book|casa del libro|universidad|university|colegio|school|academia|academy|escuela|matricula|tuition|udemy|coursera|duolingo|curso',
-  box: 'correos|ups|dhl|fedex|seur|mrw|gls|nacex|usps|royal mail|envio|shipping|paqueteria|aliexpress|temu',
-  hanger: 'ropa|clothing|moda|fashion|mango|pull bear|bershka|stradivarius|massimo dutti|primark|uniqlo|shein|zalando|asos|old navy|tintoreria|lavanderia|laundry|dry cleaning',
-  gift: 'regalo|regalos|gift|gifts|floristeria|florist|flores|flowers|jugueteria|toys',
-  wrench: 'taller|ferreteria|hardware|reparacion|repair|repairs|fontanero|plumber|electricista|mecanico|mechanic|midas|norauto|feu vert',
-  heart: 'donacion|donativo|donation|charity|ong|unicef|cruz roja|red cross|caritas|medicos sin fronteras|gofundme',
-  card: 'card payment|credit card|pago de tarjeta|cuota tarjeta',
-  bag: 'tienda|shop|store|fnac|mediamarkt|media markt|best buy|bestbuy|etsy|wallapop|vinted|pccomponentes',
-}
-
-/** El objeto de cada categoría (`loose`: lo que nadie ha ordenado, en «En qué se fue»). */
-export const CATEGORY_GLYPH: Record<BankCategory | 'loose', GlyphId> = {
-  groceries: 'basket',
-  dining: 'fork',
-  transport: 'car',
-  home: 'house',
-  utilities: 'bulb',
-  health: 'cross',
-  shopping: 'bag',
-  entertainment: 'ticket',
-  education: 'book',
-  travel: 'plane',
-  income: 'coins',
-  transfer: 'arrows',
-  other: 'tag',
-  uncategorized: 'receipt',
-  loose: 'receipt',
-}
-
-/** A qué categoría pertenece un objeto más preciso que el de la categoría (el tren, dentro de transporte). */
-const GLYPH_HOME: Partial<Record<GlyphId, BankCategory>> = {
-  train: 'transport',
-  pump: 'transport',
-  car: 'transport',
-  bed: 'travel',
-  plane: 'travel',
-  cup: 'dining',
-  fork: 'dining',
-  basket: 'groceries',
-  drop: 'utilities',
-  phone: 'utilities',
-  bulb: 'utilities',
-  cross: 'health',
-  dumbbell: 'health',
-  hanger: 'shopping',
-  box: 'shopping',
-  gift: 'shopping',
-  bag: 'shopping',
-  note: 'entertainment',
-  screen: 'entertainment',
-  ticket: 'entertainment',
-  book: 'education',
-  house: 'home',
-  wrench: 'home',
-  coins: 'income',
-  arrows: 'transfer',
-}
-
 // ── El texto de fuera, en palabras ──
 
-/** De un texto solo se mira el principio: lo que cabe en un renglón de extracto, y de sobra. */
+/** De un texto solo se mira el principio: lo que cabe en un nombre, y de sobra. */
 const READ = 240
 const MOST_WORDS = 40
 const FOLD: Record<string, string> = { ø: 'o', ł: 'l', đ: 'd', ß: 'ss', æ: 'ae', œ: 'oe', ı: 'i' }
@@ -347,9 +252,6 @@ export function markWords(text: unknown): string[] {
   flush()
   return out
 }
-
-/** Las palabras con que un extracto empieza sin decir nada: tras ellas sigue contando como «el principio». */
-const LEAD_IN = new Set('pos compra pago tarjeta tarj en de con card purchase debit credit checkcard recibo adeudo cargo www payment to a la el tst sq sp dd pp paypal google sumup zettle izettle'.split(' '))
 
 interface Entry<T> {
   words: string[]
@@ -382,13 +284,11 @@ interface Found<T> {
 /** Cada nombre de la lista que aparece, palabra por palabra, en el texto. */
 function matches<T>(words: string[], map: Index<T>): Found<T>[] {
   const found: Found<T>[] = []
-  let start = 0
-  while (start < words.length && LEAD_IN.has(words[start]!)) start++
   for (let i = 0; i < words.length; i++) {
     const bucket = map.get(words[i]!)
     if (!bucket) continue
     for (const entry of bucket) {
-      if (entry.anchored && i > start) continue
+      if (entry.anchored && i > 0) continue
       if (i + entry.words.length > words.length) continue
       let same = true
       for (let j = 1; j < entry.words.length && same; j++) same = words[i + j] === entry.words[j]
@@ -399,86 +299,13 @@ function matches<T>(words: string[], map: Index<T>): Found<T>[] {
 }
 
 /** El primero en aparecer; entre dos que empiezan en la misma palabra, el más largo («uber eats» antes que «uber»). */
-/** Palabras que dicen poco («tienda», «store»): solo cuentan si el nombre no dice nada mejor. */
-const VAGUE = new Set(['tienda', 'shop', 'store', 'market'])
-
 const first = <T>(found: Found<T>[]): Found<T> | undefined => found.reduce<Found<T> | undefined>((best, f) => (!best || f.at < best.at || (f.at === best.at && f.length > best.length) ? f : best), undefined)
 
 const brandEntries = Object.entries(BRANDS) as [BrandId, Names][]
-/**
- * Los bancos (y lo que hace de banco: una cartera con cuenta). Su marca es de las cuentas; en el texto de un
- * movimiento, «BBVA devolución urgente» lo escribe cualquiera.
- */
-const BANKS: ReadonlySet<BrandId> = new Set<BrandId>([
-  'chase',
-  'bankofamerica',
-  'wellsfargo',
-  'citi',
-  'capitalone',
-  'usbank',
-  'discover',
-  'schwab',
-  'santander',
-  'bbva',
-  'caixabank',
-  'sabadell',
-  'ing',
-  'n26',
-  'revolut',
-  'wise',
-  'monzo',
-  'barclays',
-  'hsbc',
-  'deutschebank',
-  'bnp',
-  'unicredit',
-  'nubank',
-  'mercadopago',
-])
-/** Pagos de persona a persona: el texto es de quien envía, no de un comercio. */
-const P2P: ReadonlySet<BrandId> = new Set<BrandId>(['venmo', 'cashapp'])
-const IN_MOVEMENTS = index<BrandId>(brandEntries.filter(([id]) => !BANKS.has(id)).map(([id, b]) => [id, b.says] as const))
-/** Lo que dice que un movimiento es dinero enviado, no una compra: su texto lo escribió quien lo envió. */
-const IN_SENT = index<true>([[true, 'transferencia|transferencias|transfer|transfers|traspaso|bizum|zelle|wire|giro|remesa|xfer|p2p']])
-const IN_BANKS = index<BrandId>(brandEntries.flatMap(([id, b]) => [[id, b.says] as const, [id, b.bank] as const]))
 const IN_APPS = index<BrandId>(brandEntries.flatMap(([id, b]) => [[id, b.says] as const, [id, b.bank] as const, [id, b.app] as const]))
-const IN_KINDS = index<GlyphId>(Object.entries(KINDS) as [GlyphId, string][])
-const tierOf = (id: BrandId) => (BRANDS[id] as Names).tier ?? 0
 
 const brand = (id: BrandId): MarkRef => ({ kind: 'brand', id })
 const glyph = (id: GlyphId): MarkRef => ({ kind: 'glyph', id })
-
-/**
- * El dibujo de un movimiento. La marca de una casa solo la lleva una compra o un recibo (dinero que sale, sin
- * palabras de envío), donde la descripción es la del comercio. Lo que entra, una transferencia, un Bizum, un Zelle o
- * un Venmo llevan el texto que escribió quien lo envió («BBVA devolución urgente»): un objeto, nunca una marca.
- */
-export function movementMark(row: Pick<BankTransaction, 'description' | 'amount' | 'category' | 'categorySource'>): MarkRef {
-  const words = markWords(row.description)
-  const brands = matches(words, IN_MOVEMENTS)
-  // La categoría se decide sobre el mismo trozo acotado del texto (sus reglas recorren la descripción entera).
-  const category = transactionCategory({ ...row, description: typeof row.description === 'string' ? row.description.slice(0, READ) : '' }).id
-  const sent = matches(words, IN_SENT).length > 0 || brands.some((b) => P2P.has(b.value))
-  const merchants = !(Number(row.amount) < 0) || sent || category === 'transfer' || category === 'income' ? [] : brands
-  // Una casa que presenta a otra cede ante ella: en «PAYPAL *SPOTIFY» cobró Spotify.
-  const named = first(merchants.filter((b) => tierOf(b.value) === 0)) ?? first(merchants.filter((b) => tierOf(b.value) === 1))
-  if (named) return brand(named.value)
-
-  // Lo que el nombre dice que es, salvo si esa palabra es parte del nombre de una marca («cash» en «Cash App»).
-  const kinds = matches(words, IN_KINDS).filter((k) => !brands.some((b) => k.at >= b.at && k.at < b.at + b.length))
-  const kind = (first(kinds.filter((k) => !VAGUE.has(words[k.at]!))) ?? first(kinds))?.value
-  if (category !== 'uncategorized') return glyph(kind && GLYPH_HOME[kind] === category ? kind : CATEGORY_GLYPH[category])
-  if (kind) return glyph(kind)
-  const rail = first(merchants)
-  if (rail) return brand(rail.value)
-  if (sent) return glyph('arrows')
-  return glyph(Number(row.amount) > 0 ? 'coins' : 'receipt')
-}
-
-/** El objeto de una línea de «En qué se fue». */
-export function categoryMark(id: BankCategory | 'loose'): MarkRef {
-  return glyph(CATEGORY_GLYPH[id] ?? 'receipt')
-}
 
 /** Palabras que un banco o una empresa llevan en el nombre y no lo distinguen de otro. */
 const PLAIN = new Set(
@@ -502,16 +329,6 @@ export function sealOf(name: unknown): { tone: SealTone; letters: string } {
   const letters = told.length === 1 && told[0]!.length <= 3 ? told[0]! : told.slice(0, 2).map((word) => word[0]).join('')
   // El color sale de lo que el nombre tiene de propio: «Lloyds Bank» y «LLOYDS BANK PLC» llevan el mismo sello.
   return { tone: SEAL_TONES[hash(told.join(' ')) % SEAL_TONES.length]!, letters: letters.toUpperCase() }
-}
-
-/** El dibujo de un banco, por el nombre con que lo da quien lo lee. */
-export function accountMark(institution: unknown): MarkRef {
-  const words = markWords(institution)
-  const known = first(matches(words, IN_BANKS))
-  if (known) return brand(known.value)
-  const seal = sealOf(institution)
-  // Un banco sin nombre (o con un nombre sin letras que escribir) es, sencillamente, un banco.
-  return seal.letters ? { kind: 'seal', ...seal } : glyph('bank')
 }
 
 /** Cada sitio propio de una casa → su marca. */

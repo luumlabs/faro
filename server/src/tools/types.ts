@@ -38,7 +38,7 @@ export interface ToolContext {
   /** A scheduled task or delegation, with nobody watching the screen. */
   background?: boolean
   /**
-   * This turn is part of something Faro started by itself (a routine, a look, the finance review, work handed on
+   * This turn is part of something Faro started by itself (a routine, a look, work handed on
    * from one of those), not of a message or a decision of hers: what started it. It travels with the work: what
    * this turn hands another agent is Faro's own too (agents/runtime.ts unattended).
    */

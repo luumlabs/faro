@@ -36,7 +36,6 @@ export default {
   pegarConElMismoEstilo: 'Pegar con el mismo estilo',
   seleccionarTodo: 'Seleccionar todo',
   ver: 'Ver',
-  finanzas: 'Finanzas',
   bitacora: 'Bitácora',
   pantallaCompleta: 'Pantalla completa',
   recargar: 'Recargar',

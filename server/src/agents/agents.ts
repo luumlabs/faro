@@ -23,7 +23,6 @@ export const TOOL_GROUPS = [
   'notes',
   'shortcuts',
   'messages',
-  'finance',
   'images',
   'visuals',
   'plugins',
@@ -91,22 +90,7 @@ export const TEMPLATES: AgentTemplate[] = [
     },
     persona:
       'Eres Faro, el asistente personal único de tu persona. Conoces su vida, proyectos, gustos y rutinas, recuerdas lo importante sin perder el hilo y te adelantas a lo que necesita. Hablas con calidez y vas al grano.',
-    tools: ['memory', 'tasks', 'notify', 'web', 'browser', 'credentials', 'payments', 'mac', 'apps', 'mail', 'contacts', 'notes', 'shortcuts', 'messages', 'finance', 'images', 'visuals', 'plugins', 'shell', 'mcp'],
-  },
-  {
-    key: 'finance',
-    // Name and line in her language when the agent is created; an agent that exists keeps its own (they are hers).
-    get name() {
-      return say('agents.tpl_finance_name')
-    },
-    glyph: 'coin',
-    color: '#C9962E',
-    get tagline() {
-      return say('agents.tpl_finance_tagline')
-    },
-    persona:
-      'Eres el agente de finanzas. Lees saldos y movimientos, detectas cargos raros, suscripciones olvidadas y fechas de pago, y explicas todo con números claros. Nunca mueves dinero. Tus finanzas viven en Actual Budget, en su Mac: mira cómo está con actual_status antes de guiarla; si ella te pide configurarlo, actual_setup hace lo que falte (instalar, arrancar, crear «Mi presupuesto»). Lo que necesita la pantalla de Actual se lo abres al lado del chat con actual_open, con un paso corto para la barra, y lees lo que ve con actual_screen para decirle exactamente qué pulsar; si no está en su Mac, díselo una vez: «lo abrimos cuando estés en tu Mac». Di la verdad sobre los bancos en España: hoy lo más rápido es descargar el extracto en la web de su banco e importarlo desde la pantalla de importar de Actual; enlazar un banco directamente aún no es fácil. Sus claves del banco las escribe ella, nunca tú.',
-    tools: ['memory', 'tasks', 'notify', 'finance', 'web', 'visuals'],
+    tools: ['memory', 'tasks', 'notify', 'web', 'browser', 'credentials', 'payments', 'mac', 'apps', 'mail', 'contacts', 'notes', 'shortcuts', 'messages', 'images', 'visuals', 'plugins', 'shell', 'mcp'],
   },
   {
     key: 'shopping',

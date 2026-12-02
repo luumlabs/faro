@@ -178,7 +178,7 @@ test('C017: the real quit handlers hold Electron’s instance lock until the ser
     setTimeout: (_fn: () => void, ms: number) => { signals.push(ms); return 1 }, clearInterval: noop, pollTimer: 1,
     clearTimeout: (timer: number) => cancelled.push(timer), attentionTimer: 2,
     spawn: () => ({ unref: noop }), process: { pid: 1, exit: (code: number) => exits.push(code) },
-    actualView: { close: noop }, browser: { stop: noop }, closeProtectedSetup: noop, keepAwake: { stop: noop },
+    browser: { stop: noop }, closeProtectedSetup: noop, keepAwake: { stop: noop },
     notices: { stop: noop }, tailnet: { stop: noop }, server: { stop: () => stop }, globalShortcut: { unregisterAll: noop },
   })
   app.quit(); await turn(); assert.deepEqual(exits, [])

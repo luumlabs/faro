@@ -139,22 +139,19 @@ test('several checked addresses: the connection tries the next when the first do
 })
 
 /*
- * Faro's own Actual on this Mac (the server says its port: agent-browser.ts setOwnLocal): the literal 127.0.0.1 and
- * exactly that port go through; another port, localhost, [::1] or a name that answers 127.0.0.1 stay refused.
+ * No service on this Mac is the agents' to open, at any port: the literal 127.0.0.1, localhost, [::1] and a name that
+ * answers 127.0.0.1 are all refused, by plain http and through a tunnel. (The one exception there was, Faro's own
+ * Actual Budget, left with Finances on 1 December 2026.)
  */
-test('Faro\'s own Actual: 127.0.0.1 at exactly its port goes through; nothing else on this Mac does', async () => {
+test('nothing on this Mac goes through, at any port, by address or by name', async () => {
   await ready
-  const other = createServer((_req, res) => res.end('otro servicio'))
-  await new Promise<void>((done) => other.listen(0, '127.0.0.1', () => done()))
-  const otherPort = (other.address() as any).port
-  const own = { ...opts, isPrivate: () => true, resolve: async (h: string) => (h === 'rebind.test' ? ['127.0.0.1'] : []), ownLocal: (host: string, p: number) => host === '127.0.0.1' && p === port }
-  const p3 = await startAgentProxy(own)
+  const mac = { ...opts, isPrivate: () => true, resolve: async (h: string) => (h === 'rebind.test' ? ['127.0.0.1'] : []) }
+  const p3 = await startAgentProxy(mac)
   const get = (url: string) =>
-    new Promise<{ status: number; body: string }>((resolve, reject) => {
+    new Promise<number>((resolve, reject) => {
       const req = request({ host: '127.0.0.1', port: p3.port, method: 'GET', path: url, headers: { host: new URL(url).host } }, (res) => {
-        let body = ''
-        res.on('data', (c) => (body += c))
-        res.on('end', () => resolve({ status: res.statusCode ?? 0, body }))
+        res.resume()
+        res.on('end', () => resolve(res.statusCode ?? 0))
       })
       req.on('error', reject)
       req.end()
@@ -171,16 +168,10 @@ test('Faro\'s own Actual: 127.0.0.1 at exactly its port goes through; nothing el
       c.on('error', reject)
     })
   try {
-    assert.deepEqual(await get(`http://127.0.0.1:${port}/budget`), { status: 200, body: 'ok /budget' })
-    assert.match(await connectTo(`127.0.0.1:${port}`), /^HTTP\/1\.1 200/)
-    for (const u of [`http://127.0.0.1:${otherPort}/`, `http://localhost:${port}/`, `http://rebind.test:${port}/`]) assert.equal((await get(u)).status, 403, u)
-    assert.match(await connectTo(`[::1]:${port}`), /^HTTP\/1\.1 403/)
-    assert.match(await connectTo(`127.0.0.1:${otherPort}`), /^HTTP\/1\.1 403/)
-    // Without the exception (the server said nothing, or «Pregúntame antes» before Actual exists): refused as always.
-    assert.equal((await viaProxy(`http://127.0.0.2:${port}/`)).status, 403)
+    for (const u of [`http://127.0.0.1:${port}/`, `http://localhost:${port}/`, `http://rebind.test:${port}/`, `http://[::1]:${port}/`]) assert.equal(await get(u), 403, u)
+    for (const a of [`127.0.0.1:${port}`, `[::1]:${port}`, `rebind.test:${port}`]) assert.match(await connectTo(a), /^HTTP\/1\.1 403/, a)
   } finally {
     await p3.close()
-    other.close()
   }
 })
 

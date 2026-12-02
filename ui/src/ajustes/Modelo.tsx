@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { openExternal, platform } from '../api/platform.ts'
 import { Named } from '../art/Marks.tsx'
-import { providerMark } from '../finanzas/marks.ts'
+import { providerMark } from '../art/marks.ts'
 import { api, getState, useStore, type Provider } from '../api/store.ts'
 import { t } from '../i18n/index.ts'
 import { connectKey, connectLocal, disconnectProvider, setEffort, signed, startGoogleSignIn, startSignIn, thinkWith, untilConnected, useAct, useLoad, type LocalServer } from './acts.ts'

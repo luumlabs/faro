@@ -1,7 +1,7 @@
 #!/bin/zsh
 # Builds release/Faro.app from the Electron runtime: renames the app and its helpers, adds the icon, the app
-# code, the UI, the bundled server (+ Actual Budget runtime) and the native binaries, then signs it (with the hardened
-# runtime when there is a certificate; ad hoc otherwise).
+# code, the UI, the bundled server (+ the packages it loads at run time) and the native binaries, then signs it
+# (with the hardened runtime when there is a certificate; ad hoc otherwise).
 # (electron-builder cannot run from a path containing UUID-like folders, so this does the same steps.)
 #
 # The version is desktop/package.json "version" (CFBundleShortVersionString). The build number (CFBundleVersion) is the
@@ -268,15 +268,14 @@ mkdir -p "$RES/server/mcp/proton"
 cp -R "$ROOT/server/mcp/proton/dist" "$RES/server/mcp/proton/"
 
 # Faro's license, its additional terms, its marks and the third-party notices, and the full license text of every
-# third-party package inside the app's code, the server, the Proton connector, the packages copied whole, the ones
-# inlined in Actual's own bundle (server/scripts/bundled-licenses.mjs: HyperFormula among them) and the
+# third-party package inside the app's code, the server, the Proton connector, the packages copied whole and the
 # private tunnel (its Go modules and the Go runtime), taken from what this build holds (scripts/licenses.mjs). The
 # interface's own are in ui/THIRD_PARTY_LICENSES.md, which its build writes. A version to publish fails if a package
 # has no text.
 cp "$ROOT/LICENSE.md" "$ROOT/NOTICE.md" "$ROOT/TRADEMARKS.md" "$ROOT/THIRD_PARTY_NOTICES.md" "$RES/"
 LICENSES=(--out "$RES/THIRD_PARTY_LICENSES.md" --texts "$ROOT/server/licenses/packages.json"
   --meta "$ROOT/server:build/meta-server.json" --meta "$ROOT/server:build/meta-proton.json"
-  --copied "$RES/server/node_modules" --copied "$ROOT/server/build/vendor/bundled" --go "$RES/bin/faro-tsnet")
+  --copied "$RES/server/node_modules" --go "$RES/bin/faro-tsnet")
 for meta in main preload remote-pointer-preload browser-storage-preload pass-preload; do LICENSES+=(--meta "$ROOT/desktop:dist/meta-$meta.json"); done
 [[ -z "${FARO_SIGN_TIMESTAMP:-}" ]] || LICENSES+=(--strict)
 PATH="$ROOT/.toolchain/go/bin:$PATH" GOMODCACHE="$ROOT/.toolchain/gopath/pkg/mod" GOTOOLCHAIN=local \
@@ -381,7 +380,7 @@ sign_inside() {
       *) sign "$helper" "$ENT/helper.plist" || return 1 ;;
     esac
   done
-  # Native add-ons and anything else compiled inside Resources (the server's SQLite for Actual Budget, llama.cpp's
+  # Native add-ons and anything else compiled inside Resources (dictation's sherpa-onnx and ONNX Runtime, llama.cpp's
   # backends, which it loads as .so bundles…).
   while IFS= read -r -d '' f; do
     case "$f" in "$RES/bin/"*|"$RES/node/bin/node"|"$RES/LockedUse/"*) continue ;; esac

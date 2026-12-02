@@ -90,7 +90,6 @@ test('A2: no allow rule covers what touches the Keychain or Faro data, in either
 test('A3: money (tier 2+) is covered only by an allow rule with a site and a limit; authorized steps are not asked again', () => {
   const { db, cleanup } = fresh()
   const p = new Policy(db)
-  const finance: Action = { tool: 'finance_transfer', category: 'finance', tier: 2, title: '', details: {} }
   const stripe: Action = { tool: 'mcp__stripe__create_refund', category: 'mcp', tier: 3, title: '', details: {}, money: true }
   const confirm: Action = { tool: 'browser_click', category: 'payments', tier: 1, title: 'Confirmar', details: {}, domain: 'amazon.com', merchant: 'amazon.com', amountCents: 3000, currency: 'USD' }
   for (const mode of ['ask', 'auto']) {
@@ -98,11 +97,10 @@ test('A3: money (tier 2+) is covered only by an allow rule with a site and a lim
     db.run('DELETE FROM rules')
     allow(p)
     allow(p, { category: 'payments' })
-    allow(p, { category: 'finance' })
     allow(p, { category: 'mcp' })
     allow(p, { category: 'payments', conditions: { domain: 'amazon.com' } })
     allow(p, { category: 'payments', conditions: { maxAmountCents: 5000 } })
-    for (const a of [pay(1000), pay(), finance, stripe]) for (const t of [false, true]) assert.equal(p.evaluate('a', a, t).effect, 'ask', `${mode} ${a.tool} tainted=${t}`)
+    for (const a of [pay(1000), pay(), stripe]) for (const t of [false, true]) assert.equal(p.evaluate('a', a, t).effect, 'ask', `${mode} ${a.tool} tainted=${t}`)
     allow(p, { category: 'payments', conditions: { domain: 'amazon.com', currency: 'USD', maxAmountCents: 5000 } })
     assert.equal(p.evaluate('a', pay(1000), true).effect, 'allow', mode)
     assert.equal(p.evaluate('a', pay(9000), false).effect, 'ask', mode)

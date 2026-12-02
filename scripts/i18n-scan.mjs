@@ -19,9 +19,9 @@ const BASELINE = join(ROOT, 'scripts', 'i18n-baseline.json')
 const ALLOW = join(ROOT, 'scripts', 'i18n-allow.txt')
 const EXTRACT = join(ROOT, 'scripts', 'i18n-extract.mjs')
 
-// The drawings (ui/src/art, the icons, the geometry of a chart, and which brand or kind of expense a movement is:
-// every string there is an SVG path, a brand's own name or a keyword to match) are not words for her.
-const SKIP = /\/i18n\/|\.test\.|\.d\.ts$|^ui\/src\/art\/(brands|marks-data|wash-paint|controls|lamp|skies|ways|blot)\.ts$|^ui\/src\/finanzas\/marks\.ts$|^ui\/src\/ui\/Icon\.tsx$|^ui\/src\/components\/chat\/visual\/geometry\.ts$/
+// The drawings (ui/src/art, the icons, the geometry of a chart, and which brand a connection or a link is: every
+// string there is an SVG path, a brand's own name or a keyword to match) are not words for her.
+const SKIP = /\/i18n\/|\.test\.|\.d\.ts$|^ui\/src\/art\/(brands|marks|marks-data|wash-paint|controls|lamp|skies|ways|blot)\.ts$|^ui\/src\/ui\/Icon\.tsx$|^ui\/src\/components\/chat\/visual\/geometry\.ts$/
 /** Server files whose errors the model reads (tool results), not her: only their notices and titles count. */
 const MODEL_ERRORS = /^server\/src\/(tools\/|skills\/|agents\/(dispatch|boards|tasks|broker|step-guards|cards)|services\/(attention|vigia|rhythm|automations|proactivity|bridge|handoff|remote-input|sleep|activity-signal)|memory\/)/
 /** Formatting with a fixed locale (a date, a number) instead of hers. */

@@ -13,7 +13,7 @@ export interface VisualMessage {
   createdAt: string
 }
 
-/** Outside a conversation (Finanzas, a page of samples) there is none. */
+/** Outside a conversation (a page of samples) there is none. */
 export const VisualContext = createContext<VisualMessage | undefined>(undefined)
 
 export const useVisualMessage = (): VisualMessage | undefined => useContext(VisualContext)

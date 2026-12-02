@@ -3,8 +3,7 @@ import assert from 'node:assert/strict'
 import { createHash, generateKeyPairSync, sign } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { canonicalJson, plainRequest, PROOF_NONCE_HEADER, PROOF_SIGNATURE_HEADER, proofAction, proofMessage, proofOf, proofPlan, proofRequest, sha256Hex } from '../../shared/proof.ts'
-import { bankAccessRaised, capRaised } from '../../shared/widening.ts'
-import { accessChanges } from '../src/finanzas/access-model.ts'
+import { capRaised } from '../../shared/widening.ts'
 
 /*
  * «Narrowing is free from anywhere; widening is hers to prove» (the security judge of 10 Nov 2026), from the apps'
@@ -85,13 +84,6 @@ test('signed(): only the iPhone signs, and only what widens; the plain request i
   // What each screen asks before it signs (the same functions the server asks: shared/widening.ts).
   // Gasto: lowering the cap is free; raising or removing it is signed.
   assert.deepEqual([capRaised(20, 10), capRaised(null, 10), capRaised(20, 20), capRaised(20, 30), capRaised(20, null)], [false, false, false, true, true])
-  // «Puedo ver»: less is free, more is signed; and the changes for one choice travel together.
-  assert.deepEqual([bankAccessRaised('transactions', 'balances'), bankAccessRaised('balances', 'none'), bankAccessRaised(undefined, 'balances'), bankAccessRaised('balances', 'transactions')], [false, false, true, true])
-  const grants = { agt_fin: 'balances', agt_otro: 'transactions' }
-  const changes = accessChanges(grants, ['agt_fin', 'agt_main'], 'balances')
-  assert.deepEqual(changes, [{ agentId: 'agt_otro', access: 'balances' }, { agentId: 'agt_main', access: 'balances' }])
-  assert.equal(changes.some((c) => bankAccessRaised((grants as Record<string, unknown>)[c.agentId], c.access)), true, 'the main agent sees more: one signature for the lot')
-  assert.equal(accessChanges(grants, ['agt_fin', 'agt_main'], 'none').some((c) => bankAccessRaised((grants as Record<string, unknown>)[c.agentId], c.access)), false, '«nada» is never signed')
 })
 
 test('the screens that can widen something go through the one function that signs', () => {
@@ -123,14 +115,11 @@ test('the screens that can widen something go through the one function that sign
     ['../src/ajustes/Cofre.tsx', /signed\('POST', '\/api\/vault\/logins', \{[^}]*\}, t\('ajustes\.motivoGuardarContrasena'\)\)/],
     ['../src/ajustes/Modelo.tsx', /signed\('PUT', '\/api\/budget', \{ monthlyUsd: cap\.usd \}, t\('ajustes\.motivoTope'\), capRaised\(b\.monthlyUsd, cap\.usd\)\)/],
     ['../src/ajustes/Modelo.tsx', /signed\('PUT', '\/api\/budget', c\.clear, t\('ajustes\.motivoTope'\)\)/],
-    ['../src/finanzas/access.ts', /signed<\{ id: string \}>\('POST', '\/api\/banking\/agent', \{\}, t\('ajustes\.motivoVerDinero'\)\)/],
-    ['../src/finanzas/access.ts', /signed<BankingView>\('PUT', '\/api\/banking\/access', changes\.length === 1 \? changes\[0\] : \{ changes \}, t\('ajustes\.motivoVerDinero'\), raised\)/],
-    ['../src/finanzas/Connect.tsx', /signed<BankingView>\('POST', '\/api\/banking\/connect', \{ provider: provider\.id, credentials \}, t\('ajustes\.motivoConectarBanco'\)\)/],
   ]
   for (const [file, call] of callers) assert.match(read(file), call, `${file}: ${call.source.slice(0, 60)}`)
   // None of those routes is still called plainly from the new interface.
-  const plain = /api\(\)\.(post|put|patch|del|get)(<[^>]*>)?\((['`])\/api\/(export|budget|vault\/(cards|logins)|banking\/(agent|access|connect))/
-  for (const file of ['../src/ajustes/acts.ts', '../src/ajustes/Cofre.tsx', '../src/ajustes/Modelo.tsx', '../src/ajustes/Mac.tsx', '../src/views/Ajustes.tsx', '../src/finanzas/access.ts', '../src/finanzas/Connect.tsx', '../src/ui/Notices.tsx', '../src/views/Quick.tsx']) {
+  const plain = /api\(\)\.(post|put|patch|del|get)(<[^>]*>)?\((['`])\/api\/(export|budget|vault\/(cards|logins))/
+  for (const file of ['../src/ajustes/acts.ts', '../src/ajustes/Cofre.tsx', '../src/ajustes/Modelo.tsx', '../src/ajustes/Mac.tsx', '../src/views/Ajustes.tsx', '../src/ui/Notices.tsx', '../src/views/Quick.tsx']) {
     assert.doesNotMatch(read(file), plain, file)
   }
   // Her rule: Face ID is for money and for the Cofre, never for working with Faro. Using the Mac from the phone,
@@ -145,12 +134,11 @@ test('the screens that can widen something go through the one function that sign
   assert.match(read('../src/views/Ajustes.tsx'), /api\(\)\.del\(`\/api\/preferences\/\$\{p\.id\}`\)/)
   // The secret fields stay out of React state.
   assert.doesNotMatch(read('../src/ajustes/Cofre.tsx'), /useState<[^>]*>\([^)]*\)[^\n]*(password|cvc|number)/i)
-  assert.match(read('../src/finanzas/Connect.tsx'), /const typed = new FormData\(form\.current\)/)
 
   // Every sentence Face ID shows exists in both languages, at the end of the catalog.
   const es = read('../src/i18n/es/ajustes.ts')
   const en = read('../src/i18n/en/ajustes.ts')
-  for (const key of ['motivoPrueba', 'motivoLlave', 'motivoCofre', 'motivoTope', 'motivoGuardarContrasena', 'motivoGuardarTarjeta', 'motivoVerDinero', 'motivoConectarBanco', 'motivoExportar']) {
+  for (const key of ['motivoPrueba', 'motivoLlave', 'motivoCofre', 'motivoTope', 'motivoGuardarContrasena', 'motivoGuardarTarjeta', 'motivoExportar']) {
     assert.match(es, new RegExp(`\\n  ${key}: '`), `es: ${key}`)
     assert.match(en, new RegExp(`\\n  ${key}: '`), `en: ${key}`)
   }

@@ -29,7 +29,7 @@ import { canShare, copyText, plainAnswer, shareText } from '../components/take.t
 import { AnswerArt } from '../art/AnswerArt.tsx'
 import { ControlArt } from '../art/ControlArt.tsx'
 import { Mark } from '../art/Marks.tsx'
-import { brandOfAddress } from '../finanzas/marks.ts'
+import { brandOfAddress } from '../art/marks.ts'
 import { useReader } from './Reader.tsx'
 import { Visual } from './Visual.tsx'
 import { WorkLine } from './WorkLine.tsx'

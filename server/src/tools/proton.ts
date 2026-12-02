@@ -6,7 +6,6 @@ import type { App } from '../app.ts'
 import type { ProtonKeyProblem } from '../../../shared/proton-key.ts'
 import { say } from '../i18n/index.ts'
 import { UserError } from '../util.ts'
-import { personAtMac } from './finance.ts'
 import { herYesTo, liveRequest, readOutsideThisTurn } from './self.ts'
 import { defineTool, obj, str, type Tool, type ToolContext, type ToolQuestion, type ToolResult } from './types.ts'
 
@@ -207,6 +206,22 @@ function herAddress(ctx: ToolContext, raw: unknown): string | undefined {
   const email = typeof raw === 'string' ? raw.trim().toLowerCase() : ''
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) return undefined
   return ctx.app.conversations.messages(ctx.conversationId).some((m) => directHuman(m) && m.content.toLowerCase().includes(email)) ? email : undefined
+}
+
+/**
+ * Where the person is, from her last message in this conversation: the Mac (desktop) or elsewhere (the iPhone).
+ * A task or routine is nobody's screen.
+ */
+export function personAtMac(ctx: Pick<ToolContext, 'app' | 'conversationId' | 'background' | 'pass' | 'task'>): boolean {
+  if (ctx.pass || ctx.background || ctx.task) return false
+  let msgs: { role: string; source: string; hidden: boolean }[] = []
+  try {
+    msgs = ctx.app.conversations.messages(ctx.conversationId, { limit: 60 })
+  } catch {
+    return false
+  }
+  const last = [...msgs].reverse().find((m) => m.role === 'user' && !m.hidden && ['mac', 'desktop', 'iphone', 'phone', 'app'].includes(m.source))
+  return !!last && (last.source === 'mac' || last.source === 'desktop')
 }
 
 const elsewhere = (ctx: ToolContext) => (personAtMac(ctx) ? '' : ' Tu persona te escribe desde el iPhone y Bridge está en su Mac: dile que este paso lo hace cuando esté delante de ella.')

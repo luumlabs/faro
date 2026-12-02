@@ -21,8 +21,6 @@ export default {
   cap_images_desc: 'Crear imágenes a partir de una idea.',
   cap_visuals_name: 'Gráficas y presentaciones',
   cap_visuals_desc: 'Mostrar cifras, comparaciones y planes como gráficas, tablas y diapositivas en el chat.',
-  cap_finance_name: 'Finanzas',
-  cap_finance_desc: 'Saldos y movimientos (solo lectura).',
   cap_credentials_name: 'Contraseñas',
   cap_credentials_desc: 'Iniciar sesión con tu cofre.',
   cap_payments_name: 'Pagos',

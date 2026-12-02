@@ -1,9 +1,6 @@
 # Texts the scanner finds that are not words for her: SVG paths, selectors, ids, keys, brand and model names,
 # placeholders that read the same in every language.
 # One per line: namespace<TAB>text (\n for a line break). Keep it short: anything she reads goes through t() or say().
-actualView	center
-actualView	es-ES,es;q=0.9
-actualView	importar
 agentBrowser	+ texto: «{l}»
 agentBrowser	- {removed} línea(s) de texto ya no están
 agentBrowser	Ahí no hay un campo de archivo, y al pulsarlo no se abrió ningún selector: usa el botón de subir de la página.
@@ -201,7 +198,6 @@ words	reminder
 agentProxy	HTTP/1.1 {status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n
 serverProof	GET /api/health?challenge={nonce} HTTP/1.1\r\nHost: {host}:{port}\r\nAccept: application/json\r\nConnection: keep-alive\r\n\r\n
 words	quiere:quieres desea:deseas decide:decides prefiere:prefieres necesita:necesitas tiene:tienes puede:puedes vive:vives trabaja:trabajas usa:usas pide:pides busca:buscas piensa:piensas sabe:sabes debe:debes suele:sueles está:estás es:eres va:vas hace:haces
-finance	[Tu persona pulsó «Listo» en Actual. Mira con actual_status cómo quedó y sigue.]
 # KeyboardEvent.key, not visible text.
 # Browser bridge operation name, never displayed.
 agentBrowser	hover
@@ -212,7 +208,6 @@ live	browser
 live	computer
 livePreview	browser
 livePreview	computer
-# Bank identity catalogue: proper names and exact provider aliases; never translated.
 # Fixed administrator staging commands and installer protocol verb.
 protectedSetup	/usr/bin/find {quote} \( -type d -o -type f \) -exec /bin/chmod -N {} +
 protectedSetup	/usr/bin/find {quote} \( -type d -o -type f \) -exec /bin/chmod go-w {} +
@@ -322,3 +317,12 @@ stepArt	M6.6 9L17.4 9L17.4 12Q17.4 16 12 16Q6.6 16 6.6 12Z
 stepArt	M12 16L12 20.4
 # Where the page scrolls a card to (ui/src/chat/Needs.tsx): a value of scrollIntoView, not a word.
 needs	center
+# Chromium's own folder and file names in a browser profile (desktop/src/forget-actual.ts), not words for her.
+forgetActual	Local Storage
+forgetActual	Session Storage
+forgetActual	Service Worker
+forgetActual	Database
+forgetActual	File System
+forgetActual	Origins
+forgetActual	Network
+forgetActual	Cookies

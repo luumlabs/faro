@@ -3,7 +3,7 @@ import { prepareShake, type Toward } from './marks-data.ts'
 export type { Toward }
 
 /*
- * Washes for the shapes of data (bars, areas, slices, the tide, the calendar's blots), with the hand in the path:
+ * Washes for the shapes of data (bars, areas, slices, the calendar's blots), with the hand in the path:
  * the same technique as the small drawings (arte-de-faro.md §3.3), at pixel scale and without any filter. Each shape
  * becomes two flat layers: the water (body, with its rim) and the pigment that settled inside it (pool), shrunk
  * towards the shape's own middle and dropped a little. The exact ink edge of each value is drawn apart, precise:
@@ -31,12 +31,10 @@ export interface Hand {
   step: number
 }
 
-/** The hands of the data: a chart's shapes, the tide's long water and the calendar's small blots. */
+/** The hands of the data: a chart's shapes and the calendar's small blots. */
 export const HAND = {
   /** The water's edge moves about 1 px over a 16 px wave. */
   chart: { amount: 1.1, wave: 16, settle: 0.88, drop: [0.4, 0.8], step: 2 },
-  /** The tide is wide and low: a slower, larger tremor, and pigment that hardly shrinks along it. */
-  tide: { amount: 2.4, wave: 15, settle: 0.94, drop: [0.6, 1.2], step: 2 },
   /** A blot of 3–18 px: the hand of a small drawing (marks-data.ts) at about 1.2 its scale. */
   blot: { amount: 1, wave: 6.2, settle: 0.74, drop: [0.36, 0.66], step: 0.7 },
 } as const satisfies Record<string, Hand>

@@ -91,7 +91,7 @@ const preferenceSave = defineTool<{ kind: PreferenceKind; text: string; quote: s
     const incognito = ctx.incognito || ctx.app.conversations.get(ctx.conversationId).incognito
     const bank = bankCarried(ctx.app.db, ctx.conversationId)
     const saved = ctx.app.preferences.add(incognito ? { kind, text, quote: '', bank } : { kind, text, quote, messageId: m.id, conversationId: ctx.conversationId, bank })
-    const where = bank ? 'vale en los chats que también llevan datos del banco, para los agentes con ese acceso en Finanzas' : 'vale desde ahora para todos sus agentes'
+    const where = bank ? 'vale en los chats que también llevan datos del banco, solo para su agente principal' : 'vale desde ahora para todos sus agentes'
     return { content: `Guardado (${saved.id}): ${saved.text}. ${where[0]!.toUpperCase()}${where.slice(1)}; puede verla y quitarla en Ajustes o pidiéndotelo.` }
   },
 })

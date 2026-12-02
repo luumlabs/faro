@@ -214,11 +214,10 @@ jobs:
           ln -s "$(go env GOROOT)" .toolchain/go
           python3 native/tsnet/prepare-module.py --verify
           GOPROXY=https://proxy.golang.org,direct bash native/tsnet/build.sh test
-      # Every package bundled into the server and the Proton connector, every one copied whole into the app and every one
-      # inlined in Actual's bundle (HyperFormula among them) has its license text (scripts/licenses.mjs --strict, as for
-      # a version to publish). This step checks the server payload. It omits the desktop's
-      # own bundles, whose build first downloads the Proton Pass package. assemble-mac.sh checks all of them when it
-      # builds the app.
+      # Every package bundled into the server and the Proton connector, and every one copied whole into the app, has its
+      # license text (scripts/licenses.mjs --strict, as for a version to publish). This step checks the server payload.
+      # It omits the desktop's own bundles, whose build first downloads the Proton Pass package. assemble-mac.sh checks
+      # all of them when it builds the app.
       - name: Third-party licenses
         if: ${{ !cancelled() && steps.build-server.outcome == 'success' }}
         run: |
@@ -226,7 +225,7 @@ jobs:
           node scripts/licenses.mjs --strict --out "$RUNNER_TEMP/THIRD_PARTY_LICENSES.md" \
             --texts server/licenses/packages.json \
             --meta server:build/meta-server.json --meta server:build/meta-proton.json \
-            --copied server/build/vendor/node_modules --copied server/build/vendor/bundled
+            --copied server/build/vendor/node_modules
       - name: Standalone Mac service and launchd recovery
         if: ${{ !cancelled() && steps.build-server.outcome == 'success' }}
         run: |

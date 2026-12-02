@@ -1,7 +1,6 @@
 export default {
   bitacora: 'Bitácora',
   faro: 'Faro',
-  finanzas: 'Finanzas',
   ajustes: 'Ajustes',
   lugares: 'Lugares',
   necesitaTuPermiso: '{name} necesita tu permiso',

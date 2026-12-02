@@ -6,7 +6,7 @@ import { createRequire } from 'node:module'
 import esbuild from 'esbuild'
 import { keyChar, parseKeyCombo, withoutValues } from '../../src/agent-page.ts'
 import { t as tx } from '../../src/i18n/index.ts'
-import { AgentOpened, assertExpectedDomain, secretHostAllowed, secretHosts, siteOf } from '../../src/agent-profile.ts'
+import { assertExpectedDomain, secretHostAllowed, secretHosts, siteOf } from '../../src/agent-profile.ts'
 import * as vaultHosts from '../../../shared/vault-hosts.ts'
 import * as verif from '../../../shared/verification-providers.ts'
 import * as liveFrame from '../../src/live-frame.ts'
@@ -94,8 +94,6 @@ export function loadAgentBrowser(overrides: Record<string, unknown> = {}) {
     ROOMY_IDLE_MS: 7200000,
     tx,
     collaborationPages: new Map(),
-    agentOpened: new AgentOpened(),
-    ownLocalUrl: () => false,
     privateProfiles: new Set(),
     NEEDS_PAGE: new Set(),
     liveViewToken,
@@ -125,7 +123,6 @@ export function loadAgentBrowser(overrides: Record<string, unknown> = {}) {
     setValue: 'setValue',
     pageScript: (fn: unknown, args: unknown) => ({ fn, args }),
     paintBrowserCursor() {},
-    setOwnLocal: () => {},
     origins: () => ({ remember() {}, list: () => [], clear() {}, note() {} }),
     storage: () => ({ track() {}, untrack() {}, clear() {}, note() {}, baseline: async () => {} }),
     traces: () => ({ record() {}, clear() {}, note() {}, snapshot: () => ({}) }),

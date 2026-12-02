@@ -71,7 +71,7 @@ export type CheckStatus = 'pending' | 'running' | 'done' | 'skipped' | 'failed'
 export type CheckState = CheckStatus | 'stuck'
 
 /** What a check follows (docs/proactividad-v3.md §1): the source and the revision it already saw. */
-export const CHECK_SOURCE_KINDS = ['calendar', 'mail', 'finance', 'connector'] as const
+export const CHECK_SOURCE_KINDS = ['calendar', 'mail', 'connector'] as const
 export type CheckSourceKind = (typeof CHECK_SOURCE_KINDS)[number]
 export interface CheckSource {
   kind: CheckSourceKind
@@ -277,9 +277,9 @@ export function reminderClash(app: Pick<App, 'db' | 'tasks'>, toolName: string, 
 export function checkSourceInput(raw: unknown, revision?: unknown): CheckSource | null {
   if (raw === undefined || raw === null) return null
   const v = raw as { tipo?: unknown; kind?: unknown; id?: unknown; revision?: unknown }
-  if (typeof v !== 'object') throw new UserError('La fuente es {tipo, id}: calendar, mail, finance o connector, con su id')
+  if (typeof v !== 'object') throw new UserError('La fuente es {tipo, id}: calendar, mail o connector, con su id')
   const kind = String(v.tipo ?? v.kind ?? '').trim()
-  if (!CHECK_SOURCE_KINDS.includes(kind as CheckSourceKind)) throw new UserError('La fuente es calendar, mail, finance o connector')
+  if (!CHECK_SOURCE_KINDS.includes(kind as CheckSourceKind)) throw new UserError('La fuente es calendar, mail o connector')
   const sourceId = String(v.id ?? '').trim()
   if (!sourceId) throw new UserError('La fuente necesita un id (por ejemplo el id del evento)')
   if (sourceId.length > 300) throw new UserError('Ese id de fuente es demasiado largo')
@@ -426,10 +426,10 @@ export type BackgroundResult = {
 export type PassKind = 'vigia' | 'check'
 /**
  * What a turn Faro started by itself is, and so what its row in the ledger says (background_runs; agents/runtime.ts
- * unattended): a pass, a routine, the morning summary, a look of the finance review, work handed to another agent;
+ * unattended): a pass, a routine, the morning summary, work handed to another agent;
  * or `more`, a later turn that goes on with one of those.
  */
-export type UnattendedKind = PassKind | 'routine' | 'brief' | 'finance' | 'task' | 'more'
+export type UnattendedKind = PassKind | 'routine' | 'brief' | 'task' | 'more'
 
 /** The `code` of the error a pass ends with when its step ceiling cut it mid-work (agents/runtime.ts PassCeiling). */
 export const PASS_CEILING = 'pass_ceiling'

@@ -2,11 +2,11 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { strokesOf } from '../src/art/brands.ts'
-import { connectionMark, movementMark, providerMark, type MarkRef } from '../src/finanzas/marks.ts'
+import { connectionMark, providerMark, type MarkRef } from '../src/art/marks.ts'
 
 /*
- * Asked for (14 nov 2026): in Ajustes › Modelo each AI provider carries its drawn mark, in the hand of the marks in
- * Finanzas (art/brands.ts). The mark comes from the provider's id in Faro's own catalog, never from a name.
+ * Asked for (14 nov 2026): in Ajustes › Modelo each AI provider carries its drawn mark, in the hand of the other
+ * marks (art/brands.ts). The mark comes from the provider's id in Faro's own catalog, never from a name.
  */
 
 const brand = (id: string): MarkRef => ({ kind: 'brand', id }) as MarkRef
@@ -43,14 +43,7 @@ test('a local model: Ollama and LM Studio by the name Faro gives them; any other
   assert.equal(providerMark('constructor', 'x').kind, 'seal', 'an inherited property is not a provider')
 })
 
-test('what an AI provider charges carries its mark in Finanzas, and its sites mark a connection', () => {
-  const charge = (description: string) => movementMark({ description, amount: -20, category: undefined, categorySource: undefined } as never)
-  assert.deepEqual(charge('OPENAI *CHATGPT SUBSCR'), brand('chatgpt'), 'ChatGPT, not the OpenAI that presents it')
-  assert.deepEqual(charge('OPENAI'), brand('openai'))
-  assert.deepEqual(charge('CLAUDE.AI SUBSCRIPTION'), brand('anthropic'))
-  assert.deepEqual(charge('ANTHROPIC, PBC'), brand('anthropic'))
-  assert.deepEqual(charge('GROQ INC'), brand('groq'))
-  assert.notDeepEqual(charge('GEMINI TRUST COMPANY'), brand('gemini'), 'the crypto exchange is not Gemini')
+test('an AI provider\'s own sites mark a connection to it', () => {
   assert.deepEqual(connectionMark({ url: 'https://api.openai.com/v1' }), brand('openai'))
   assert.deepEqual(connectionMark({ url: 'https://chat.openai.com/x' }), brand('chatgpt'))
   assert.deepEqual(connectionMark({ url: 'https://openrouter.ai/api' }), brand('openrouter'))

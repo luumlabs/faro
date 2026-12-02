@@ -109,7 +109,7 @@ test('faro_status: the mode, the model, what is connected, what fails with its f
     // What is connected.
     assert.match(out, /- Modelos: DeepSeek/)
     assert.match(out, /- Conectores: Linear \(apagado\); Notion \(conectando\)/)
-    assert.match(out, /- Finanzas: sin conectar/)
+    assert.doesNotMatch(out, /- Finanzas:/)
     assert.match(out, /- iPhone: 1 emparejado; avisos push sin configurar/)
     // What fails, with its fix; nothing about what works.
     assert.match(out, /Salud, lo que falla ahora/)

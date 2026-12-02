@@ -167,8 +167,8 @@ export class Boards {
   }
 
   /**
-   * Alive posts, oldest first; reading marks them read for this member. One that carries more of her bank data than she
-   * lets this member receive now (she lowered its access in Finanzas after it was posted) says so, without its words.
+   * Alive posts, oldest first; reading marks them read for this member. One that carries more of her bank data than
+   * this member may receive now (only the main agent may) says so, without its words.
    */
   read(agent: Agent | null, boardId: string, sinceSeq = 0): BoardPost[] {
     if (agent && !this.role(boardId, agent.id)) throw new UserError('No perteneces a ese tablero')

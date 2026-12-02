@@ -12,7 +12,7 @@ import es from '../src/i18n/es/index.ts'
 import en from '../src/i18n/en/index.ts'
 
 /*
- * What the interactive charts of the chat, Money's charts and the articles all build on, laid down before any of them:
+ * What the interactive charts of the chat and the articles build on, laid down before either of them:
  * which message a visual came in, which message an answer is, the light's blend by day and by night, and every word
  * they say in both languages. Nothing here is drawn yet: what she sees must not change.
  */
@@ -138,27 +138,21 @@ test('one blend for the light, which tints by day and lights by night in both da
   assert.equal(rule(css, ":root[data-theme='dark']")['--light-blend'], 'screen')
 })
 
-// ── Every word the three designs say, in both languages ──────────────────────────────────────────────────────────
+// ── Every word the two designs say, in both languages ────────────────────────────────────────────────────────────
 
 const WORDS: Record<string, string[]> = {
   explorar: ['grafica', 'comoRecorrer', 'comoAcercar', 'elegido', 'nadaElegido', 'tramo', 'acercar', 'verTodo', 'dejarDeMirar'],
   visual: ['suma', 'cambio', 'media', 'total', 'acumulado', 'sinDato', 'hito', 'delTotal', 'deOrigen', 'soloSerie', 'todasLasSeries', 'categorias', 'puntos', 'resumenMaxMin', 'resumenDeA', 'resumenPartes', 'resumenFlujo', 'resumenIndicador', 'ordenarPor', 'copiarTabla', 'tablaCopiada', 'vDe', 'vA', 'vDelOrigen', 'vHito', 'notas', 'pantallaCompleta', 'irADiapositiva', 'diapositivaActual', 'laminas'],
   articulos: ['articulos', 'min', 'por', 'seAbreFuera', 'elegir', 'quitarDeLoElegido', 'leer', 'elegidos', 'elegidosVivo', 'hastaN', 'loElegido', 'loSeleccionado', 'preguntar', 'preguntarSobreEsto', 'preguntarSobreEste', 'comparar', 'resumir', 'dejarDeElegir', 'comparaEstos', 'resumeEste', 'resumeEstos', 'lector', 'cerrarLector', 'abrirEnLaWeb', 'abrirEnNavegador', 'copiarEnlace', 'letra', 'letraMayor', 'letraMenor', 'letraAl', 'enEstaPagina', 'quedan', 'citaDeFaro', 'loQueDiceFaro', 'trayendo', 'noPudeTraerlo', 'senalado', 'quitarSenalado', 'deLaRespuesta', 'fuenteN'],
-  dinero: ['lenteFiltro', 'lenteSalenEntran', 'lenteEn', 'ahoraMiras', 'todoDeNuevo', 'fueraDeLoGuardado', 'verEn', 'marea', 'mareaResumen', 'neto', 'netoEl', 'netoTramo', 'netoSubio', 'netoBajo', 'netoIgual', 'desde', 'pulso', 'pulsoDia', 'pulsoDiaSolo', 'pulsoAntes', 'meses', 'mesHastaHoy', 'mesDesde', 'salieron', 'entraron', 'pleamar', 'mediaAntes', 'losDias', 'diaGasto', 'diasConGasto', 'diaSinGasto', 'diaPorLlegar', 'diaSinDatos', 'sinDatosTramo', 'ias', 'sinPrecio', 'enTuPlan', 'enTuMac', 'porSuCuenta', 'elBanco'],
 }
 
-test('every word of the three designs is written in Spanish and in English before anyone draws', () => {
+test('every word of the two designs is written in Spanish and in English before anyone draws', () => {
   const catalogs = { es, en } as unknown as Record<string, Record<string, Record<string, unknown>>>
   for (const [lang, cat] of Object.entries(catalogs))
     for (const [ns, keys] of Object.entries(WORDS)) for (const k of keys) assert.ok(cat[ns]?.[k], `${lang}.${ns}.${k}`)
-  // What the chat and Money share is said once, in explorar.*, not twice in different words.
-  for (const k of ['acercar', 'verTodo', 'dejarDeMirar']) {
-    assert.equal(k in es.dinero, false, `dinero.${k}`)
-    assert.equal(k in es.visual, false, `visual.${k}`)
-  }
+  // Exploring a chart is said once, in explorar.*, not twice in different words.
+  for (const k of ['acercar', 'verTodo', 'dejarDeMirar']) assert.equal(k in es.visual, false, `visual.${k}`)
   assert.equal(en.explorar.verTodo, 'Show everything')
-  // The app's English already calls them transactions.
-  assert.match(String((en.dinero.lenteFiltro as { other: string }).other), /transactions/)
 })
 
 // ── The shapes the Mac and the app agree on ──────────────────────────────────────────────────────────────────────

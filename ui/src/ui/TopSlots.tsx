@@ -2,7 +2,7 @@ import { createContext, useContext, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
 /*
- * The bar at the top is one row for the whole app: the three places in its middle and, at its sides, what belongs to
+ * The bar at the top is one row for the whole app: the two places in its middle and, at its sides, what belongs to
  * the place in front (in Faro: which conversation this is, at the left; the lamp of the model, at the right). A place
  * says what goes there with <TopSlot>; the frame (App.tsx) owns where it is drawn, so the Mac's window can still be
  * dragged by the rest of the bar and nothing of a place sits under a drag region.

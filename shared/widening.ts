@@ -16,17 +16,6 @@ export function added(current: unknown, requested: unknown): string[] {
   return [...new Set(strings(requested))].filter((x) => !have.has(x))
 }
 
-// ── What an agent may see of her money ──
-
-export const BANK_ACCESS_RANK: Record<string, number> = { none: 0, balances: 1, transactions: 2 }
-
-/** none < balances < transactions. An unknown stored value is «none»; an unknown requested one is refused by the route. */
-export function bankAccessRaised(current: unknown, next: unknown): boolean {
-  const rank = (v: unknown) => (typeof v === 'string' && Object.hasOwn(BANK_ACCESS_RANK, v) ? BANK_ACCESS_RANK[v]! : undefined)
-  const to = rank(next)
-  return to !== undefined && to > (rank(current) ?? 0)
-}
-
 // ── What an agent sees of her memory ──
 
 export const MEMORY_ACCESS_RANK: Record<string, number> = { own: 0, profile: 1, shared: 2 }

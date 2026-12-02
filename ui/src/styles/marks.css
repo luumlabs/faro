@@ -1,5 +1,5 @@
 /*
- * Los dibujos pequeños (art/Marks.tsx): la marca de quien cobró, el objeto de un gasto, el sello de un banco. Van
+ * Los dibujos pequeños (art/Marks.tsx): la marca de una conexión o de un modelo, el sello de lo que no la tiene. Van
  * dentro de un renglón de texto y no lo hacen más alto: la caja mide lo que una letra y el dibujo la rebasa por
  * arriba y por abajo. No se mueven.
  *

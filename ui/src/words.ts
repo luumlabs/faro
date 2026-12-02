@@ -12,7 +12,6 @@ const tr_ = t
 /** Place names and the words that replace the old ones. */
 export const PLACES = {
   today: t('words.hoy'),
-  finance: t('banking.title'),
   faro: 'Faro',
   team: t('words.equipo'),
   memory: t('words.memoria'),
@@ -51,7 +50,7 @@ export const TOOL_GROUPS: { id: string; title: string; tools: string[] }[] = [
   { id: 'organize', title: t('words.recordarYOrganizar'), tools: ['memory', 'tasks', 'notify', 'agents'] },
   { id: 'internet', title: t('words.internet'), tools: ['web', 'browser'] },
   { id: 'mac', title: t('words.tuMacYTusApps'), tools: ['mac', 'apps', 'mail', 'contacts', 'notes', 'messages', 'shortcuts'] },
-  { id: 'money', title: t('words.dineroYCofre'), tools: ['payments', 'credentials', 'finance'] },
+  { id: 'money', title: t('words.dineroYCofre'), tools: ['payments', 'credentials'] },
   { id: 'make', title: t('words.crearCosas'), tools: ['images', 'visuals', 'plugins'] },
 ]
 
@@ -71,7 +70,6 @@ export const TOOL_NAME: Record<string, string> = {
   shortcuts: t('words.atajos'),
   payments: t('words.pagar'),
   credentials: t('words.usarElCofre'),
-  finance: t('words.tusCuentas'),
   images: t('words.hacerImagenes'),
   visuals: t('words.tablasYGraficas'),
   plugins: t('words.crearHerramientas'),
