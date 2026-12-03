@@ -771,3 +771,110 @@ test('task choices fail closed on a changed source, a private title, and more op
     assert.equal(narrow.json.task.id,first.id)
   } finally { await h.cleanup() }
 })
+
+test('an immediate job recovers after a process dies at acceptance; a synthetic effect received before its reply is never dispatched again', async () => {
+  const { spawnSync } = await import('node:child_process')
+  const { existsSync,readFileSync } = await import('node:fs')
+  const { fileURLToPath } = await import('node:url')
+  const { agendaTick } = await import('../src/services/agenda.ts')
+  for (const cut of ['accepted','effect'] as const) {
+    const dir = mkdtempSync(join(tmpdir(),'faro-cut-assignment-'))
+    const crash = spawnSync(process.execPath,[fileURLToPath(new URL('./fixtures/assignment-crash.mjs',import.meta.url)),dir,cut],
+      {encoding:'utf8',env:{...process.env,FARO_SECRETS:'file'},timeout:20_000})
+    if (crash.status !== (cut==='accepted'?71:72)) { rmSync(dir,{recursive:true,force:true}); assert.fail(crash.stderr+crash.stdout+String(crash.error??'')) }
+    const h = await boot(dir)
+    try {
+      const t = h.app.tasks.list().find(t => t.assignmentState === 'pending')!
+      const room = t.conversationId!
+      const ledger=join(dir,'synthetic-effect.log')
+      const receipts = () => existsSync(ledger) ? readFileSync(ledger,'utf8').trim().split('\n').length : 0
+      assert.equal(receipts(),cut==='effect'?1:0)
+      assert.equal(h.app.db.get("SELECT COUNT(*) AS n FROM run_queue WHERE conversation_id=?",room)?.n,cut==='effect'?1:0)
+      h.app.recoverCut()
+      const req={trunk:true,text:'Prepara en segundo plano un inventario de tarjetas.',requestId:'crash-acceptance',useModel:false}
+      const retry=await h.call('POST','/api/faro/messages',req)
+      assert.equal(retry.json.duplicate,true)
+      assert.equal(retry.json.task.id,t.id)
+      R.reply=()=> 'Una tarjeta de muestra.'
+      agendaTick(h.app)
+      agendaTick(h.app)
+      await h.idle()
+      const settled=h.app.tasks.get(t.id)
+      const resultMessage=h.app.db.get('SELECT result_message_id AS id FROM tasks WHERE id=?',t.id)?.id
+      assert.equal(settled.enabled,false)
+      assert.equal(h.app.conversations.messages(room).filter(m=>m.source==='task-assignment').length,1)
+      if(cut==='accepted') {
+        assert.equal(settled.assignmentState,'filed')
+        assert.equal(settled.lastResult,'Una tarjeta de muestra.')
+        assert.equal(R.chatCalls.length,1)
+        assert.ok(resultMessage)
+      } else {
+        assert.equal(settled.assignmentState,'ended')
+        assert.match(settled.lastResult!,/interrump/i)
+        assert.equal(resultMessage,null)
+        assert.equal(R.chatCalls.length,0)
+        assert.equal(receipts(),1)
+        assert.ok(h.app.notifications.list().some(n => n.conversationId === room && n.body.includes('Revisa')))
+        assert.equal((await h.call('POST','/api/faro/messages',req)).json.messageId,retry.json.messageId)
+        assert.equal(h.app.approvals.list().length,0)
+        assert.ok(h.app.conversations.messages(room).some(m=>m.source==='interrupted' && /puede que|a medias/.test(m.content)))
+      }
+    } finally { await h.cleanup() }
+  }
+})
+
+test('correcting and then cancelling the second immediate job leaves the first job running and its own result intact', async () => {
+  const h = await boot()
+  const aStarted=Promise.withResolvers<void>(), bStarted=Promise.withResolvers<void>(), bCorrected=Promise.withResolvers<void>()
+  const releaseA=Promise.withResolvers<void>(), releaseB=Promise.withResolvers<void>(), stopB=Promise.withResolvers<void>()
+  const note='Añade la medida al catálogo de pinceles.'
+  const wait = (p: Promise<void>) => Promise.race([p,sleep(4000).then(()=>{ throw new Error('task did not reach barrier') })])
+  let aTurns=0, bTurns=0
+  try {
+    R.reply=async req => {
+      const words=JSON.stringify(req.messages)
+      if (words.includes('inventario de pigmentos')) {
+        aTurns++
+        aStarted.resolve()
+        await releaseA.promise
+        return 'Pigmentos contados.'
+      }
+      bTurns++
+      if (words.includes(note)) {
+        bCorrected.resolve()
+        await Promise.race([stopB.promise,new Promise<void>(resolve=>req.signal.addEventListener('abort',()=>resolve(),{once:true}))])
+      } else {
+        bStarted.resolve()
+        await releaseB.promise
+      }
+      return 'Resultado de pinceles que ya se canceló.'
+    }
+    const send=(text:string)=>h.call('POST','/api/faro/messages',{trunk:true,text,requestId:rid(),useModel:false})
+    const a=(await send('Prepara en segundo plano un inventario de pigmentos.')).json.task
+    await wait(aStarted.promise)
+    const b=(await send('Prepara en segundo plano un catálogo de pinceles.')).json.task
+    await wait(bStarted.promise)
+    assert.notEqual(a.conversationId,b.conversationId)
+    const adjustment=(await send(note)).json
+    assert.equal(adjustment.task.id,b.id)
+    releaseB.resolve()
+    await wait(bCorrected.promise)
+    assert.equal(h.app.runtime.routineIn(a.conversationId),a.id)
+    assert.equal((await h.call('DELETE','/api/tasks/'+b.id)).json.ok,true)
+    assert.equal(h.app.runtime.routineIn(a.conversationId),a.id)
+    releaseA.resolve()
+    await h.idle()
+    assert.equal(aTurns,1)
+    assert.equal(bTurns,2)
+    assert.equal(h.app.tasks.get(a.id).assignmentState,'filed')
+    assert.equal(h.app.tasks.get(a.id).lastResult,'Pigmentos contados.')
+    assert.equal(h.app.tasks.find(b.id),undefined)
+    assert.ok(!h.app.conversations.messages(a.conversationId).some(m=>m.content.includes(note)))
+    assert.equal(h.app.db.get("SELECT COUNT(*) AS n FROM messages WHERE source='task-followup' AND content=?",note)?.n,1)
+    assert.equal(h.app.db.get("SELECT COUNT(*) AS n FROM messages WHERE role='assistant' AND content=?", 'Resultado de pinceles que ya se canceló.')?.n,0)
+    assert.equal(h.app.approvals.list().length,0)
+  } finally {
+    releaseA.resolve();releaseB.resolve();stopB.resolve()
+    await h.cleanup()
+  }
+})
