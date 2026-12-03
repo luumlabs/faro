@@ -37,7 +37,7 @@ export function saveResearchCheckpoint(db: Db, conversationId: string, messageSe
     const now = Date.now()
     expire(db, now)
     if (!ownsPendingSearch(db, conversationId, messageSeq, callId)) return false
-    const initial = state.stage === 'discovery' && !state.resumed && state.redditStatus === undefined && !state.completed?.length &&
+    const initial = state.stage === 'discovery' && !state.resumed && state.redditStatus === undefined && !state.withdrawnReddit && !state.completed?.length &&
       !state.hits.length && !state.attempts.length && !state.readings.length
     if (initial) {
       const inserted = db.run(`INSERT INTO research_checkpoints(message_seq, call_id, saved_at, snapshot)
@@ -55,8 +55,15 @@ export function saveResearchCheckpoint(db: Db, conversationId: string, messageSe
     }
     const changed = db.run(`UPDATE research_checkpoints SET snapshot = ?, saved_at = ? WHERE message_seq = ? AND call_id = ?
       AND json_extract(snapshot, '$.requestKey') = ? AND json_extract(snapshot, '$.resumed') <= ?
-      AND NOT (json_extract(snapshot, '$.stage') = 'reading' AND ? = 'discovery')`,
-      encoded, now, messageSeq, callId, state.requestKey, Number(state.resumed), state.stage)
+      AND NOT (json_extract(snapshot, '$.stage') = 'reading' AND ? = 'discovery')
+      AND (? = 'all' OR (
+        COALESCE(json_extract(snapshot, '$.withdrawnReddit'), '') <> 'all' AND NOT EXISTS (
+          SELECT value FROM json_each(snapshot, '$.withdrawnReddit')
+          EXCEPT SELECT value FROM json_each(?, '$.withdrawnReddit')
+        )
+      ))`,
+      encoded, now, messageSeq, callId, state.requestKey, Number(state.resumed), state.stage,
+      state.withdrawnReddit === 'all' ? 'all' : '', encoded)
     return Number(changed.changes) === 1
   })
 }

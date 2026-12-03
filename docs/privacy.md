@@ -26,6 +26,7 @@
     comes back, never on a timer, and at most once in about 90 seconds unless you press refresh in the lamp's sheet; if it
     fails, nothing is shown. The other providers' balances come with the answers you already asked for, or Faro adds up what it spent itself;
   - In ordinary chats, the configured search providers and the public indexes Faro selects for the topic can receive the search terms.
+    When searching a specific Reddit community, Faro may send the topic name to Spanish Wikipedia to look up its English equivalent. Threads and comments come from the index or archive identified in the result.
     In incognito chats and with a local model, Faro sends those terms only to DuckDuckGo when it needs a search engine.
     A local model can also consult selected sections of the Swift 6.4 manual on the Mac. When they cover the question, the search works offline.
     When Faro opens an external source, its publisher receives the requested URL.

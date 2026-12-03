@@ -1,5 +1,6 @@
 import { isIP } from 'node:net'
 import { isPrivateAddress } from './netguard.ts'
+import { extractRedditPostId } from './reddit.ts'
 import type { SearchHit } from './web-research.ts'
 
 export const recoverySources = ['google-news', 'duckduckgo', 'openalex', 'stackoverflow', 'hackernews', 'wikipedia'] as const
@@ -13,6 +14,7 @@ export interface ResearchSnapshot {
   questionCount?: number
   completed?: { source: RecoverySource; question: number }[]
   elapsedMs?: number
+  withdrawnReddit?: string[] | 'all'
   redditStatus?: 'matched' | 'empty' | 'unavailable' | 'excluded'
   hits: { hit: SearchHit; questions: number[] }[]
   attempts: { url: string; status: 'started' | 'missed'; detail?: string }[]
@@ -23,6 +25,8 @@ export interface ResearchRecovery {
   save: (value: ResearchSnapshot) => boolean | void
 }
 export const MAX_RESEARCH_SNAPSHOT_BYTES = 192 * 1024
+// Three community scans of up to 170 records plus a batch hydration fit individually.
+const maxWithdrawals = 600
 const maxHits = 60
 const maxQuestions = 6
 const maxReads = 5
@@ -91,6 +95,12 @@ function boundedHit(raw: SearchHit): SearchHit | undefined {
   return validHit(hit) ? hit : undefined
 }
 
+export function withdrawnRedditUrl(withdrawn: ResearchSnapshot['withdrawnReddit'], url: string): boolean {
+  if (!withdrawn) return false
+  const id = extractRedditPostId(url)
+  return !!id && (withdrawn === 'all' || withdrawn.includes(id))
+}
+
 export function parseResearchSnapshot(input: unknown): ResearchSnapshot | undefined {
   if (
     !object(input, [
@@ -102,6 +112,7 @@ export function parseResearchSnapshot(input: unknown): ResearchSnapshot | undefi
       'completed',
       'elapsedMs',
       'redditStatus',
+      'withdrawnReddit',
       'hits',
       'attempts',
       'readings',
@@ -118,6 +129,10 @@ export function parseResearchSnapshot(input: unknown): ResearchSnapshot | undefi
         input.elapsedMs >= 0 &&
         input.elapsedMs <= 30_000
       )) ||
+    (input.withdrawnReddit !== undefined && input.withdrawnReddit !== 'all' &&
+      (!Array.isArray(input.withdrawnReddit) || input.withdrawnReddit.length > maxWithdrawals ||
+        !input.withdrawnReddit.every(id => typeof id === 'string' && /^[a-z0-9]{5,10}$/.test(id)) ||
+        new Set(input.withdrawnReddit).size !== input.withdrawnReddit.length)) ||
     (input.redditStatus !== undefined &&
       (typeof input.redditStatus !== 'string' ||
         !['matched', 'empty', 'unavailable', 'excluded'].includes(input.redditStatus))) ||
@@ -178,6 +193,9 @@ export function parseResearchSnapshot(input: unknown): ResearchSnapshot | undefi
   const urls = new Set(input.hits.map((row) => (row.hit as SearchHit).url))
   const attempted = new Set(input.attempts.map((row) => row.url))
   if (input.attempts.some((row) => !urls.has(row.url)) || input.readings.some((row) => !attempted.has(row.requestedUrl))) return
+  const withdrawn = input.withdrawnReddit as ResearchSnapshot['withdrawnReddit']
+  if (withdrawn && ([...urls].some(url => withdrawnRedditUrl(withdrawn, url)) ||
+    input.readings.some(row => withdrawnRedditUrl(withdrawn, String(row.url))))) return
   if (Buffer.byteLength(JSON.stringify(input)) > MAX_RESEARCH_SNAPSHOT_BYTES) return
   return input as unknown as ResearchSnapshot
 }
@@ -216,7 +234,7 @@ export class ResearchJournal {
     for (const raw of hits) {
       const hit = boundedHit(raw)
       if (!hit) continue
-      // Archive judgments can invalidate a web index record. Only the final, scope-checked ranking can persist Reddit.
+      // Unverified index links can be disproved by the archive while discovery is still running.
       if (/(^|\.)(reddit\.com|redd\.it)$/.test(new URL(hit.url).hostname)) continue
       const prior = this.state.hits.find((row) => row.hit.url === hit.url && row.hit.source === hit.source)
       if (prior) {
@@ -234,11 +252,53 @@ export class ResearchJournal {
     if (changed) this.publish()
   }
 
+  archiveBatch(rows: { id: string; removed?: boolean; hit?: SearchHit; questions: number[] }[], limit = 20) {
+    if (this.state.stage !== 'discovery' || !rows.length) return
+    const withdrawn = new Set(this.state.withdrawnReddit === 'all' ? [] : this.state.withdrawnReddit)
+    const affected = new Set<string>()
+    for (const row of rows) {
+      affected.add(row.id)
+      if (row.removed) withdrawn.add(row.id)
+    }
+    const previous = this.state.withdrawnReddit
+    if (previous !== 'all' && withdrawn.size) {
+      // If a malformed oversized archive response exhausts the budget, fail closed for Reddit only.
+      this.state.withdrawnReddit = withdrawn.size > maxWithdrawals ? 'all' : [...withdrawn]
+    }
+    const retained = this.state.hits.filter(({ hit }) => {
+      const id = extractRedditPostId(hit.url)
+      return !id || (!affected.has(id) && !withdrawnRedditUrl(this.state.withdrawnReddit, hit.url))
+    })
+    const changed = retained.length !== this.state.hits.length ||
+      (previous !== 'all' && withdrawn.size !== (previous?.length ?? 0))
+    const archive = retained.filter(row => row.hit.redditEvidence === 'archive')
+    const known = archive.length
+    for (const row of rows) {
+      if (!row.hit || row.hit.redditEvidence !== 'archive' ||
+        this.state.withdrawnReddit === 'all' || withdrawn.has(row.id)) continue
+      const hit = boundedHit(row.hit)
+      if (hit && extractRedditPostId(hit.url) === row.id) archive.push({hit, questions: row.questions})
+    }
+    if (changed || archive.length !== known) {
+      // Under the same result budget, a recovered passage is more useful than a title-only card.
+      archive.sort((a, b) => Number(!!b.hit.snippet) - Number(!!a.hit.snippet))
+      this.state.hits = retained.filter(row => row.hit.redditEvidence !== 'archive')
+      for (const row of archive.slice(0, limit)) {
+        if (this.state.hits.length >= maxHits) break
+        this.state.hits.push(row)
+        if (Buffer.byteLength(JSON.stringify(this.state)) > MAX_RESEARCH_SNAPSHOT_BYTES / 2) this.state.hits.pop()
+      }
+      this.state.redditStatus = this.state.hits.some(row => row.hit.redditEvidence === 'archive') ? 'matched' : 'unavailable'
+      this.publish()
+    }
+  }
+
   ranked(ranked: SearchHit[], origins: (hit: SearchHit) => number[], redditStatus: ResearchSnapshot['redditStatus']) {
     this.state.redditStatus = redditStatus
     this.state.stage = 'reading'
     this.state.hits = []
     for (const raw of ranked.slice(0, maxHits)) {
+      if (withdrawnRedditUrl(this.state.withdrawnReddit, raw.url)) continue
       const hit = boundedHit(raw)
       if (!hit) continue
       this.state.hits.push({ hit, questions: origins(hit) })

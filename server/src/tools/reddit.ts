@@ -1,7 +1,9 @@
 import { truncate } from '../util.ts'
 import { decodeEntities } from '../services/html-text.ts'
+import { parseResetAt } from '../services/model-usage-state.ts'
 import type { SearchHit } from './web-research.ts'
 import { withinBudget } from './search-budget.ts'
+import { searchPassage } from './search-passage.ts'
 import { searchDomainScope } from './search-domains.ts'
 
 /*
@@ -20,7 +22,7 @@ import { searchDomainScope } from './search-domains.ts'
  */
 
 const ARCTIC_BASE = 'https://arctic-shift.photon-reddit.com/api'
-const ARCTIC_UA = 'FaroResearch/1.0 (+https://luumlabs.com)'
+const RESEARCH_USER_AGENT = 'FaroResearch/1.0 (+https://luumlabs.com)'
 
 const BOT_AUTHORS = new Set([
   'automoderator',
@@ -58,6 +60,8 @@ export type RedditTime = 'day' | 'week' | 'month' | 'year' | 'all'
 
 export interface RedditPost {
   evidence: 'archive' | 'index'
+  /** Redacted archive record used only to invalidate copies of a removed post. */
+  removed?: true
   indexProvider?: string
   id: string
   subreddit: string
@@ -67,6 +71,7 @@ export interface RedditPost {
   numComments?: number
   createdUtc: number
   selftext: string
+  excerpt?: string
   permalink: string
   url: string
   flair?: string
@@ -113,6 +118,9 @@ export interface RedditSearchOptions {
   archiveKeywordSearch?: boolean
   /** Archive metadata can rule out an index hit even when the archive row is outside the requested window. */
   onArchivedPost?: (post: RedditPost, matchesTopic: boolean) => void
+  /** One notification per archive response, after reconciling duplicate records and applying search scope. */
+  onArchiveBatch?: (rows: { post: RedditPost; eligible: boolean; queries: number[] }[]) => void
+  withdrawnIds?: ReadonlySet<string> | 'all'
   acceptUrl?: (url: string) => boolean
   discoverUrls?: (query: string, opts: { recency?: RedditTime; limit?: number; signal?: AbortSignal; onUnavailable?: () => void }) => Promise<SearchHit[]>
 }
@@ -242,9 +250,15 @@ function canonicalRedditUrl(permalink: string | undefined, subreddit: string | u
 
 function normalizePost(raw: any): RedditPost | undefined {
   const id = String(raw?.id ?? '').trim().toLowerCase()
-  const title = cleanBody(raw?.title, 300)
   const subreddit = cleanSubreddit(raw?.subreddit)
-  if (!/^[a-z0-9]{5,10}$/.test(id) || !title || !subreddit) return undefined
+  if (!/^[a-z0-9]{5,10}$/.test(id) || !subreddit) return undefined
+  const gone = /^\[\s*(?:deleted|removed(?: by (?:reddit|moderators?))?)\s*\]$/i
+  if (raw.removed_by_category || [raw.title, raw.selftext].some(value => typeof value === 'string' && gone.test(value.trim()))) {
+    const url = canonicalRedditUrl(undefined, subreddit, id)
+    return {evidence:'archive', removed:true, id, subreddit, title:'', selftext:'', createdUtc:0, url, permalink:new URL(url).pathname}
+  }
+  const title = cleanBody(raw.title, 300)
+  if (!title) return undefined
   const permalink = typeof raw?.permalink === 'string' ? raw.permalink : undefined
   const url = canonicalRedditUrl(permalink, subreddit, id)
   const rawExternal = typeof raw?.url === 'string' && /^https?:\/\//i.test(raw.url) && !/^https?:\/\/([a-z0-9-]+\.)?reddit\.com\//i.test(raw.url) ? raw.url : undefined
@@ -253,7 +267,7 @@ function normalizePost(raw: any): RedditPost | undefined {
     id,
     subreddit,
     title,
-    author: typeof raw?.author === 'string' ? raw.author : undefined,
+    author: typeof raw.author === 'string' && raw.author !== '[deleted]' ? raw.author : undefined,
     score: typeof raw?.score === 'number' && Number.isFinite(raw.score) ? raw.score : undefined,
     numComments: typeof raw?.num_comments === 'number' && Number.isFinite(raw.num_comments) ? raw.num_comments : undefined,
     createdUtc: Number.isFinite(Number(raw?.created_utc)) ? Number(raw.created_utc) : 0,
@@ -279,16 +293,20 @@ async function arcticGet(path: string, params: Record<string, string | number | 
     went = true
     const reqSignal = signal ? AbortSignal.any([signal, AbortSignal.timeout(9_000)]) : AbortSignal.timeout(9_000)
     const res = await fetch(url, {
-      headers: { 'user-agent': ARCTIC_UA, accept: 'application/json' },
+      headers: { 'user-agent': RESEARCH_USER_AGENT, accept: 'application/json' },
       redirect: 'error',
       signal: reqSignal,
     })
     const overloaded = res.status === 422 && /slow down|rate limit/i.test(await res.text())
-    if (res.status === 429 || overloaded) {
-      const retry = res.headers.get('retry-after')
-      const seconds = retry && /^\d+$/.test(retry) ? Number(retry) : undefined
-      const until = seconds !== undefined ? Date.now() + seconds * 1_000 : Date.parse(retry ?? '')
-      arctic.restsUntil = Math.max(Date.now() + arctic.restMs, Number.isFinite(until) ? until : 0)
+    const limited = res.status === 429 || overloaded
+    if (limited || res.headers.get('x-ratelimit-remaining') === '0') {
+      const now = Date.now()
+      const resets = ['retry-after', 'x-ratelimit-reset', 'x-ratelimit-reset-at']
+        .map(name => Date.parse(parseResetAt(res.headers.get(name), now) ?? ''))
+        .filter(Number.isFinite)
+      arctic.restsUntil = Math.max(arctic.restsUntil, now + arctic.restMs, ...resets)
+    }
+    if (limited) {
       return { ok: false, data: [], rateLimited: true, status: res.status }
     }
     if (!res.ok) return { ok: false, data: [], status: res.status }
@@ -312,7 +330,16 @@ export async function hydrateRedditPosts(ids: string[], signal?: AbortSignal, on
   if (!clean.length) return []
   const res = await arcticGet('/posts/ids', { ids: clean.join(',') }, signal)
   if (!res.ok) { onUnavailable?.(); return [] }
-  return res.data.map(normalizePost).filter((p): p is RedditPost => !!p && clean.includes(p.id))
+  const posts = new Map<string, RedditPost>()
+  for (const row of res.data) {
+    const post = normalizePost(row)
+    if (!post || !clean.includes(post.id)) continue
+    const previous = posts.get(post.id)
+    if (!previous || (!previous.removed && (post.removed || post.selftext.length > previous.selftext.length))) {
+      posts.set(post.id, post)
+    }
+  }
+  return [...posts.values()]
 }
 
 /** Parse Arctic Shift `/api/comments/tree` nested structure cleanly, dropping bots and deleted nodes. */
@@ -383,12 +410,61 @@ export async function fetchRedditCommentTree(
 const STOPWORDS = new Set([
   'the', 'and', 'for', 'with', 'that', 'this', 'from', 'are', 'was', 'were', 'have', 'has', 'had', 'not', 'but',
   'what', 'when', 'where', 'who', 'why', 'how', 'best', 'vs', 'about', 'into', 'your', 'you', 'can', 'will',
-  'que', 'los', 'las', 'una', 'uno', 'unos', 'unas', 'por', 'para', 'con', 'sin', 'del', 'como', 'sobre', 'mas',
+  'que', 'los', 'las', 'una', 'uno', 'unos', 'unas', 'por', 'para', 'con', 'sin', 'del', 'de', 'en', 'la', 'el', 'como', 'sobre', 'mas',
   'más', 'pero', 'son', 'esta', 'este', 'esto', 'hay', 'reddit', 'subreddit', 'thread', 'post', 'posts',
 ])
 
 // Asking for opinions describes the kind of source, not the subject it needs to discuss.
 const opinionWords = new Set(['experience','experiences','experiencia','experiencias','opinion','opinions','opiniones','review','reviews','resena','resenas','testimonio','testimonios'])
+
+// Resolve an exact subject label, including redirects and language links supplied by its publisher.
+// A missing or ambiguous title cannot establish that two queries mean the same thing.
+async function englishTopicLabel(query: string, signal?: AbortSignal): Promise<string | undefined> {
+  if (!/[áéíóúñü]|\b(?:de|del|las|para|experiencias?|opiniones|testimonios)\b/i.test(query)) return
+  const subject = query.split(/\s+/).filter(word => !opinionWords.has(searchableText(word))).join(' ')
+    .replace(/^(?:sobre|de)\s+/i, '').trim()
+  if (!/^[\p{L}\p{N}-]+(?: [\p{L}\p{N}-]+){0,5}$/u.test(subject) || subject.length > 80) return
+  // Product names and version identifiers already give the archive a language-independent search term.
+  if (/[a-z][A-Z]|[A-Z]{2}|\d/.test(subject)) return
+  try {
+    const url = new URL('https://es.wikipedia.org/w/api.php')
+    url.search = new URLSearchParams({action:'query', format:'json', titles:subject, prop:'langlinks|pageprops',
+      lllang:'en', lllimit:'1', ppprop:'disambiguation', redirects:'1'}).toString()
+    const timeout = AbortSignal.timeout(800)
+    const response = await fetch(url, {
+      headers: { 'user-agent': RESEARCH_USER_AGENT, accept: 'application/json' },
+      redirect: 'error',
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+    })
+    if (!response.ok) return
+    const data = await response.json()
+    const pages = Object.values(data?.query?.pages ?? {}) as {
+      ns?: number
+      title?: string
+      pageid?: number
+      pageprops?: object
+      langlinks?: {lang?: string; '*'?: string}[]
+    }[]
+    const [page] = pages
+    if (pages.length !== 1 || page?.ns !== 0 || !(Number(page.pageid) > 0) || (page.pageprops && 'disambiguation' in page.pageprops)) return
+    const titleKey = (s: unknown) => typeof s === 'string' ? s.normalize('NFC').replaceAll('_', ' ').toLowerCase() : ''
+    let expected = titleKey(subject)
+    for (const redirect of data.query.redirects ?? []) {
+      if (titleKey(redirect.from) !== expected || redirect.tofragment) return
+      expected = titleKey(redirect.to)
+    }
+    if (!expected || titleKey(page.title) !== expected) return
+    const simpleWords = (s: string) => titleKey(s).split(/[ -]+/)
+    const original = simpleWords(subject)
+    const canonical = simpleWords(expected)
+    if (original.length !== canonical.length || !original.every((word, i) => {
+      const target = canonical[i]
+      return word === target || word === target + 's' || word === target + 'es'
+    })) return
+    const label = page.langlinks?.find(link => link.lang === 'en')?.['*']
+    if (typeof label === 'string' && /^[\p{L}\p{N}][\p{L}\p{N} -]{1,79}$/u.test(label)) return label
+  } catch { /* The original subject and supplied query variants remain usable. */ }
+}
 
 // Keep the original words for remote searches. Canonicalize common inflections solely for local matching.
 function searchableText(text: string): string {
@@ -401,6 +477,38 @@ function tokenize(text: string): string[] {
     .replace(/r\/[a-z0-9_]+/g, ' ')
     .split(/[^a-z0-9]+/)
     .filter((t) => t.length >= 2 && !STOPWORDS.has(t))
+}
+
+function containsTopicLabel(post: RedditPost, label: string): boolean {
+  const normalized = (text: string) => ' ' + searchableText(text).replace(/[^\p{L}\p{N}]+/gu, ' ').trim() + ' '
+  const phrase = normalized(label).trim()
+  const concepts = phrase.split(' ')
+  const finalPair = concepts.slice(-2).join(' ')
+  const has = (words: string, term: string) => words.includes(' ' + term + ' ') || words.includes(' ' + term + 's ')
+  return [post.title, post.selftext, post.flair ?? ''].some(text => {
+    return text.split(/[.!?;\n]/).some(sentence => {
+      const words = normalized(sentence)
+      if (has(words, phrase)) return true
+      if (concepts.length < 3 || sentence.length > 220) return false
+      return has(words, finalPair) && concepts.slice(0, -2).every(term => has(words, term))
+    })
+  })
+}
+
+function topicExcerpt(text: string, queries: string[]): string {
+  const prose = text.replace(/\s+/g, ' ').trim()
+  if (prose.length <= 240) return prose
+  const terms = new Set(queries.flatMap(tokenize).filter(t => !opinionWords.has(t)))
+  const matches = [...prose.matchAll(/[\p{L}\p{N}]+/gu)].filter(match => {
+    const word = searchableText(match[0])
+    return terms.has(word) || terms.has(word.replace(/s$/, '')) || terms.has(word + 's')
+  })
+  if (!matches.length) return searchPassage(prose, queries.join(' '), 240)
+  const excerpt = searchPassage(prose, [...new Set(matches.map(m => m[0]))].join(' '), 240)
+  if (matches.some(m => excerpt.includes(m[0]))) return excerpt
+  const at = matches[0]!.index
+  const start = Math.max(0, at - 70)
+  return (start ? '…' : '') + prose.slice(start, start + 235).trim() + (start + 235 < prose.length ? '…' : '')
 }
 
 /** Local BM25-inspired relevance + engagement + recency scoring on subreddit posts. */
@@ -456,8 +564,8 @@ export function redditPostStats(post: RedditPost): string[] {
 
 export function redditEvidence(post: RedditPost): string {
   if (post.evidence === 'index') return `Enlace indexado${post.indexProvider ? ' por ' + post.indexProvider : ''}`
-  if (post.topComments?.length) return 'Archivo Arctic Shift · comentarios recuperados'
-  return post.selftext ? 'Archivo Arctic Shift · texto de la publicación' : 'Archivo Arctic Shift · ficha de la publicación'
+  const material = post.topComments?.length ? 'comentarios recuperados' : post.selftext ? 'texto de la publicación' : 'ficha de la publicación'
+  return `Archivo Arctic Shift · ${material} · estado actual en Reddit sin verificar`
 }
 
 function formatPostLine(post: RedditPost, includeBody: boolean): string {
@@ -467,7 +575,7 @@ function formatPostLine(post: RedditPost, includeBody: boolean): string {
   if (post.flair) stats.push(`[${post.flair}]`)
   const lines = [`- [r/${post.subreddit}] ${post.title}${stats.length ? ` (${stats.join(' · ')})` : ''} — ${post.url}`]
   if (includeBody && post.selftext) {
-    lines.push(`  ${post.selftext.replace(/\s+/g, ' ').slice(0, 320)}`)
+    lines.push(`  ${post.excerpt ?? post.selftext.replace(/\s+/g, ' ').slice(0, 320)}`)
   } else if (post.externalUrl) {
     lines.push(`  Enlace compartido: ${post.externalUrl}`)
   }
@@ -561,6 +669,10 @@ export async function runRedditResearch(opts: RedditSearchOptions): Promise<Redd
     let postUnavailable = false
     let treeUnavailable = false
     const [post] = await hydrateRedditPosts([postId], opts.signal, () => { postUnavailable = true })
+    if (post?.removed) {
+      opts.onArchivedPost?.(post, false)
+      return {action, posts:[], comments:[], subreddits:[], urls:[], sourcesUsed:['arctic-shift'], markdown:'El archivo indica que la publicación fue retirada. No hay un texto de esa publicación que citar.'}
+    }
     const path = new URL(target, 'https://www.reddit.com').pathname
     const community = /^\/r\/([a-z0-9_]+)\/comments\//i.exec(path)?.[1]
     if (post) {
@@ -599,7 +711,7 @@ export async function runRedditResearch(opts: RedditSearchOptions): Promise<Redd
       urls: [url],
       sourcesUsed,
       limited,
-      markdown: truncate(`Fuente: archivo Arctic Shift.\n\n${header}${commentsBlock}`, 18_000),
+      markdown: truncate(`Fuente: archivo Arctic Shift. Estado actual en Reddit sin verificar.\n\n${header}${commentsBlock}`, 18_000),
     }
   }
 
@@ -674,22 +786,52 @@ export async function runRedditResearch(opts: RedditSearchOptions): Promise<Redd
   const explicitSubs = [...new Set([...parseSubreddits(opts.subreddit), ...extractSubredditsFromQuery(query)])]
   const cleanQ = query.replace(/(?:^|\s)\/?r\/[A-Za-z0-9_]{2,24}\b/gi, ' ').trim()
   const angles = [cleanQ]
+  const angleOrigins = new Map<string, number[]>([[cleanQ, [0]]])
+  const namedScopes = [explicitSubs, ...(opts.queries ?? []).slice(0, 5).map(q => extractSubredditsFromQuery(String(q)))]
   if (action === 'search') {
-    for (const alias of (opts.queries ?? []).slice(0,5)) {
+    for (const [index, alias] of (opts.queries ?? []).slice(0,5).entries()) {
       // A complementary query cannot change this search's subreddit scope or turn it into an unfiltered listing.
       if (typeof alias !== 'string') continue
       const variant = searchDomainScope(alias,scope?.domains,scope?.excludeDomains)
       if (!variant.accept('https://www.reddit.com')) continue
       if (extractSubredditsFromQuery(variant.topic).some(sub => !explicitSubs.some(s => s.toLowerCase() === sub.toLowerCase()))) continue
       const text = variant.topic.replace(/(?:^|\s)\/?r\/[A-Za-z0-9_]{2,24}\b/gi,' ').trim().slice(0,1800)
-      if (tokenize(text).some(word => !opinionWords.has(word)) && !angles.includes(text)) angles.push(text)
+      if (!tokenize(text).some(word => !opinionWords.has(word))) continue
+      if (!angles.includes(text)) angles.push(text)
+      angleOrigins.set(text, [...(angleOrigins.get(text) ?? []), index + 1])
     }
+  }
+  // Only an ordinary, explicitly scoped search can ask the catalogue for an additional label.
+  // Local and incognito callers disable archiveKeywordSearch, including after a restart.
+  let translated: string | undefined
+  const catalogue = 'https://es.wikipedia.org'
+  if (action === 'search' && explicitSubs.length && angles.length === 1 && opts.archiveKeywordSearch &&
+    scope?.accept(catalogue) && (!opts.acceptUrl || opts.acceptUrl(catalogue))) {
+    translated = await englishTopicLabel(cleanQ, opts.signal)
+    if (translated && searchableText(translated) !== searchableText(cleanQ)) angles.push(translated)
   }
   const records = new Map<string, { post: RedditPost; source: string; matchesTopic: boolean }>()
   const discovered = new Set<string>()
+  const indexedMatches = new Set<string>()
   const wantsExperience = angles.some(q => tokenize(q).some(word => opinionWords.has(word)))
-  const matchesTopic = (p: RedditPost) => action !== 'search' || !cleanQ || angles.some(q => matchesQuery(p, q))
+  const identifiers = (cleanQ.match(/[\p{L}\p{N}-]+/gu) ?? [])
+    .filter(word => /[a-z][A-Z]|[A-Za-z]\d|\d[A-Za-z]/.test(word))
+    .map(word => new RegExp('\\b' + searchableText(word) + (/\d$/.test(word) ? '(?!\\d)' : '')))
+  const allowsAlternative = /\b(?:o|or)\b/i.test(cleanQ)
+  const matchesIdentifiers = (p: RedditPost) => {
+    if (!wantsExperience || !identifiers.length) return true
+    const hay = searchableText(p.title + ' ' + p.selftext + ' ' + (p.flair ?? ''))
+    return allowsAlternative ? identifiers.some(id => id.test(hay)) : identifiers.every(id => id.test(hay))
+  }
+  const originsOf = (post: RedditPost, q: string) => (angleOrigins.get(q) ?? (q === translated ? [0] : [])).filter(i => {
+    const named = namedScopes[i]
+    return !named?.length || named.some(s => s.toLowerCase() === post.subreddit.toLowerCase())
+  })
+  const matchesAngle = (p: RedditPost, q: string) => q === translated ? containsTopicLabel(p, q) : matchesQuery(p, q)
+  const matchesTopic = (p: RedditPost) => action !== 'search' || !cleanQ ||
+    (matchesIdentifiers(p) && angles.some(q => matchesAngle(p, q)))
   const inScope = (p: RedditPost) =>
+    (action !== 'search' || !cleanQ || angles.some(q => matchesAngle(p, q) && originsOf(p, q).length > 0)) &&
     (!explicitSubs.length || explicitSubs.some(sub => sub.toLowerCase() === p.subreddit.toLowerCase())) &&
     p.createdUtc <= nowSec && (!afterEpoch || p.createdUtc >= afterEpoch) &&
     (minScore === undefined || (p.score !== undefined && p.score >= minScore)) &&
@@ -700,18 +842,41 @@ export async function runRedditResearch(opts: RedditSearchOptions): Promise<Redd
   let indexUnavailable = false
   const noteUnavailable = () => { indexUnavailable = true }
 
+  const changedArchive = new Set<string>()
+  const publishArchive = () => {
+    if (!opts.onArchiveBatch || opts.signal?.aborted || !changedArchive.size) return
+    const rows = [...changedArchive].map(id => {
+      const {post, matchesTopic} = records.get(id)!
+      const eligible = discovered.has(id) && matchesTopic && inScope(post)
+      const queries = eligible ? [...new Set(angles.flatMap(q => matchesAngle(post, q) ?
+        originsOf(post, q) : []))] : []
+      return {post, eligible, queries}
+    })
+    changedArchive.clear()
+    opts.onArchiveBatch(rows)
+  }
   const addPost = (p: RedditPost, source: string, fromRequestedListing = true) => {
     if (opts.signal?.aborted) return false
-    if (fromRequestedListing) discovered.add(p.id)
-    const relevant = matchesTopic(p)
+    if (fromRequestedListing) {
+      if (opts.onArchiveBatch && !discovered.has(p.id) && records.get(p.id)?.post.evidence === 'archive') changedArchive.add(p.id)
+      discovered.add(p.id)
+    }
+    const relevant = !p.removed && matchesTopic(p)
+    if (relevant && p.evidence === 'archive' && p.selftext && action === 'search') p.excerpt = topicExcerpt(p.selftext, angles)
+    if (p.evidence === 'index' && relevant && inScope(p)) indexedMatches.add(p.id)
+    if (opts.withdrawnIds === 'all' || opts.withdrawnIds?.has(p.id)) return false
     const existing = records.get(p.id)?.post
     // The archive establishes identity and date even if these disqualify the index entry.
     // The same archive can return the full text and a title-only copy.
     const richer = existing && (p.selftext.length > existing.selftext.length ||
       (p.selftext.length === existing.selftext.length && (p.score ?? -Infinity) > (existing.score ?? -Infinity)))
-    if (!existing || (p.evidence === 'archive' && (existing.evidence === 'index' || richer))) {
+    if (existing?.removed) return false
+    if (!existing || (p.evidence === 'archive' && (p.removed || existing.evidence === 'index' || richer))) {
       records.set(p.id, { post: p, source, matchesTopic: relevant })
-      if (p.evidence === 'archive') opts.onArchivedPost?.(p, relevant)
+      if (p.evidence === 'archive') {
+        opts.onArchivedPost?.(p, relevant)
+        if (opts.onArchiveBatch) changedArchive.add(p.id)
+      }
     }
     return fromRequestedListing && relevant && inScope(p)
   }
@@ -737,10 +902,12 @@ export async function runRedditResearch(opts: RedditSearchOptions): Promise<Redd
         url: h.url,
       }, 'web-reddit-discovery')
     }
+    publishArchive()
     if (!ids.size) return
-    for (const p of await hydrateRedditPosts([...ids], opts.signal, noteUnavailable)) {
+    for (const p of await hydrateRedditPosts([...ids], opts.signal, () => { archiveUnavailable = true })) {
       if (ids.has(p.id)) addPost(p, 'arctic-shift:hydrate')
     }
+    publishArchive()
   }
 
   const searchArchive = async () => {
@@ -767,8 +934,8 @@ export async function runRedditResearch(opts: RedditSearchOptions): Promise<Redd
       const pageSize = action === 'subreddit' ? 100 : 50
       const params = {
         subreddit: sub, after: afterEpoch, limit: pageSize, sort: 'desc',
-        fields: 'id,title,selftext,created_utc,subreddit,score,num_comments,author,link_flair_text,url',
       }
+      // The archive exposes removal status in the default record, but rejects it in a fields projection.
       const retain = (rows: unknown[]) => {
         let sufficient = false
         for (const row of rows) {
@@ -778,15 +945,28 @@ export async function runRedditResearch(opts: RedditSearchOptions): Promise<Redd
           const retained = addPost(post, `arctic-shift:r/${post.subreddit}`, fromCommunity)
           if (retained && (!wantsExperience || post.selftext)) sufficient = true
         }
+        publishArchive()
         return sufficient
       }
       const listing = await arcticGet('/posts/search', params, opts.signal)
       archiveUnavailable ||= !listing.ok
       archiveLimited ||= Boolean(listing.rateLimited)
-      const enoughEvidence = retain(listing.data)
+      let enoughEvidence = retain(listing.data)
       // A full page of recent posts is only a sample. A title can identify a thread without supplying testimony.
       if (!enoughEvidence && listing.ok && listing.data.length === pageSize && explicitSubs.length && action === 'search' && opts.archiveKeywordSearch && !opts.signal?.aborted) {
-        const words = cleanQ.match(/[\p{L}\p{N}][\p{L}\p{N}-]{2,48}/gu) ?? []
+        // A second page uses the indexed community and timestamp. Scan this bounded sample
+        // locally before asking the archive to search the entire community's text.
+        const stamps = listing.data.map(row => Number(row?.created_utc)).filter(stamp =>
+          Number.isSafeInteger(stamp) && stamp > (afterEpoch ?? 0) && stamp <= nowSec)
+        const before = Math.min(...stamps)
+        if (before < Math.max(...stamps)) {
+          const older = await arcticGet('/posts/search', {...params, before, limit:100}, opts.signal)
+          archiveUnavailable ||= !older.ok
+          archiveLimited ||= Boolean(older.rateLimited)
+          enoughEvidence = retain(older.data)
+          if (enoughEvidence || older.rateLimited || opts.signal?.aborted) continue
+        }
+        const words = (translated ?? cleanQ).match(/[\p{L}\p{N}][\p{L}\p{N}-]{2,48}/gu) ?? []
         const terms = words.filter(w => tokenize(w).some(t => !opinionWords.has(t)))
         const term = terms.find(w => /[a-z][A-Z]|[A-Z]{2}|[0-9]/.test(w)) ?? terms[0]
         if (term) {
@@ -828,8 +1008,16 @@ export async function runRedditResearch(opts: RedditSearchOptions): Promise<Redd
     }
   }
 
+  const removedIndex = [...indexedMatches].some(id =>
+    records.get(id)?.post.removed || opts.withdrawnIds === 'all' || opts.withdrawnIds?.has(id))
+  const removalNote = removedIndex ? 'El archivo identifica una publicación retirada entre los enlaces del índice.' : ''
   if (!finalPosts.length) {
     const scope = explicitSubs.length ? ` en ${explicitSubs.map((s) => `r/${s}`).join(', ')}` : ''
+    const message = archiveUnavailable || indexUnavailable || opts.signal?.aborted
+      ? archiveLimited ? 'Arctic Shift está limitando las peticiones. La búsqueda en Reddit quedó incompleta.'
+        : archiveUnavailable || opts.signal?.aborted ? 'No se pudo completar la consulta a las fuentes de Reddit.'
+        : 'El archivo no devolvió coincidencias y el índice externo no pudo completar la búsqueda de Reddit.'
+      : `Sin resultados en Reddit para «${cleanQ || opts.subreddit || ''}»${scope}.`
     return {
       action,
       posts: [],
@@ -838,11 +1026,8 @@ export async function runRedditResearch(opts: RedditSearchOptions): Promise<Redd
       urls: [],
       sourcesUsed: [],
       limited: Boolean(archiveUnavailable || indexUnavailable || opts.signal?.aborted),
-      markdown: archiveUnavailable || indexUnavailable || opts.signal?.aborted
-        ? archiveLimited ? 'Arctic Shift está limitando las peticiones. La búsqueda en Reddit quedó incompleta.'
-          : archiveUnavailable || opts.signal?.aborted ? 'No se pudo completar la consulta a las fuentes de Reddit.'
-          : 'El archivo no devolvió coincidencias y el índice externo no pudo completar la búsqueda de Reddit.'
-        : `Sin resultados en Reddit para «${cleanQ || opts.subreddit || ''}»${scope}.`,
+      ...(removalNote ? { note: removalNote } : {}),
+      markdown: [message, removalNote].filter(Boolean).join(' '),
     }
   }
 
@@ -858,6 +1043,7 @@ export async function runRedditResearch(opts: RedditSearchOptions): Promise<Redd
   if (archiveLimited) note = 'Arctic Shift limitó la consulta. Se muestran los datos recuperados antes del límite.'
   else if (archiveUnavailable || opts.signal?.aborted) note = 'La consulta de Reddit quedó incompleta. Se muestran los datos recuperados.'
   else if (indexUnavailable) note = 'El índice externo no pudo completar la búsqueda de Reddit.'
+  if (removalNote) note = [note, removalNote].filter(Boolean).join(' ')
   const md = [headerParts.join(' · '), note, ...finalPosts.map((p) => formatPostLine(p, true))].join('\n')
   return {
     action,

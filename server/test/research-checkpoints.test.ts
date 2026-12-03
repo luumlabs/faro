@@ -335,3 +335,24 @@ test('an empty provider result advances the checkpoint and cannot recreate it af
   assert.equal(save(f.db, room, seq, 'sources', emptyCommunity), false)
   assert.equal(read(f.db, room, seq, 'sources'), undefined)
 })
+
+test('a late archive response cannot undo a withdrawal, reopen a forgotten checkpoint or suppress another provider', t => {
+  const f = fixture(t)
+  const room = f.room('archive-recovery')
+  const seq = f.call(room, 'search')
+  const store = (state: ResearchSnapshot) => save(f.db, room, seq, 'search', state)
+  const original = { ...first, hits: found.hits }
+  const removed: ResearchSnapshot = { ...original, withdrawnReddit: ['fired1'] }
+  assert.equal(store(first), true)
+  assert.equal(store(original), true)
+  assert.equal(store(removed), true)
+  assert.equal(store(original), false)
+  f.reopen()
+  assert.deepEqual(read(f.db, room, seq, 'search')?.hits, found.hits)
+  assert.deepEqual(read(f.db, room, seq, 'search')?.withdrawnReddit, ['fired1'])
+  assert.equal(store({...removed, resumed:true, withdrawnReddit:['fired2']}), false)
+  assert.equal(store({...removed, resumed:true, withdrawnReddit:['fired1', 'fired2']}), true)
+  clear(f.db, room, seq, 'search')
+  assert.equal(store({...first, withdrawnReddit:['fired1']}), false)
+  assert.equal(read(f.db, room, seq, 'search'), undefined)
+})

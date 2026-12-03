@@ -212,3 +212,49 @@ test('community search keeps a title when its follow-up is throttled and tells t
   assert.match(result.content, /ficha de la publicación/)
   assert.match(result.content, /Arctic Shift limitó la consulta/)
 })
+
+test('ordinary community lookup uses an exact language link to rank an older page and preserves the original scope', async t => {
+  quiet(t)
+  const stamp = Math.floor(Date.now() / 1000)
+  const rows = Array.from({length:50}, (_, i) => ({id:(3_000_000+i).toString(36), subreddit:'games',
+    title:'A community event', created_utc:stamp-200-i}))
+  const older = {id:'games1', subreddit:'games', title:'My tabletop game collection', selftext:'We play once each week.', created_utc:stamp-300}
+  let entry = {title:'Juego de mesa', ns:0, pageid:123, langlinks:[{lang:'en', '*':'Tabletop game'}]}
+  const paths: URL[] = []
+  t.mock.method(globalThis, 'fetch', (input: unknown) => {
+    const url = new URL(String(input)); paths.push(url)
+    if (url.hostname === 'es.wikipedia.org') {
+      assert.equal(url.searchParams.get('titles'),'juegos de mesa')
+      return Response.json({query:{redirects:[{from:'Juegos de mesa',to:'Juego de mesa'}], pages:{123:entry}}})
+    }
+    assert.equal(url.hostname,'arctic-shift.photon-reddit.com')
+    assert.equal(url.searchParams.get('subreddit'),'games')
+    if (url.searchParams.has('before')) {
+      assert.equal(Number(url.searchParams.get('before')),stamp-249)
+      assert.ok(Number(url.searchParams.get('after')) > stamp-8*86_400)
+      return Response.json({data:[
+        older,
+        {...older, id:'wood42', title:'Finishing a tabletop with varnish', selftext:'I used two coats on my desk.'},
+        {...older, id:'other1', subreddit:'elsewhere'},
+        {...older, id:'early1', created_utc:stamp-10*86_400},
+      ]})
+    }
+    return Response.json({data:url.searchParams.has('query') ? [] : rows})
+  })
+  const args = {query:'r/games juegos de mesa experiencias',time:'week' as const,archiveKeywordSearch:true}
+  const result = await runRedditResearch(args)
+  assert.deepEqual(result.posts.map(post=>post.id), ['games1'])
+  assert.deepEqual(result.sourcesUsed, ['arctic-shift:r/games'])
+  assert.deepEqual(paths.map(u => u.hostname), ['es.wikipedia.org','arctic-shift.photon-reddit.com','arctic-shift.photon-reddit.com'])
+  for (const invalid of [{...entry, title:'Unrelated page'}, {...entry,pageprops:{disambiguation:''}}]) {
+    entry=invalid
+    assert.deepEqual((await runRedditResearch(args)).urls, [])
+  }
+  paths.length=0
+  assert.deepEqual((await runRedditResearch({...args,archiveKeywordSearch:false})).urls, [])
+  assert.equal(paths.length,1)
+  assert.equal(paths[0]!.hostname,'arctic-shift.photon-reddit.com')
+  paths.length=0
+  assert.deepEqual((await runRedditResearch({...args,query:args.query+' -site:wikipedia.org'})).urls, [])
+  assert.ok(paths.every(path=>path.hostname!=='es.wikipedia.org'))
+})

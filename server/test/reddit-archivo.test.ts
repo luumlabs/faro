@@ -149,3 +149,67 @@ test('a thin archive duplicate arriving last cannot veto the more complete post 
     assert.deepEqual(r.posts.map(p => p.selftext), [full.selftext])
   }
 })
+
+test('removed posts cannot regain an excerpt from the index or an older archive copy', async t => {
+  const old = { ...post, selftext: 'An older description of the turquoise glaze.' }
+  const live = { ...post, id: 'new456', author: '[deleted]', selftext: '' }
+  let tombstone = { ...old, removed_by_category: 'moderator' }
+  let removedFirst = false
+  const paths: string[] = []
+  archive(t, url => {
+    paths.push(url.pathname)
+    const isHydration = url.pathname.endsWith('/ids')
+    return Response.json({data: isHydration === removedFirst ? [old, live] : [tombstone, live]})
+  })
+  for (removedFirst of [false, true]) {
+    const result = await runRedditResearch({query:'r/ceramics turquoise glaze', time:'all', discoverUrls:async () => [index]})
+    assert.deepEqual(result.posts.map(row => row.id), ['new456'])
+    assert.match(result.markdown, /ficha de la publicación/)
+    assert.doesNotMatch(result.markdown, /older description|abc123/)
+  }
+  removedFirst = false
+  tombstone = { ...old, removed_by_category: '', selftext: '[removed]' }
+  paths.length = 0
+  const result = await runRedditResearch({action:'thread', thread:base})
+  assert.deepEqual(result.posts, [])
+  assert.deepEqual(result.urls, [])
+  assert.match(result.markdown, /retirad|eliminad/)
+  assert.deepEqual(paths, ['/api/posts/ids'])
+})
+
+test('a later reset announced by the archive applies to the next lookup', async t => {
+  const start = Date.now()
+  const resetAt = new Date(start + 140_000).toUTCString()
+  let responseHeaders: Record<string, string> = {}
+  let requests = 0
+  archive(t, () => {
+    requests++
+    return new Response('limited', {status: 429, headers:responseHeaders})
+  })
+  const args = {query:'r/ceramics glaze', time:'all' as const}
+  for (const [headers, earliest] of [
+    [{'x-ratelimit-reset':'90'}, start + 90_000],
+    [{'x-ratelimit-reset':'17', 'x-ratelimit-reset-at':String(start + 90_000)}, start + 90_000],
+    [{'retry-after':'30','x-ratelimit-reset':'90','x-ratelimit-reset-at':resetAt}, Date.parse(resetAt)],
+  ] as const) {
+    arctic.restsUntil = 0
+    responseHeaders = {...headers}
+    const before = requests
+    assert.ok((await runRedditResearch(args)).limited)
+    assert.ok(arctic.restsUntil >= earliest)
+    assert.ok((await runRedditResearch(args)).limited)
+    assert.equal(requests, before + 1)
+  }
+})
+
+test('an experience keeps the requested device and shows the matching passage when the introduction is long', async t => {
+  const intro = 'The first part describes our general setup. '.repeat(19)
+  archive(t, () => Response.json({data:[
+    {...post, title:'Our daily notes workflow', selftext:intro+'I use an iPad for these notes after work.'},
+    {...post, id:'xyz321', title:'Notes workflow on a desktop', selftext:'We use a desktop with a notes app and TripAdvisor.'},
+  ]}))
+  const result=await runRedditResearch({query:'r/ceramics iPad notes workflow experiences', time:'all'})
+  assert.deepEqual(result.posts.map(p=>p.id), ['abc123'])
+  assert.match(result.markdown, /I use an iPad for these notes/)
+  assert.doesNotMatch(result.markdown, /TripAdvisor/)
+})

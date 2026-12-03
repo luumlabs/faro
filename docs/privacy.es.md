@@ -28,6 +28,7 @@
     hoja de la lámpara; si falla, no se muestra nada. Los saldos de los demás proveedores llegan con las respuestas que ya pediste,
     o Faro suma lo que gastó;
   - En los chats ordinarios, los buscadores configurados y los índices públicos que Faro elige según el tema pueden recibir el texto de búsqueda.
+    Al buscar en una comunidad concreta de Reddit, Faro puede enviar a la Wikipedia en español el nombre del tema para consultar su equivalente en inglés. Los hilos y los comentarios proceden del índice o archivo identificado en el resultado.
     En incógnito o con un modelo local, Faro envía ese texto únicamente a DuckDuckGo cuando necesita un buscador.
     El modelo local también puede consultar en el Mac los apartados incluidos del manual de Swift 6.4. Cuando bastan para la pregunta, la búsqueda se resuelve sin conexión.
     Al abrir una fuente externa, su editor recibe la dirección solicitada.
