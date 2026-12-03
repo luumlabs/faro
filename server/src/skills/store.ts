@@ -49,7 +49,7 @@ export interface Skill {
   lastUsedAt: string | null
   lastViewedAt: string | null
   lastPatchedAt: string | null
-  /** Routines (tasks.id) that loaded it: at most 10. */
+  /** Existing routines (tasks.id) that loaded it, including paused ones. */
   routines: string[]
   /** Her bank data it carries: the most the conversations it was written from carried (services/bank-context.ts). */
   bank: number
@@ -301,7 +301,7 @@ export class SkillStore {
     // One use per run: loading it again in the same turn (after a summary, or to re-read it) is not another use.
     const again = !!runId && (this.uses.get(runId)?.skills.has(skillId) || this.db.get<{ last_use_run: string | null }>('SELECT last_use_run FROM skills WHERE id = ?', skillId)?.last_use_run === runId)
     const reused = !again && s.useCount > 0 && s.patchGeneration > Math.min(s.lastReusedPatchGeneration, s.patchGeneration)
-    const routines = routineId && !s.routines.includes(routineId) ? [...s.routines, routineId].slice(-10) : s.routines
+    const routines = routineId && !s.routines.includes(routineId) ? this.routineRefs(s.agentId, [...s.routines, routineId]) : s.routines
     this.db.run(
       'UPDATE skills SET view_count = view_count + 1, use_count = use_count + ?, last_viewed_at = ?, last_used_at = ?, last_reused_patch_generation = ?, routines = ?, last_use_run = COALESCE(?, last_use_run) WHERE id = ?',
       again ? 0 : 1,
@@ -350,8 +350,8 @@ export class SkillStore {
     for (const s of this.list(agentId)) this.db.run('UPDATE skills SET base_size = ? WHERE id = ?', this.size(s.id), s.id)
   }
 
-  setState(skillId: string, state: 'active' | 'stale') {
-    this.db.run('UPDATE skills SET state = ?, updated_at = ? WHERE id = ?', state, now(), skillId)
+  setState(skillId: string, state: 'active' | 'stale', at = now()) {
+    this.db.run('UPDATE skills SET state = ?, updated_at = ? WHERE id = ?', state, at, skillId)
   }
 
   /** Out of the index and of skill_view; recoverable. */
@@ -414,10 +414,17 @@ export class SkillStore {
     }
   }
 
+  private routineRefs(agentId: string, refs: string[]): string[] {
+    return this.db.all<{ id: string }>(
+      'SELECT t.id FROM json_each(?) r JOIN tasks t ON t.id = r.value AND t.agent_id = ? ORDER BY r.key',
+      JSON.stringify([...new Set(refs)]), agentId,
+    ).map(r => r.id)
+  }
+
   addRoutines(skillId: string, routines: string[]) {
     const s = this.get(skillId)
     if (!s || !routines.length) return
-    const merged = [...new Set([...s.routines, ...routines])].slice(-10)
+    const merged = this.routineRefs(s.agentId, [...s.routines, ...routines])
     this.db.run('UPDATE skills SET routines = ? WHERE id = ?', JSON.stringify(merged), skillId)
   }
 

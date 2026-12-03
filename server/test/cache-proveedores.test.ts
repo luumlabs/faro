@@ -522,3 +522,43 @@ test('the budget counts cached tokens at the cached rate, and a gateway’s own 
   assert.deepEqual(rows.map((r) => [r.provider, r.input, r.cached, r.cache_write]), [['opencode', 10_000, 9000, 0], ['openrouter', 10_000, 8000, 1500]])
   near(rows.reduce((sum, r) => sum + r.cost_usd, 0), viaOpencode.costUsd! + 0.0042, 'what the caps count')
 })
+
+test('curator replay: measure reusable wire blocks for a corrected skill and invalidate the old scope', async t => {
+  const { app, agent } = setup()
+  try {
+    const store = app.skills.store
+    script = () => ({ text: 'Entendido.' })
+    const c = app.conversations.create(agent.id)
+    const original = 'Clasifica las muestras del taller por MATIZ ÁMBAR.'
+    const revised = 'Clasifica las muestras del taller por MATIZ COBALTO.'
+    const skill = store.insert({ agentId: agent.id, name: 'orden-muestrario', category: null, title: 'Muestrario', description: original,
+      content: original, origin: 'review', sensitiveCategory: null })
+    const capture = async (text: string) => {
+      await app.runtime.turn(c.id, { text, source: 'mac' }, { depth: 0 })
+      const { body } = await wire('anthropic', 'claude-sonnet-5', requests.at(-1)!)
+      // A breakpoint can move. Compare whole effective blocks in Anthropic's tools/system/history order.
+      return [body.tools, ...body.system, ...body.messages.flatMap((m: any) => m.content.map((b: any) => ({ role: m.role, block: b })))].map(v => JSON.stringify(unmarked(v))!)
+    }
+    const stable = await capture('Organicemos el catálogo de tintas del taller.')
+    const repeat = await capture('Sigamos con las fichas.')
+    store.setContent(skill.id, { title: skill.title, description: revised, content: revised, sensitiveCategory: null })
+    const corrected = await capture('Añade una ficha más al catálogo de tintas.')
+    assert.ok(corrected.at(-1)!.includes(revised))
+    assert.ok(corrected[1]!.includes(original))
+    store.carryBank(skill.id, 2)
+    const restricted = await capture('Continuemos con una ficha pública.')
+    assert.ok(restricted.every(block => !block.includes('MATIZ ÁMBAR') && !block.includes('MATIZ COBALTO')))
+    const stats = (from: string[], to: string[]) => {
+      let i = 0
+      while (i < from.length && from[i] === to[i]) i++
+      const size = (values: string[]) => values.reduce((total, b) => total + Buffer.byteLength(b), 0)
+      const common = size(from.slice(0, i)), current = size(to)
+      return { commonBlocks: i, commonBytes: common, currentBytes: current, percentCurrent: +(100 * common / current).toFixed(2) }
+    }
+    const steady = stats(stable, repeat), update = stats(repeat, corrected), revoke = stats(corrected, restricted)
+    assert.equal(steady.commonBlocks, stable.length)
+    assert.equal(update.commonBlocks, repeat.length)
+    assert.equal(revoke.commonBlocks, 1, 'only the tool definitions can survive the revoked system block')
+    t.diagnostic(JSON.stringify({ unit: 'UTF-8 bytes of matching complete blocks / current normalized input bytes', steady, update, revoke, providerHitRate: null }))
+  } finally { app.skills.stop(); await app.skills.idle(); app.db.close() }
+})

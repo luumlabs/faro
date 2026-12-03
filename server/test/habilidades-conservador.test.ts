@@ -349,3 +349,123 @@ test('phase 2: a sensitive line may move from a sister into an umbrella (which t
   assert.match(curator(app, faro, [{ action: 'patch', name: 'agenda-citas', old_string: '## Pasos', new_string: '## Medicación\nRecuérdale la medicación de la tensión.\n## Pasos' }], read(app, faro, ['agenda-citas'])).text, /tema delicado/)
   cleanup()
 })
+
+test('curator replay: precise age boundaries preserve package fingerprints, real uses, taught and pinned skills', async () => {
+  const { app, faro, cleanup } = setup()
+  try {
+    app.db.setSetting('skills.curator.consolidate', false)
+    const store = app.skills.store
+    const make = (name: string) => skill(app, faro, name, { created: 0 })
+    const dated = make('muestras-archivo')
+    const twice = make('muestras-dos-usos')
+    const pinned = make('muestras-fijadas')
+    store.setPinned(pinned.id, true)
+    const taught = make('muestras-ensenadas')
+    store.markTaught(taught.id)
+    store.setFile(dated.id, 'references/colores.md', 'Escala de ámbar y añil.\n')
+    store.setFile(dated.id, 'templates/tarjeta.txt', 'Fila\tColor\n1\tAñil\n')
+    const digests = () => Object.fromEntries([['SKILL.md', store.get(dated.id)!.content], ...store.files(dated.id).map(f => [f.path, f.content])].map(([path, bytes]) => [path, sha256(bytes!)]))
+    const originals = digests()
+    store.viewed(twice.id, undefined, 'take-1')
+    store.viewed(twice.id, undefined, 'take-1')
+    store.viewed(twice.id, undefined, 'take-2')
+    app.db.run('UPDATE skills SET last_used_at=?, last_viewed_at=? WHERE id=?', NOW.toISOString(), NOW.toISOString(), twice.id)
+    assert.equal(store.get(twice.id)!.useCount, 2)
+    for (const [age, expected, repeated] of [[13, 'active', 'active'], [14, 'stale', 'stale'], [29, 'stale', 'stale'], [30, 'archived', 'stale'], [99, 'archived', 'stale'], [100, 'archived', 'archived']] as const) {
+      await app.skills.curate({ now: new Date(NOW.getTime() + age * DAY), force: true })
+      assert.deepEqual([store.get(dated.id)!.state, store.get(twice.id)!.state, store.get(pinned.id)!.state, store.get(taught.id)!.state], [expected, repeated, 'active', 'active'], `day ${age}`)
+    }
+    const conversation = app.conversations.create(faro.id)
+    const manage = (operations: unknown) => applyOperations({ app, agent: faro, actor: 'turn', clean: true, conversationId: conversation.id, runId: 'restore-sample' }, operations)
+    assert.ok(manage([{ action: 'restore', name: dated.name }]).ok)
+    assert.deepEqual(digests(), originals)
+    const template = async () => {
+      const view = skillTools.find(t => t.name === 'skill_view')!
+      const ask = { name: dated.name, file_path: 'templates/tarjeta.txt' }
+      const rendered = await view.run(ask, { app, agent: faro, conversationId: conversation.id, runId: 'read-sample', signal: new AbortController().signal, depth: 0, tainted: false })
+      return rendered.content.split('\n').find(row => /^\d+\t/.test(row))
+    }
+    assert.equal(await template(), '1\tAñil')
+    const edit = manage([{ action: 'patch', name: dated.name, file_path: 'templates/tarjeta.txt', old_string: '1\tAñil', new_string: '2\tÍndigo' }])
+    assert.ok(edit.ok, edit.text)
+    const revision = store.lastEvent(dated.id)!
+    assert.notDeepEqual(digests(), originals)
+    assert.equal(await template(), '2\tÍndigo')
+    assert.ok(manage([{ action: 'undo', name: dated.name, event_id: revision.id }]).ok)
+    assert.deepEqual(digests(), originals)
+    assert.equal(await template(), '1\tAñil')
+  } finally { cleanup() }
+})
+
+test('curator replay: a retried jump across midnight and a backward clock wait for the configured observation interval', async () => {
+  const { app, faro, cleanup } = setup()
+  try {
+    app.db.setSetting('skills.curator.consolidate', false)
+    for (let i = 0; i < 11; i++) skill(app, faro, `muestra-salto-${i}`, { created: 0 })
+    app.db.setSetting('skills.curator.intervalHours', 36)
+    const pass = (when: number) => app.skills.curate({ now: new Date(when), force: true })
+    const count = (state: string) => app.db.get('SELECT COUNT(*) AS n FROM skills WHERE state=?', state)!.n
+    const jumped = NOW.getTime() + 140 * DAY + DAY / 2 - 1000 // 23:59:59 UTC
+    const hour = 3_600_000
+    await pass(jumped)
+    await pass(jumped + 15_000)
+    assert.equal(count('archived'), 0, 'fifteen seconds across midnight is not another observation')
+    await pass(NOW.getTime() + 13 * DAY)
+    assert.equal(count('active'), 11, 'putting the clock right reactivates a young skill')
+    await pass(jumped)
+    const stillOld = jumped - 4 * DAY
+    await pass(stillOld) // the clock moves back, but these skills are still past the archive age
+    await pass(stillOld + 36 * hour - 1)
+    assert.equal(count('archived'), 0, 'restart the observation at the corrected time')
+    await pass(stillOld + 36 * hour)
+    assert.equal(count('archived'), 10)
+    await pass(stillOld + 72 * hour)
+    assert.equal(count('archived'), 11)
+  } finally { cleanup() }
+})
+
+test('curator replay: the oldest paused routine still protects a shared skill after ten newer routines disappear', async () => {
+  const { app, faro, cleanup } = setup()
+  try {
+    app.db.setSetting('skills.curator.consolidate', false)
+    const store = app.skills.store
+    const used = skill(app, faro, 'muestrario-compartido')
+    const inherited = skill(app, faro, 'muestrario-consolidado')
+    const routines = Array.from({ length: 11 }, (_, i) => app.tasks.create({ agentId: faro.id, title: `Examina muestra ${i}`, instructions: 'Revisar el tono.', schedule: { type: 'daily', time: '08:00' } }))
+    for (const routine of routines) store.viewed(used.id, routine.id, 'turn-' + routine.id)
+    store.addRoutines(inherited.id, routines.map(r => r.id))
+    app.tasks.update(routines[0]!.id, { enabled: false })
+    for (const routine of routines.slice(1)) app.tasks.delete(routine.id)
+    await app.skills.curate({ now: new Date(Date.now() + 150 * DAY), force: true })
+    for (const s of [used, inherited]) assert.equal(store.get(s.id)!.state, 'active', s.name)
+    app.tasks.delete(routines[0]!.id)
+    await app.skills.curate({ now: new Date(Date.now() + 151 * DAY), force: true })
+    for (const s of [used, inherited]) assert.equal(store.get(s.id)!.state, 'archived')
+  } finally { cleanup() }
+})
+
+test('curator replay: shrinking a suspect cohort cannot release the remaining skills, while normal expiry has no extra wait', async () => {
+  const { app, faro, cleanup } = setup()
+  try {
+    app.db.setSetting('skills.curator.consolidate', false)
+    const store = app.skills.store
+    const pass = (days: number, seconds = 0) => app.skills.curate({ now: new Date(NOW.getTime() + days * DAY + seconds * 1000), force: true })
+    const usual = skill(app, faro, 'catalogo-habitual', { created: 0 })
+    await pass(29)
+    assert.equal(store.get(usual.id)!.state, 'stale')
+    await pass(30)
+    assert.equal(store.get(usual.id)!.state, 'archived')
+    const group = Array.from({ length: 11 }, (_, i) => skill(app, faro, `pigmento-nuevo-${i}`, { created: 0 }))
+    await pass(140)
+    for (const s of group.slice(2)) store.setPinned(s.id, true)
+    await pass(140, 15)
+    assert.deepEqual(group.slice(0, 2).map(s => store.get(s.id)!.state), ['stale', 'stale'])
+    // A genuine use invalidates its previous observation, even if the incorrect clock still thinks it is old.
+    store.viewed(group[0]!.id, undefined, 'genuine-use')
+    await pass(147)
+    assert.deepEqual(group.slice(0, 2).map(s => store.get(s.id)!.state), ['stale', 'archived'])
+    await pass(154)
+    assert.equal(store.get(group[0]!.id)!.state, 'archived')
+    assert.equal(app.db.get('SELECT 1 FROM settings WHERE key=?', `skills.curator.archiveObservations:${faro.id}`), undefined)
+  } finally { cleanup() }
+})

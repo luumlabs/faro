@@ -167,6 +167,7 @@ export function phaseOne(app: App, agent: Agent, now: Date): PhaseOne {
   const out: PhaseOne = { stale: 0, archived: 0, reactivated: 0 }
   const due: Skill[] = []
   const t = now.getTime()
+  const passAt = now.toISOString()
   for (const s of managedLive) {
     // A routine uses it, enabled or paused (Hermes: a cron job names it, even paused).
     if (s.routines.some((r) => routines.has(r))) continue
@@ -179,10 +180,15 @@ export function phaseOne(app: App, agent: Agent, now: Date): PhaseOne {
       continue
     }
     if (anchor <= t - archiveAfter * DAY) due.push(s)
-    else if (!fresh && s.state === 'active') markStale(app, s, out)
+    else if (!fresh && s.state === 'active') markStale(app, s, out, passAt)
     else if (fresh && s.state === 'stale') reactivate(app, s, out)
   }
-  if (!due.length) return out
+  // Keep the first observation only for a suspect batch. A skill that first goes stale normally on
+  // day 29 still archives on day 30, while pinning most of a suspect batch cannot release the rest.
+  const observationKey = `skills.curator.archiveObservations:${agent.id}`
+  type Observation = { at: number; activity: string; uses: number }
+  const previous = app.db.setting<Record<string, Observation> | null>(observationKey, null) ?? {}
+  const pending: Record<string, Observation> = {}
   due.sort((a, b) => unusedClock(a).localeCompare(unusedClock(b)))
   // Many coming due at once may be a clock that jumped rather than disuse: then only those already stale before this
   // pass go (a pass marked them on an earlier date), and the rest are marked stale now. A clock put right makes them
@@ -191,7 +197,28 @@ export function phaseOne(app: App, agent: Agent, now: Date): PhaseOne {
   const limit = Math.max(3, Math.floor(managedLive.length / 2))
   const jumped = due.length > limit
   if (jumped) log.warn(`skills curator: ${agent.id} would archive ${due.length} of ${managedLive.length} skills at once; only those already stale are archived this pass`)
-  const archive = (jumped ? due.filter((s) => s.state === 'stale') : due).slice(0, ARCHIVE_PER_PASS)
+  const interval = bounded(app.db, 'skills.curator.intervalHours', 168) * 3_600_000
+  const archive = due.filter(s => {
+    const prior = previous[s.id]
+    if (!prior && !jumped) return true
+    const activity = unusedClock(s)
+    const sameUse = prior?.activity === activity && prior.uses === s.useCount
+    // A real use cancels the old observation. When the clock moves backwards but the skill is still
+    // due, measure from the corrected time instead of waiting for the old, possibly distant date.
+    let at = t
+    if (sameUse && Number.isFinite(prior.at)) at = Math.min(t, prior.at)
+    else if (!prior && s.state === 'stale') {
+      const lastMark = Date.parse(s.updatedAt)
+      if (Number.isFinite(lastMark)) at = Math.min(t, lastMark)
+    }
+    if (t - at >= interval) return true
+    pending[s.id] = { at, activity, uses: s.useCount }
+    return false
+  }).slice(0, ARCHIVE_PER_PASS)
+  // Persist the guard before transitioning an active skill to stale. An interrupted or repeated pass
+  // must not mistake its own first observation for an independent confirmation.
+  if (Object.keys(pending).length) app.db.setSetting(observationKey, pending)
+  else if (Object.keys(previous).length) app.db.run('DELETE FROM settings WHERE key = ?', observationKey)
   for (const s of archive) {
     app.db.tx(() => {
       const before = store.version(s.id)
@@ -200,13 +227,13 @@ export function phaseOne(app: App, agent: Agent, now: Date): PhaseOne {
     })
     out.archived++
   }
-  for (const s of due) if (!archive.includes(s) && s.state === 'active') markStale(app, s, out)
+  for (const s of due) if (!archive.includes(s) && s.state === 'active') markStale(app, s, out, passAt)
   return out
 }
 
-function markStale(app: App, s: Skill, out: PhaseOne) {
+function markStale(app: App, s: Skill, out: PhaseOne, at: string) {
   app.db.tx(() => {
-    app.skills.store.setState(s.id, 'stale')
+    app.skills.store.setState(s.id, 'stale', at)
     app.skills.store.event({ skill: s, actor: 'curator', action: 'stale' })
   })
   out.stale++

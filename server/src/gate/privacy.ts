@@ -423,7 +423,7 @@ export const ERASED_SETTINGS = [
 
 /** Families of settings erased by their beginning: one key per rhythm signal, receipt, conversation or ask. */
 export const ERASED_SETTING_PREFIXES = [
-  'rhythm.', 'vault.chat.receipt:', 'vault.edit.', 'vault.file.receipt:', 'ask.decision.receipt:', 'memory.continuity.', 'skills.retry:', 'skills.cooldown:', 'skills.personRevision:',
+  'rhythm.', 'vault.chat.receipt:', 'vault.edit.', 'vault.file.receipt:', 'ask.decision.receipt:', 'memory.continuity.', 'skills.retry:', 'skills.cooldown:', 'skills.curator.archiveObservations:', 'skills.personRevision:',
   'resume.receipt:', 'browser.verificationClick29:', 'browser.verificationAttempt:', 'payment.trust.plan:',
   // Which message of a chat a turn that saw a key keeps screenshots out from (agents/conversations.ts keepNoCaptures).
   'keys.captureSince:',

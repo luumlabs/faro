@@ -77,7 +77,10 @@ test('independent revalidation: forgetting reaches merged files, history and sav
   viewSkill({ app, agent, conversationId: conversation.id, name: b.name, mode: 'turn', clean: true, runId: 'to-erase' })
   const uses = (app.skills.store as any).uses as Map<string, unknown>
   assert.ok(uses.size > 0)
+  const archiveGuard = `skills.curator.archiveObservations:${agent.id}`
+  app.db.setSetting(archiveGuard, { [a.id]: { at: 100, activity: '2025-01-01T00:00:00.000Z', uses: 1 } })
   await eraseAll(app, { workDir: join(f.dir, 'Trabajo') })
+  assert.equal(app.db.setting(archiveGuard, null), null)
   assert.equal(uses.size, 0)
   for (const table of ['skills', 'skill_files', 'skill_events']) assert.equal(app.db.get(`SELECT COUNT(*) AS n FROM ${table}`)!.n, 0)
 })

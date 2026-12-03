@@ -617,3 +617,38 @@ test('C141: extending an expired memory restores semantic recall without embeddi
     assert.deepEqual((await m.find('animal', 'agt_x')).map(x => x.id), [memory.id])
   } finally { cleanup() }
 })
+
+test('curator replay: corrected contextual preferences rank ahead of distractions and forgotten versions never return', async t => {
+  const { db, cleanup } = fresh()
+  try {
+    const memory = new MemoryService(db)
+    const samples = [
+      ['alfarería', 'Inventario del taller de alfarería', 'óxido', 'cobalto'],
+      ['telar', 'Catálogo de bobinas del telar', 'ocre', 'índigo'],
+      ['imprenta', 'Registro de tintas de imprenta', 'marfil', 'cinabrio'],
+      ['encuadernación', 'Muestrario de tapas de encuadernación', 'bronce', 'pizarra'],
+    ] as const
+    const items = samples.map(([topic, label, oldShade, newShade]) => {
+      const old = memory.remember({ content: `${label}: prefiere la clasificación ${oldShade}.`, kind: 'preference' })
+      const current = memory.supersede(old.id, { content: `${label}: prefiere la clasificación ${newShade}.`, kind: 'preference' })
+      return { query: `¿Qué clasificación prefiere para ${label.toLowerCase()} de ${topic}?`, old, current }
+    })
+    memory.remember({ content: 'Las jaboneras azules del taller se guardan en el altillo.', kind: 'fact', importance: 5 })
+    const privateLabel = 'Las etiquetas del muestrario de cerámica llevan la marca sintética ALCAUDÓN.'
+    const owner = 'agt_workshop'
+    const privateNote = memory.remember({ content: privateLabel, kind: 'fact', agentId: owner, visibility: 'private' })
+    const recall = async (query: string, reader = 'agt_fixture') => (await memory.recall(query, reader, { limit: 5, remote: false })).map(m => m.id)
+    const privateQuery = '¿Qué marca llevan las etiquetas del muestrario de cerámica?'
+    assert.ok((await recall(privateQuery, owner)).includes(privateNote.id))
+    assert.ok(!(await recall(privateQuery)).includes(privateNote.id))
+    for (const { query, current, old } of items) {
+      const results = await recall(query)
+      assert.equal(results[0], current.id)
+      assert.ok(!results.includes(old.id))
+    }
+    for (const { current } of items) memory.forget(current.id)
+    const forgotten = new Set(items.flatMap(({ old, current }) => [old.id, current.id]))
+    for (const { query } of items) assert.ok((await recall(query)).every(id => !forgotten.has(id)))
+    t.diagnostic('Synthetic local retrieval: 4/4 current preferences at rank 1; 0 superseded or forgotten versions in the first 5.')
+  } finally { cleanup() }
+})
