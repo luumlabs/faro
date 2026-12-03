@@ -1,6 +1,7 @@
 import { api } from './store'
 import { platform } from './platform'
 import { speechChunks, takeIsFull } from '../components/take.ts'
+import { VoiceWav } from './voice-pcm.ts'
 
 /*
  * Push-to-talk. Audio is captured with Web Audio and encoded as 16 kHz mono WAV in the page, so the same
@@ -8,82 +9,17 @@ import { speechChunks, takeIsFull } from '../components/take.ts'
  * Mac's own dictation) on the Mac, in Electron and in the iPhone's WebView alike.
  */
 
-const TARGET_RATE = 16_000
-
-function encodeWav(samples: Float32Array, rate: number): Uint8Array {
-  const buffer = new ArrayBuffer(44 + samples.length * 2)
-  const v = new DataView(buffer)
-  const write = (o: number, s: string) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)))
-  write(0, 'RIFF')
-  v.setUint32(4, 36 + samples.length * 2, true)
-  write(8, 'WAVE')
-  write(12, 'fmt ')
-  v.setUint32(16, 16, true)
-  v.setUint16(20, 1, true)
-  v.setUint16(22, 1, true)
-  v.setUint32(24, rate, true)
-  v.setUint32(28, rate * 2, true)
-  v.setUint16(32, 2, true)
-  v.setUint16(34, 16, true)
-  write(36, 'data')
-  v.setUint32(40, samples.length * 2, true)
-  for (let i = 0; i < samples.length; i++) {
-    const s = Math.max(-1, Math.min(1, samples[i]!))
-    v.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true)
-  }
-  return new Uint8Array(buffer)
-}
-
-function downsample(input: Float32Array, from: number, to: number): Float32Array {
-  if (from <= to) return input
-  const ratio = from / to
-  const outLen = Math.floor(input.length / ratio)
-  const out = new Float32Array(outLen)
-  // Anti-aliasing Hamming-windowed sinc FIR low-pass filter (cutoff 0.45 * target Nyquist)
-  // prevents high-frequency speech energy (sibilants/harmonics) from folding into 0–8 kHz on 48k→16k decimation.
-  const cutoff = 0.45 / ratio
-  const half = Math.max(4, Math.min(24, Math.ceil(ratio * 4)))
-  const kernel = new Float64Array(half * 2 + 1)
-  let sumW = 0
-  for (let k = -half; k <= half; k++) {
-    const sinc = k === 0 ? 2 * cutoff : Math.sin(2 * Math.PI * cutoff * k) / (Math.PI * k)
-    const win = 0.54 - 0.46 * Math.cos((2 * Math.PI * (k + half)) / (2 * half))
-    const w = sinc * win
-    kernel[k + half] = w
-    sumW += w
-  }
-  for (let i = 0; i < kernel.length; i++) kernel[i] = kernel[i]! / sumW
-  for (let i = 0; i < outLen; i++) {
-    const center = Math.round(i * ratio)
-    let acc = 0
-    for (let k = -half; k <= half; k++) {
-      const idx = center + k
-      if (idx >= 0 && idx < input.length) acc += input[idx]! * kernel[k + half]!
-    }
-    out[i] = acc
-  }
-  return out
-}
-
-function toBase64(bytes: Uint8Array): string {
-  let s = ''
-  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
-  return btoa(s)
-}
-
 let microphonePreviouslyGranted = false
 
 export class Recorder {
   private ctx?: AudioContext
   private stream?: MediaStream
   private node?: ScriptProcessorNode
-  private chunks: Float32Array[] = []
-  private started = 0
+  private take?: VoiceWav
   /** Set when the take ends before the microphone finished opening, so it is closed instead of left on. */
   private ended = false
   awaitingPermission = !microphonePreviouslyGranted
 
-  private samples = 0
   private full = false
 
   /**
@@ -127,22 +63,25 @@ export class Recorder {
       return
     }
     const source = this.ctx.createMediaStreamSource(this.stream)
-    this.node = this.ctx.createScriptProcessor(4096, 1, 1)
+    const rate = this.ctx.sampleRate
+    // ScriptProcessor accepts powers of two. A short callback also bounds the unreported tail at release.
+    const blockSize = Math.max(256, Math.min(4096, 2 ** Math.round(Math.log2(rate * 0.04))))
+    this.node = this.ctx.createScriptProcessor(blockSize, 1, 1)
+    this.take = new VoiceWav(rate)
     this.node.onaudioprocess = (e) => {
-      const data = new Float32Array(e.inputBuffer.getChannelData(0))
-      this.chunks.push(data)
-      this.samples += data.length
-      if (!this.full && takeIsFull(this.samples, e.inputBuffer.sampleRate)) {
+      if (!this.take || this.ended || this.full) return
+      const data = e.inputBuffer.getChannelData(0)
+      this.take.append(data)
+      if (takeIsFull(this.take.inputSamples, rate)) {
         this.full = true
-        queueMicrotask(() => onFull())
+        queueMicrotask(() => { if (!this.ended) onFull() })
       }
       let sum = 0
       for (let i = 0; i < data.length; i += 8) sum += data[i]! * data[i]!
-      onLevel(Math.sqrt(sum / (data.length / 8)))
+      onLevel(data.length ? Math.sqrt(sum / Math.ceil(data.length / 8)) : 0)
     }
     source.connect(this.node)
     this.node.connect(this.ctx.destination)
-    this.started = Date.now()
   }
 
   private teardown() {
@@ -151,28 +90,22 @@ export class Recorder {
     this.node?.disconnect()
     this.stream?.getTracks().forEach((t) => t.stop())
     if (this.ctx && this.ctx.state !== 'closed') void this.ctx.close().catch(() => undefined)
+    this.node = undefined
+    this.stream = undefined
+    this.ctx = undefined
   }
 
   cancel() {
     this.teardown()
-    this.chunks = []
+    this.take = undefined
   }
 
   /** Stops and returns base64 WAV, or null when the take was too short to be speech. */
   stop(): { audio: string; seconds: number } | null {
-    const rate = this.ctx?.sampleRate ?? 48_000
+    const take = this.take
+    this.take = undefined
     this.teardown()
-    const seconds = (Date.now() - this.started) / 1000
-    const total = this.chunks.reduce((n, c) => n + c.length, 0)
-    if (seconds < 0.5 || total === 0) return null
-    const all = new Float32Array(total)
-    let o = 0
-    for (const c of this.chunks) {
-      all.set(c, o)
-      o += c.length
-    }
-    this.chunks = []
-    return { audio: toBase64(encodeWav(downsample(all, rate, TARGET_RATE), TARGET_RATE)), seconds }
+    return take?.finish() ?? null
   }
 }
 

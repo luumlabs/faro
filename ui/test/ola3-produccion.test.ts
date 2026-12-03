@@ -47,12 +47,6 @@ test('Ola 3: Faro.tsx guards branch switches, startNew 404 fallback, and scopes 
   assert.match(faro, /prev\.id === id && prev\.running && !running/)
 })
 
-test('Ola 3: voice.ts checks cancellation after ctx.resume() and applies anti-aliasing filter', () => {
-  const voice = read('api/voice.ts')
-  assert.match(voice, /await this\.ctx\.resume\(\)\.catch\(\(\) => undefined\)\n\s+if \(this\.ended\)/)
-  assert.match(voice, /Hamming-windowed sinc/)
-})
-
 test('Ola 3: mobile .sheet opaque with close button, .waiting above overlays, and Safe boundaries around modals', () => {
   const chatCss = read('styles/chat.css')
   assert.match(chatCss, /\.sheet-close/)

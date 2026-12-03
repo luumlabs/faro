@@ -33,6 +33,6 @@ test('a push-to-talk take has a longest length, below what the server can take, 
   assert.equal(takeIsFull(10 * 48_000, 48_000), false)
   // 16 kHz mono 16-bit WAV, in base64, stays under the server's 30 MB body (http.ts MAX_BODY).
   assert.ok(((MAX_TAKE_SECONDS * 16_000 * 2 + 44) * 4) / 3 < 30 * 1024 * 1024)
-  assert.match(read('api/voice.ts'), /takeIsFull\(this\.samples, e\.inputBuffer\.sampleRate\)/)
+  assert.match(read('api/voice.ts'), /takeIsFull\(this\.take\.inputSamples, rate\)/)
   assert.match(read('chat/Composer.tsx'), /recorder\.current === r && void finishVoice\(\)/)
 })
