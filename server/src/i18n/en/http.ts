@@ -1,5 +1,8 @@
 export default {
   mensajeNoEncontrado: 'Message not found',
+  taskPreviousInstruction: 'Previous instruction, now addressed to this task',
+  taskNoteMoved: 'This instruction was moved to the corrected task.',
+  taskNoteChanging: 'The task is taking in the previous instruction. Please retry this correction.',
   originalTaskUnavailable: 'The original task is no longer available.',
   guestClipboard: 'To paste text, share again from the Linux PC and allow clipboard access in the system dialog.',
   shareWayland: 'On the Linux PC, open Faro Base and choose Share this screen.',

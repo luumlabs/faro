@@ -1,5 +1,8 @@
 export default {
   mensajeNoEncontrado: 'Mensaje no encontrado',
+  taskPreviousInstruction: 'Indicación anterior, ahora dirigida a esta tarea',
+  taskNoteMoved: 'La indicación se trasladó a la tarea que elegiste.',
+  taskNoteChanging: 'La tarea está incorporando la indicación anterior. Vuelve a enviar la corrección.',
   originalTaskUnavailable: 'El encargo original ya no está disponible.',
   guestClipboard: 'Para pegar texto, vuelve a compartir desde el PC Linux y permite el acceso al portapapeles en el diálogo del sistema.',
   shareWayland: 'En el PC Linux, abre Base Faro y pulsa Compartir esta pantalla.',

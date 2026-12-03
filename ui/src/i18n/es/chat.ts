@@ -792,6 +792,8 @@ export default {
   fechaTareaCreada: 'Creada el {date}',
   eleccionVencida: 'Las tareas disponibles han cambiado. Revisa el borrador antes de enviarlo.',
   revisaBorradorTarea: 'Revisa el borrador y envíalo de nuevo para elegir su destino.',
+  indicacionTrasladada: 'Indicación anterior trasladada a «{title}»',
+  indicacionYaLeida: 'Indicación anterior enviada a «{title}». La primera tarea ya la había recibido.',
   seguimientoEnTarea: 'Enviado a la tarea «{title}»',
   abrirTareaCreada: 'Abrir tarea «{title}»',
   vivoVolverAlChat: 'Volver al chat',

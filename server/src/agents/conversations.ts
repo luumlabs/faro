@@ -854,20 +854,20 @@ export class ConversationService {
    * A message of hers she took back before the agent read it («Quitar»): it leaves the conversation for good, with the
    * pictures and files it carried, so no step, turn or summary reads it. The apps hear it as gone (hidden).
    */
-  withdraw(messageId: string, queueRowId?: string): boolean {
+  withdraw(messageId: string, queueRowId?: string, redirect = false): boolean {
     const m = this.message(messageId)
     if (!m) return false
     this.db.tx(() => {
       if (queueRowId) this.db.run('DELETE FROM run_queue WHERE id = ? AND conversation_id = ?', queueRowId, m.conversationId)
-      if (m.meta?.delivery === 'queue' && m.meta.requestId) {
+      if (m.meta && (redirect || (m.meta.delivery === 'queue' && m.meta.requestId))) {
         // A delayed mobile retry must not restore withdrawn words or attachments. Keep only an opaque id receipt.
         this.db.run("UPDATE messages SET content = '', context = '', reasoning = '', files = NULL, images = NULL, hidden = 1, meta = ? WHERE id = ?",
-          JSON.stringify({ delivery: 'queue', requestId: m.meta.requestId, withdrawn: true,
+          JSON.stringify({ delivery: 'queue', requestId: m.meta.requestId, withdrawn: true, ...(redirect ? { taskRedirected: true } : {}),
             ...(m.source === 'task-followup' ? { taskFollowup: m.meta.taskFollowup, taskTrunkOrigin: m.meta.taskTrunkOrigin,
               taskChoiceOrigin: m.meta.taskChoiceOrigin, taskChoiceTaint: m.meta.taskChoiceTaint, taskChoiceText: m.meta.taskChoiceText, taskImplicit: m.meta.taskImplicit } : {}) }), messageId)
       } else this.db.run('DELETE FROM messages WHERE id = ?', messageId)
     })
-    bus.publish({ type: 'message.updated', message: { id: m.id, conversationId: m.conversationId, hidden: true } })
+    if (!redirect) bus.publish({ type: 'message.updated', message: { id: m.id, conversationId: m.conversationId, hidden: true } })
     this.discardMedia([...(m.images ?? []), ...(m.files ?? [])].map((x) => x.id).filter((x): x is string => typeof x === 'string'))
     return true
   }

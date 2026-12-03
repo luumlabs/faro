@@ -6,14 +6,15 @@ import { safeTopicText, topicWords } from '../memory/branch-evidence.ts'
 import { clipTitle, correctedTopic } from '../memory/branch-router.ts'
 import { normalize } from '../memory/memory.ts'
 
-export interface TaskReference { id: string; title: string; conversationId: string }
+export type TaskRedirect = 'moved' | 'already-received'
+export interface TaskReference { id: string; title: string; conversationId: string; redirect?: TaskRedirect }
 
 // A topic mentioned in a new request is not an instruction to alter a previous task.
 const adjustment = /^(?:(?:por favor|please) )?(?:(?:anade|agrega|incluye|cambia|corrige|quita|sustituye|reemplaza|ajusta|actualiza|add|include|change|correct|remove|replace|update)\b|(?:para|sobre|respecto a|en|for|regarding|in) (?:la tarea|el encargo|the task|the assignment)\b)/
 const authorization = /\b(?:aprueb\w*|aprob\w*|autor[izs]\w*|autoriz\w*|confirm\w*|permit\w*|permiso|approve\w*|allow\w*|consent\w*|adelante|hazlo|dale|ejecuta\w*|envia\w*|publica\w*|transfer\w*|firma\w*|submit\w*|proceed|send|publish|execute|verification|verificacion|codigo|code|clave|password|contrasena|token|paga\w*|pag[ou]|compr[ae]\w*|pay(?:ment)?|purchase|buy|bank|banco|tarjeta|card)\b/
 
 interface ChoiceOption { id: string; title: string; createdAt: string; nextRunAt: string | null }
-interface Candidate extends TaskReference, ChoiceOption { allowed: number; sameScope: number; originTainted: number }
+interface Candidate extends TaskReference, ChoiceOption { filed: number; allowed: number; sameScope: number; originTainted: number }
 interface StoredChoice { origin_id: string | null; origin_tainted: number; text_digest: string; offered_ids: string; created_at: string }
 type Adjustment = { task: TaskReference; inferredFrom?: { id: string; tainted: number } } | { choice: { requestId: string; options: ChoiceOption[] } }
 const choiceLifetime = 86_400_000
@@ -44,13 +45,13 @@ const recentAssignmentMs = 10 * 60_000
 
 /** The accepted instruction in its task room is the durable anchor. A newer visible conversation turn
  * ends this run of assignments, even when another device wrote it. A finished sibling is ambiguous. */
-function recentAssignments(app: App, agentId: string, origin: string, includeEarlierChoices = false): Set<string> {
+function recentTaskEvents(app: App, agentId: string, origin: string, limit = -1, includeHidden = false) {
   const cutoff = new Date(Date.now() - recentAssignmentMs).toISOString()
-  const rows = app.db.all<{ id: string; live: number; source: string }>(`
-    SELECT t.id, (t.enabled=1 AND t.assignment_state='pending') AS live, m.source
+  return app.db.all<{ id: string; messageId: string; state: string | null; live: number; source: string; hidden: number }>(`
+    SELECT t.id, m.id AS messageId, t.assignment_state AS state, (t.enabled=1 AND t.assignment_state='pending') AS live, m.source, m.hidden
     FROM conversations room JOIN messages m ON m.conversation_id=room.id
     LEFT JOIN tasks t ON t.conversation_id=room.id AND t.id=COALESCE(json_extract(m.meta,'$.taskAssignment'),json_extract(m.meta,'$.taskFollowup'))
-    WHERE room.agent_id=? AND room.kind='task' AND m.role='user' AND m.hidden=0 AND m.created_at>=?
+    WHERE room.agent_id=? AND room.kind='task' AND m.role='user' AND (m.hidden=0 OR ?=1) AND m.created_at>=?
       AND m.source IN ('task-assignment','task-followup') AND (
         json_extract(m.meta,'$.taskTrunkOrigin')=? OR
         (m.source='task-assignment' AND json_type(m.meta,'$.taskTrunkOrigin') IS NULL AND t.origin_conversation_id=?)
@@ -62,10 +63,13 @@ function recentAssignments(app: App, agentId: string, origin: string, includeEar
         WHERE newer.seq>m.seq AND c.agent_id=room.agent_id AND c.kind='chat' AND c.incognito=0
           AND COALESCE(b.status,'active')!='archived' AND newer.hidden=0 AND newer.role IN ('user','assistant')
       )
-    ORDER BY m.seq DESC`, agentId, cutoff, origin, origin)
+    ORDER BY m.seq DESC LIMIT ?`, agentId, Number(includeHidden), cutoff, origin, origin, limit)
+}
+
+function recentAssignments(app: App, agentId: string, origin: string, includeEarlierChoices = false, withFiled = false): Set<string> {
   const anchors = new Set<string>()
-  for (const row of rows) {
-    if (!row.live) return new Set()
+  for (const row of recentTaskEvents(app, agentId, origin)) {
+    if (!row.live && !(withFiled && row.state === 'filed')) return new Set()
     anchors.add(row.id)
     // An accepted correction picked its own task. Earlier siblings were alternatives to that decision.
     if (row.source === 'task-followup' && !includeEarlierChoices) break
@@ -73,7 +77,7 @@ function recentAssignments(app: App, agentId: string, origin: string, includeEar
   return anchors
 }
 
-function candidatesForAdjustment(app: App, agentId: string, source: string, text: string, implicit: boolean, pending?: StoredChoice, includeEarlierChoices = false): Candidate[] | undefined {
+function candidatesForAdjustment(app: App, agentId: string, source: string, text: string, implicit: boolean, pending?: StoredChoice, includeEarlierChoices = false, withFiled = false): Candidate[] | undefined {
   if (text.length > 900) return []
   const words = normalize(text)
   if ((!implicit && !adjustment.test(words)) || authorization.test(words) || !safeTopicText(text)) return []
@@ -81,21 +85,21 @@ function candidatesForAdjustment(app: App, agentId: string, source: string, text
   const ids = [...new Set(text.match(/\btsk_[a-z0-9]+\b/gi) ?? [])]
   if (ids.length > 1) return []
   const anchors = implicit
-    ? (pending ? new Set<string>(JSON.parse(pending.offered_ids)) : recentAssignments(app, agentId, source, includeEarlierChoices))
+    ? (pending ? new Set<string>(JSON.parse(pending.offered_ids)) : recentAssignments(app, agentId, source, includeEarlierChoices, withFiled))
     : undefined
   if (anchors && !anchors.size) return []
   const q = new Set(topicWords(positiveReference(words)))
   const statement = app.db.raw.prepare(`
-    SELECT t.id, t.title, c.id AS conversationId, t.created_at AS createdAt, t.next_run_at AS nextRunAt,
+    SELECT t.id, t.title, (t.assignment_state='filed') AS filed, c.id AS conversationId, t.created_at AS createdAt, t.next_run_at AS nextRunAt,
       origin.tainted AS originTainted, (origin.bank=0 AND c.bank=0 AND t.bank=0 AND c.incognito=0 AND t.incognito=0 AND origin.tainted<=c.tainted) AS allowed,
       (origin.tainted=c.tainted AND c.tainted=t.tainted) AS sameScope FROM tasks t JOIN conversations c ON c.id = t.conversation_id
     JOIN conversations origin ON origin.id=? AND origin.agent_id=t.agent_id AND origin.kind='chat' AND origin.incognito=0
     WHERE t.agent_id = ? AND c.agent_id = t.agent_id AND c.kind = 'task'
-      AND t.enabled = 1 AND t.own = 0 AND t.mandate IS NULL
+      AND (t.enabled = 1 OR (?=1 AND t.assignment_state='filed')) AND t.own = 0 AND t.mandate IS NULL
       AND t.created_by IN ('user','agent') AND t.origin_conversation_id IS NOT NULL
       AND (? IS NULL OR t.id = ?)`)
   const matches: Candidate[] = []
-  for (const row of statement.iterate(source, agentId, ids[0] ?? null, ids[0] ?? null)) {
+  for (const row of statement.iterate(source, agentId, Number(withFiled), ids[0] ?? null, ids[0] ?? null)) {
     const t = row as unknown as Candidate
     if (anchors && !anchors.has(t.id)) continue
     if (anchors && !t.sameScope) return undefined
@@ -144,16 +148,55 @@ function distinguishTaskLabels(app: App, matches: Candidate[]) {
 
 export function confirmedTaskLabel(app: App, agentId: string, origin: string, taskId: string, currentTitle: string, requestText: string) {
   // A replay must not expose a stale label after a privacy change, erasure, or a user's rename.
-  const peers = candidatesForAdjustment(app, agentId, origin, requestText, true, undefined, true)
+  const peers = candidatesForAdjustment(app, agentId, origin, requestText, true, undefined, true, !!redirectedTopic(requestText))
   if (!peers || peers.length > maximumOptions) return currentTitle
   return distinguishTaskLabels(app, peers).find(t => t.id === taskId)?.title ?? currentTitle
+}
+
+function redirectedTopic(text: string) {
+  const words = normalize(text)
+  if (!/^(?:(?:no|sorry|perdon) )?(?:me (?:refiero|referia) a|i (?:mean|meant)|i (?:did not|didn t|don t) mean)/.test(words) || /[?¿]/.test(text)) return
+  const subject = correctedTopic(text)
+  // A new operation is an amendment of its own, even when the sentence also names another job.
+  if (!subject || topicWords(subject).length > 16 || /\b(?:y (?:anade|cambia|envia|revisa)|and (?:add|change|send|review)|debe|deberia|should|needs to)\b/.test(subject)) return
+  return subject
+}
+
+/** Only the immediately preceding human task note from this trunk can follow a correction to a
+ * different destination. No tool output, permission, file or hidden chat context travels. */
+export function previousTaskInstruction(app: App, agentId: string, origin: string, target: string, text: string) {
+  if (!redirectedTopic(text)) return
+  // A withdrawn instruction is still the latest event and prevents moving an earlier visible note.
+  const last = recentTaskEvents(app, agentId, origin, 1, true)[0]
+  if (!last || last.hidden || last.source !== 'task-followup' || last.id === target || (!last.live && last.state !== 'filed')) return
+  const m = app.conversations.message(last.messageId)
+  if (!m || m.role !== 'user' || m.hidden || m.meta?.withdrawn || m.images?.length || m.files?.length || m.meta?.taskTrunkOrigin !== origin) return
+  if (app.branchRouter.hasPendingInteraction(m.conversationId)) return
+  const prior = app.db.get<{title:string; created_at:string}>(`SELECT t.title,t.created_at FROM tasks t
+    JOIN conversations c ON c.id=t.conversation_id AND c.kind='task' AND c.agent_id=t.agent_id
+    JOIN conversations o ON o.id=? AND o.agent_id=t.agent_id AND o.kind='chat'
+    WHERE t.id=? AND t.agent_id=? AND c.id=? AND c.incognito=0 AND t.incognito=0 AND o.incognito=0
+      AND t.own=0 AND t.mandate IS NULL AND c.bank=0 AND t.bank=0 AND o.bank=0 AND o.tainted=c.tainted AND t.tainted=c.tainted
+      AND NOT EXISTS (SELECT 1 FROM messages n WHERE n.conversation_id=c.id AND n.seq>? AND n.role='user' AND n.hidden=0)
+      AND EXISTS (SELECT 1 FROM tasks nt JOIN conversations nc ON nc.id=nt.conversation_id AND nc.agent_id=nt.agent_id
+        WHERE nt.id=? AND nt.agent_id=t.agent_id AND nt.incognito=0 AND nc.incognito=0
+          AND nt.bank=0 AND nc.bank=0 AND nt.tainted=c.tainted AND nc.tainted=c.tainted)`,
+    origin,last.id,agentId,m.conversationId,m.seq,target)
+  if (!prior || !visibleTaskTitle(app,prior.title,prior.created_at)) return
+  const length = m.meta?.taskPreviousLength
+  if (length !== undefined && (!Number.isInteger(length) || Number(length) < 1 || Number(length) > Math.min(900, m.content.length))) return
+  const note = typeof length === 'number' ? m.content.slice(-length) : m.content
+  if (!note.trim() || note.length > 900 || authorization.test(normalize(note)) || !visibleTaskTitle(app,note,m.createdAt)) return
+  return { message: m, note }
 }
 
 function recentClarification(app: App, agentId: string, source: string, text: string, pending?: StoredChoice): Candidate[] | undefined {
   const words = normalize(text)
   const rephrased = reformulation.test(words)
   if ((!rephrased && !adjustment.test(words)) || /[?¿]/.test(text)) return []
-  const candidates = candidatesForAdjustment(app, agentId, source, text, true, pending, true)
+  const explicitRedirect = redirectedTopic(text)
+  const selectedReference = /\b(?:es[ea] (?:tarea|encargo|informe)|(?:la tarea|el encargo) anterior|(?:that|the previous) (?:task|assignment|report))\b/.test(words)
+  const candidates = candidatesForAdjustment(app, agentId, source, text, true, pending, true, (!!explicitRedirect || selectedReference) && !pending)
   if (!candidates?.length || candidates.length > maximumOptions) return candidates
   const matches = distinguishTaskLabels(app, candidates)
   const explicit = correctedTopic(text)
@@ -166,16 +209,24 @@ function recentClarification(app: App, agentId: string, source: string, text: st
   if (pending) return matches
   const identified = topics.filter(entry => entry.overlap.length >= 2 &&
     entry.overlap.some(w => w.length >= 4 && topics.every(other => other === entry || !other.words.has(w))))
-  if (identified.length === 1) return [identified[0]!.task]
+  if (identified.length === 1) return identified[0]!.task.filed ? [] : [identified[0]!.task]
+  if (explicitRedirect && /^(?:(?:el|la|the) )?(?:otr[oa](?: (?:tarea|encargo|informe))?|other (?:one|task|report|assignment))$/.test(explicitRedirect)) {
+    const last = recentTaskEvents(app, agentId, source, 1)[0]
+    const others = matches.filter(t => last?.source !== 'task-followup' || t.id !== last.id)
+    if (!others.length || others.some(t => t.filed) || (others.length === 1 && last?.source !== 'task-followup')) return []
+    return others
+  }
+  if (selectedReference && !topics.some(entry => entry.overlap.some(w => w.length >= 4 && topics.some(other => !other.words.has(w))))) {
+    const latest = recentAssignments(app, agentId, source)
+    return matches.filter(t => !t.filed && latest.has(t.id))
+  }
+  // A finished sibling still supplies disambiguating evidence. It cannot receive another instruction.
+  if (matches.some(t => t.filed)) return []
   const mentioned = topics.filter(entry => entry.overlap.some(w => w.length >= 4))
   if (mentioned.length > 1) return mentioned.map(entry => entry.task)
   if (!rephrased) return []
   if (mentioned.length === 1) return [mentioned[0]!.task]
-  // A reformulation with no link to a job may be a new subject. A direct reference to
-  // “that task” may inherit the last selection, but mere recency cannot move other words.
-  if (!/\b(?:es[ea] (?:tarea|encargo|informe)|(?:la tarea|el encargo) anterior|(?:that|the previous) (?:task|assignment|report))\b/.test(words)) return []
-  const latest = recentAssignments(app, agentId, source)
-  return matches.filter(t => latest.has(t.id))
+  return []
 }
 
 export function visibleTaskTitle(app: App, title: string, createdAt: string): boolean {
@@ -189,14 +240,22 @@ export function sameChoiceScope(app: App, agentId: string, origin: string | null
       AND a.incognito=0 AND b.incognito=0 AND a.bank=0 AND b.bank=0 AND a.tainted=? AND b.tainted=a.tainted`, current, origin, agentId, tainted)
 }
 
-/** Resolve against the scope and the membership that were displayed. Choose and append inside one transaction. */
+function choiceTextDigest(app: App, agentId: string, origin: string, text: string) {
+  if (!redirectedTopic(text)) return sha256(text)
+  // Bind the selection to the exact previous instruction seen when the chooser opened.
+  // Store only a digest, so withdrawing a note never leaves its text in the chooser.
+  const previous = recentTaskEvents(app, agentId, origin, 1, true)[0]
+  return 'redirect-' + sha256(JSON.stringify([text, previous?.messageId, previous?.hidden]))
+}
+
+/** Resolve against the scope and membership shown. The caller chooses and appends in one transaction. */
 export function resolveTaskAdjustment(app: App, agentId: string, source: string, text: string, requestId: string, chosen?: string, pending?: StoredChoice): Adjustment | undefined {
   if (chosen && !pending) return unavailableTaskChoice()
-  if (pending && (sha256(text) !== pending.text_digest || Date.parse(pending.created_at) < Date.now() - choiceLifetime)) return unavailableTaskChoice()
+  const origin = pending?.origin_id ?? source
+  if (pending && (choiceTextDigest(app, agentId, origin, text) !== pending.text_digest || Date.parse(pending.created_at) < Date.now() - choiceLifetime)) return unavailableTaskChoice()
   if (pending && (!sameChoiceScope(app, agentId, pending.origin_id, source, pending.origin_tainted) || app.branchRouter.hasPendingInteraction(source))) return unavailableTaskChoice()
   let implicit = presentationChange.test(normalize(text)) && !/[?¿]/.test(text)
   if (implicit && !requestId) return
-  const origin = pending?.origin_id ?? source
   let matches = candidatesForAdjustment(app, agentId, origin, text, implicit, pending)
   // A protected matching task prevents the picker from revealing its public siblings.
   if (!matches) { if (pending) return unavailableTaskChoice(); return }
@@ -228,7 +287,7 @@ export function resolveTaskAdjustment(app: App, agentId: string, source: string,
   const key = requestId || id('choice')
   if (!pending) {
     const now = new Date()
-    app.db.insert('task_followup_choices', { agent_id: agentId, request_digest: sha256(key), text_digest: sha256(text),
+    app.db.insert('task_followup_choices', { agent_id: agentId, request_digest: sha256(key), text_digest: choiceTextDigest(app, agentId, source, text),
       origin_id: source, origin_tainted: matches[0]!.originTainted, offered_ids: JSON.stringify(offered), created_at: now.toISOString() })
   }
   return { choice: { requestId: key, options: eligible.map(({ id, title, createdAt, nextRunAt }) => ({ id, title, createdAt, nextRunAt })) } }

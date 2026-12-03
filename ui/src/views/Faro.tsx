@@ -119,7 +119,7 @@ export function Faro({ selected = true, reconnecting = false }: { selected?: boo
   const [focused, setFocused] = useState(remembered?.focused === true)
   const [problem, setProblem] = useState('')
   const [sheet, setSheet] = useState(false)
-  const [taskReceipt, setTaskReceipt] = useState<{ agent: string; conversationId: string; title: string; created: boolean } | null>(null)
+  const [taskReceipt, setTaskReceipt] = useState<{ agent: string; conversationId: string; title: string; created: boolean; redirect?: 'moved' | 'already-received' } | null>(null)
   const [taskChoice, setTaskChoice] = useState<(TaskChoice & { origin: string; text: string }) | null>(null)
   const pickedTask = useRef<{ id: string; requestId: string; origin: string; text: string } | null>(null)
   const lastSend = useRef(0)
@@ -392,7 +392,7 @@ export function Faro({ selected = true, reconnecting = false }: { selected?: boo
       }
       if (routed.task) {
         if (shownId.current === origin && !focused && attempt.current === viewAtSend && agentRef.current) {
-          setTaskReceipt({ agent: agentRef.current.id, conversationId: routed.conversationId, title: routed.task.title, created: routed.decision?.reason === 'task-assignment' })
+          setTaskReceipt({ agent: agentRef.current.id, conversationId: routed.conversationId, title: routed.task.title, created: routed.decision?.reason === 'task-assignment', redirect: routed.task.redirect })
         }
         return true
       }
@@ -820,7 +820,7 @@ export function Faro({ selected = true, reconnecting = false }: { selected?: boo
             </section>}
             {unified && taskReceipt && <div className="task-receipt" role="status">
               <button type="button" className="link" onClick={() => void open(taskReceipt.agent, taskReceipt.conversationId)}>
-                {t(taskReceipt.created ? 'chat.abrirTareaCreada' : 'chat.seguimientoEnTarea', { title: taskReceipt.title })}
+                {t(taskReceipt.redirect === 'moved' ? 'chat.indicacionTrasladada' : taskReceipt.redirect === 'already-received' ? 'chat.indicacionYaLeida' : taskReceipt.created ? 'chat.abrirTareaCreada' : 'chat.seguimientoEnTarea', { title: taskReceipt.title })}
               </button>
             </div>}
             <Composer ref={composer} viewKey={scopeId} legacyTrunkId={unified ? (trunk.page?.trunkId ?? (trunk.legacy ? id : undefined)) : undefined} conversationId={loaded ? id : undefined} incognito={!!conversation?.incognito} agentName={agent?.name ?? 'Faro'} running={!!working} locked={locked} onSend={post} onStop={stop} tray={<><Needs scroller={scroller} /><Tray /></>} />

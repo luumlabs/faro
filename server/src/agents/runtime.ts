@@ -896,6 +896,34 @@ export class Runtime {
     return { message, item }
   }
 
+  /** Withdraw the old copy inside the caller's transaction. Wake its room and update the UI only after commit. */
+  stageTaskNoteMove(conversationId: string, messageId: string): () => void {
+    const message = this.app.conversations.message(messageId)
+    if (message?.conversationId !== conversationId || message.source !== 'task-followup' || !message.meta?.queued) {
+      throw new UserError(say('http.taskNoteChanging'), 409)
+    }
+    const active = this.active.get(conversationId)
+    const item = active?.queue.find(row => row.kind === 'person' && row.input.messageId === messageId)
+    let rowId: string | undefined
+    if (message.meta.queuedTaskRun) {
+      // A restored or paused room may only have the durable row. A running input is already claimed.
+      const row = this.app.db.get<{ id: string }>(`SELECT id FROM run_queue WHERE conversation_id=? AND kind='person'
+        AND state='queued' AND json_extract(input,'$.messageId')=? AND json_extract(input,'$.source')='task-followup'
+        AND json_extract(input,'$.delivery')='queue' AND json_type(input,'$.coalesced') IS NULL`, conversationId, messageId)
+      if (!row || (item && item.rowId !== row.id) || active?.currentItem?.input.messageId === messageId) throw new UserError(say('http.taskNoteChanging'), 409)
+      rowId = row.id
+    }
+    if (!this.app.conversations.withdraw(messageId, rowId, true)) throw new UserError(say('http.taskNoteChanging'), 409)
+    return () => {
+      if (active && item) {
+        const index = active.queue.indexOf(item)
+        if (index >= 0) active.queue.splice(index, 1)
+        active.burstWake?.()
+      }
+      bus.publish({ type: 'message.updated', message: { id: messageId, conversationId, hidden: true } })
+    }
+  }
+
   /** Whether a live steering message from the person is waiting to be injected before the next tool/step. */
   private hasPendingTakeIn(conversationId: string): boolean {
     const active = this.active.get(conversationId)

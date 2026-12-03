@@ -42,7 +42,7 @@ import { MCP_CATALOG, fromCatalog, localizedEntry } from '../services/mcp-catalo
 import { protonRoutes } from '../services/proton-setup.ts'
 import { cancelProviderKey, keyHasCredentialBeside, keyWrittenInChat, providerKeyRequest, saveProviderKey } from '../services/provider-key.ts'
 import { readerRoutes } from './reader.ts'
-import { confirmedTaskLabel, acceptAssignment, resolveTaskAdjustment, sameChoiceScope, storedTaskChoice, unavailableTaskChoice, visibleTaskTitle, type TaskReference } from '../services/task-followup.ts'
+import { previousTaskInstruction, confirmedTaskLabel, acceptAssignment, resolveTaskAdjustment, sameChoiceScope, storedTaskChoice, unavailableTaskChoice, visibleTaskTitle, type TaskReference } from '../services/task-followup.ts'
 import { readRefs } from '../services/refs.ts'
 import { moneyRoutes } from './money.ts'
 import { agentRoutes } from './agents.ts'
@@ -756,8 +756,8 @@ export function createApi(app: App, auth: Auth, network: { get(): unknown; set(v
     })
     const accept = async (): Promise<Record<string, unknown>> => {
       if (requestId) {
-        const stored = app.db.get<{ conversation_id: string; task_id: string | null; source: string; pickText: string | null; pickOrigin: string | null; pickTaint: number | null; inferred: number | null; queued: number | null }>(
-          `SELECT m.conversation_id, m.source, json_extract(m.meta,'$.taskChoiceText') AS pickText, json_extract(m.meta,'$.taskChoiceOrigin') AS pickOrigin, json_extract(m.meta,'$.taskChoiceTaint') AS pickTaint, json_extract(m.meta,'$.taskImplicit') AS inferred, json_extract(m.meta, '$.queued') AS queued, COALESCE(json_extract(m.meta, '$.taskFollowup'), json_extract(m.meta, '$.taskAssignment')) AS task_id FROM messages m JOIN conversations c ON c.id=m.conversation_id
+        const stored = app.db.get<{ conversation_id: string; task_id: string | null; source: string; pickText: string | null; pickOrigin: string | null; pickTaint: number | null; inferred: number | null; queued: number | null; redirected: number | null; redirect: string | null }>(
+          `SELECT m.conversation_id, m.source, json_extract(m.meta,'$.taskChoiceText') AS pickText, json_extract(m.meta,'$.taskChoiceOrigin') AS pickOrigin, json_extract(m.meta,'$.taskChoiceTaint') AS pickTaint, json_extract(m.meta,'$.taskImplicit') AS inferred, json_extract(m.meta, '$.taskRedirected') AS redirected, json_extract(m.meta, '$.taskRedirect') AS redirect, json_extract(m.meta, '$.queued') AS queued, COALESCE(json_extract(m.meta, '$.taskFollowup'), json_extract(m.meta, '$.taskAssignment')) AS task_id FROM messages m JOIN conversations c ON c.id=m.conversation_id
            WHERE m.role='user' AND m.meta IS NOT NULL AND json_valid(m.meta) AND json_extract(m.meta, '$.requestId')=?
              AND c.agent_id=? AND c.incognito=0 AND (c.kind='chat' OR (c.kind='task' AND ((m.source='task-followup' AND json_type(m.meta, '$.taskFollowup')='text') OR (m.source='task-assignment' AND json_type(m.meta, '$.taskAssignment')='text')))) LIMIT 1`, requestId, main.id)
         if (stored) {
@@ -773,8 +773,9 @@ export function createApi(app: App, auth: Auth, network: { get(): unknown; set(v
                 AND c.bank<=origin.bank AND t.bank<=origin.bank
                 AND (? IS NULL OR (c.bank=0 AND t.bank=0 AND c.tainted=? AND t.tainted=c.tainted))`, current, stored.task_id, main.id, cid, stored.pickOrigin, stored.pickTaint)
             if (!task || !visibleTaskTitle(app,task.title,task.created_at)) return unavailableTaskChoice()
+            if (stored.redirected) throw new UserError(say('http.taskNoteMoved'), 409)
             const title = stored.pickOrigin ? confirmedTaskLabel(app, main.id, stored.pickOrigin, stored.task_id, task.title, text) : task.title
-            return { ...taskResult({ id: stored.task_id, conversationId: cid, title }, stored.source), ...app.runtime.accepted(cid, requestId), queued: !!stored.queued, duplicate: true }
+            return { ...taskResult({ id: stored.task_id, conversationId: cid, title, ...(stored.redirect === 'moved' || stored.redirect === 'already-received' ? { redirect: stored.redirect } : {}) }, stored.source), ...app.runtime.accepted(cid, requestId), queued: !!stored.queued, duplicate: true }
           }
           if (choosing) return unavailableTaskChoice()
           return { ...app.runtime.accepted(cid, requestId), conversationId: cid, duplicate: true, branch: app.branches.getBranch(cid),
@@ -790,6 +791,7 @@ export function createApi(app: App, auth: Auth, network: { get(): unknown; set(v
       const content = messageContent(sourceBranch, ctx.body, text)
       if (fromTrunk && !fresh && !hasAttachments && !content.refs.length && !ctx.body.plain && !isOneTimeCodeText(text)) {
         let staged: ReturnType<typeof app.runtime.stageTaskCorrection> | undefined
+        let finishMove: (() => void) | undefined
         const adjustment = app.db.tx(() => {
           const pending = storedTaskChoice(app, main.id, requestId)
           const result = resolveTaskAdjustment(app, main.id, sourceBranch, text, requestId, chosen, pending)
@@ -797,15 +799,29 @@ export function createApi(app: App, auth: Auth, network: { get(): unknown; set(v
           if ('choice' in result) return { taskChoice: result.choice, conversationId: pending?.origin_id ?? sourceBranch, queued: false }
           // A correction updates this job's input without starting it or transferring this chat's approvals.
           const task = result.task
-          const scope = chosen && pending ? { id: pending.origin_id, tainted: pending.origin_tainted } : result.inferredFrom
-          staged = app.runtime.stageTaskCorrection(task.conversationId, task.id, text, { taskFollowup: task.id, taskTrunkOrigin: pending?.origin_id ?? sourceBranch, queued: true, ...(requestId ? { requestId } : {}),
+          const origin = pending?.origin_id ?? sourceBranch
+          const prior = requestId ? previousTaskInstruction(app, main.id, origin, task.id, text) : undefined
+          const scope = chosen && pending ? { id: pending.origin_id, tainted: pending.origin_tainted } : result.inferredFrom ??
+            (prior ? { id: origin, tainted: Number(app.conversations.get(origin).tainted) } : undefined)
+          if (prior) task.redirect = prior.message.meta?.queued ? 'moved' : 'already-received'
+          const instruction = prior ? text + '\n\n' + say('http.taskPreviousInstruction') + '\n' + prior.note : text
+          staged = app.runtime.stageTaskCorrection(task.conversationId, task.id, instruction, { taskFollowup: task.id, taskTrunkOrigin: origin, queued: true,
+              ...(prior ? { taskRedirect: task.redirect, taskPreviousLength: prior.note.length } : {}), ...(requestId ? { requestId } : {}),
               ...(scope ? { taskChoiceOrigin: scope.id, taskChoiceTaint: scope.tainted, taskChoiceText: sha256(text) } : {}),
               ...(result.inferredFrom ? { taskImplicit: true } : {}) }, ctx.body.delivery === 'queue')
           const { message } = staged
           if (requestId && scope) app.db.insert('task_assignment_receipts', { agent_id: main.id, key_digest: sha256(requestId), message_id: message.id })
+          // Both the copy in the new room and the withdrawal in the previous one commit together.
+          // The destination worker is woken only after this transaction succeeds.
+          if (prior && task.redirect === 'moved') {
+            finishMove = app.runtime.stageTaskNoteMove(prior.message.conversationId, prior.message.id)
+            if (typeof prior.message.meta?.requestId === 'string') app.db.run(
+              'INSERT OR IGNORE INTO task_assignment_receipts(agent_id,key_digest,message_id) VALUES (?,?,?)',main.id,sha256(prior.message.meta.requestId),prior.message.id)
+          }
           return { ...taskResult(task), messageId: message.id, queued: true }
         })
         if (adjustment) {
+          finishMove?.()
           if (staged) {
             bus.publish({ type: 'message.created', message: publicMessage(staged.message) })
             if (staged.item) app.runtime.enqueue(staged.message.conversationId, staged.item)

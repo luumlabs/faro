@@ -884,7 +884,7 @@ export interface RoutedSendResult {
   taskChoice?: TaskChoice
   choiceIssue?: 'expired' | 'ambiguous'
   branch?: { id: string; title: string } | null
-  task?: { id: string; conversationId: string; title: string }
+  task?: { id: string; conversationId: string; title: string; redirect?: 'moved' | 'already-received' }
   decision?: { action: 'stay' | 'switch' | 'fork' | 'bridge'; branchId: string; title?: string; reason?: string }
 }
 

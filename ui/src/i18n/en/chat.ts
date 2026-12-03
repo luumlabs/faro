@@ -776,6 +776,8 @@ export default {
   fechaTareaCreada: 'Created {date}',
   eleccionVencida: 'The available tasks have changed. Review your draft before sending.',
   revisaBorradorTarea: 'Review your draft and send it again to choose a task.',
+  indicacionTrasladada: 'Moved the previous instruction to “{title}”',
+  indicacionYaLeida: 'Sent the previous instruction to “{title}”. The first task had already received it.',
   seguimientoEnTarea: 'Sent to task “{title}”',
   abrirTareaCreada: 'Open task “{title}”',
   vivoVolverAlChat: 'Back to chat',

@@ -1065,13 +1065,23 @@ test('a clarification can select a sibling by its subject, preserve the last cho
     const request = rid()
     assert.equal((await send(amount,request)).json.task.id,b.id)
     assert.equal((await send(amount,request)).json.duplicate,true)
-    assert.equal((await send('Me refería al catálogo del taller, no al del museo.')).json.task.id,a.id)
+    assert.equal(h.app.conversations.messages(b.conversationId).filter(m => m.content === amount).length,1)
+    const correction = 'Me refería al catálogo del taller, no al del museo.'
+    const amendKey = rid()
+    const moved = (await send(correction,amendKey)).json
+    assert.equal(moved.task.id,a.id)
+    assert.equal(moved.task.redirect,'moved')
+    const replay = (await send(correction,amendKey)).json
+    assert.equal(replay.duplicate,true)
+    assert.equal(replay.messageId,moved.messageId)
+    assert.equal(replay.task.redirect,'moved')
+    assert.equal((await send(amount,request)).status,409)
     assert.equal((await send('I meant that report should have compact headings.')).json.task.id,a.id)
     const unknown = (await send('O sea, quiero hablar de la lluvia del fin de semana.')).json
     assert.equal(unknown.task,undefined)
     assert.equal(unknown.taskChoice,undefined)
-    assert.equal(h.app.conversations.messages(b.conversationId).filter(m => m.content === amount).length,1)
-    assert.ok(!h.app.conversations.messages(a.conversationId).some(m => m.content === amount))
+    assert.ok(!h.app.conversations.messages(b.conversationId).some(m => m.content.includes(amount)))
+    assert.equal(h.app.conversations.messages(a.conversationId).filter(m => m.content.includes(amount) && m.content.includes(correction)).length,1)
   } finally { await h.cleanup() }
 })
 
@@ -1113,5 +1123,86 @@ test('older homonymous jobs keep the distinguishing words of the saved brief, ev
     assert.match(destination.json.task.title, /telescopio/i)
     assert.equal(destination.json.task.id,second.id)
     assert.equal((await send('No me refería al telescopio lunar.')).json.task,undefined)
+  } finally { await h.cleanup() }
+})
+
+test('“the other one” binds the chooser to the original instruction across devices and never moves an earlier withdrawn note', async t => {
+  const h = await boot()
+  try {
+    t.mock.method(h.app, 'runTaskNow', () => {})
+    const send = (text: string) => h.call('POST', '/api/faro/messages', { text, requestId: rid(), trunk: true, useModel: false })
+    const a = (await send('Prepara en segundo plano el catálogo del taller de pintura.')).json.task
+    const b = (await send('Prepara en segundo plano el catálogo del museo de dibujo.')).json.task
+    const c = (await send('Prepara en segundo plano el catálogo del jardín botánico.')).json.task
+    const blue = 'Cambia el peso del azul a doce gramos en el catálogo del museo de dibujo.'
+    const yellow = 'Cambia el peso del amarillo a catorce gramos en el catálogo del museo de dibujo.'
+    assert.equal((await send(blue)).json.task.id, b.id)
+    const text = 'No, me refería al otro.'
+    const offered = (await send(text)).json.taskChoice
+    assert.deepEqual(new Set(offered.options.map((o: any) => o.id)), new Set([a.id,c.id]))
+    const choice = { trunk: true, text, requestId: offered.requestId, taskChoiceId: a.id }
+    const latest = (await send(yellow)).json
+    assert.equal(latest.task.id,b.id)
+    assert.equal((await h.call('POST','/api/faro/task-choice',choice)).status,409)
+    assert.equal(h.app.conversations.messages(b.conversationId).filter(m => [blue,yellow].includes(m.content)).length,2)
+    assert.equal((await h.call('DELETE', '/api/conversations/' + b.conversationId + '/queue/' + latest.messageId)).json.removed,true)
+    assert.equal((await h.call('POST','/api/faro/task-choice',choice)).status,409)
+    const corrected = (await send('No, me refería al catálogo del taller de pintura.')).json
+    assert.equal(corrected.task.id,a.id)
+    assert.equal(corrected.task.redirect,undefined)
+    assert.ok(h.app.conversations.messages(b.conversationId).some(m => m.content === blue))
+    assert.ok(!h.app.conversations.messages(a.conversationId).some(m => m.content.includes(blue) || m.content.includes(yellow)))
+  } finally { await h.cleanup() }
+})
+
+test('a read correction keeps the filed job’s history and subsequent clarifications in the surviving job', async t => {
+  const h = await boot()
+  try {
+    t.mock.method(h.app, 'runTaskNow', () => {})
+    const send = (text: string) => h.call('POST','/api/faro/messages',{ text, trunk: true, requestId: rid(), useModel: false })
+    const a = (await send('Prepara en segundo plano el catálogo del taller de pintura.')).json.task
+    const b = (await send('Prepara en segundo plano el catálogo del museo de dibujo.')).json.task
+    const amount = 'Cambia el peso del azul a doce gramos en el catálogo del museo de dibujo.'
+    const accepted = (await send(amount)).json
+    const original = h.app.conversations.message(accepted.messageId)!
+    const { queued: _queued, ...meta } = original.meta!
+    h.app.conversations.updateMessage(original.id, { meta: { ...meta, readAfter: original.seq } })
+    h.app.db.run("UPDATE tasks SET enabled=0,assignment_state='filed' WHERE id=?", b.id)
+    const result = (await send('No, me refería al otro.')).json
+    assert.equal(result.task.id, a.id)
+    assert.equal(result.task.redirect, 'already-received')
+    assert.equal((await send('I meant that report should have compact headings.')).json.task.id, a.id)
+    assert.equal(h.app.conversations.messages(b.conversationId).filter(m => m.content === amount).length,1)
+    assert.equal(h.app.conversations.messages(a.conversationId).filter(m => m.content.includes(amount)).length,1)
+  } finally { await h.cleanup() }
+})
+
+test('a task note between queue recovery and consumption moves atomically or can be retried', async t => {
+  const h = await boot()
+  try {
+    t.mock.method(h.app, 'runTaskNow', () => {})
+    const send = (text: string, requestId = rid()) => h.call('POST','/api/faro/messages',{ text, trunk: true, requestId, useModel: false })
+    const a = (await send('Prepara en segundo plano el catálogo del taller de pintura.')).json.task
+    const b = (await send('Prepara en segundo plano el catálogo del museo de dibujo.')).json.task
+    const amount = 'Cambia el peso del azul a doce gramos en el catálogo del museo de dibujo.'
+    const note = (await send(amount)).json
+    const old = h.app.conversations.message(note.messageId)!
+    h.app.conversations.updateMessage(old.id, { meta: { ...old.meta, queuedTaskRun: true, delivery: 'queue' } })
+    const row = rid()
+    h.app.db.insert('run_queue', { id: row, conversation_id: b.conversationId, kind: 'person', state: 'running', created_at: old.createdAt,
+      input: JSON.stringify({ text: amount, source: 'task-followup', delivery: 'queue', messageId: old.id }) })
+    const key = rid()
+    const correct = () => send('No, me refería al otro.', key)
+    assert.equal((await correct()).status,409)
+    assert.equal(h.app.conversations.message(old.id)?.hidden,false)
+    assert.ok(!h.app.conversations.messages(a.conversationId).some(m => m.content.includes(amount)))
+    h.app.db.run("UPDATE run_queue SET state='queued' WHERE id=?",row)
+    const accepted = (await correct()).json
+    assert.equal(accepted.task.redirect,'moved')
+    assert.equal(accepted.task.id,a.id)
+    assert.equal((await correct()).json.messageId,accepted.messageId)
+    assert.equal(h.app.db.get('SELECT id FROM run_queue WHERE id=?',row), undefined)
+    assert.equal(h.app.conversations.message(old.id)?.content,'')
+    assert.equal(h.app.conversations.messages(a.conversationId).filter(m => m.content.includes(amount)).length,1)
   } finally { await h.cleanup() }
 })
