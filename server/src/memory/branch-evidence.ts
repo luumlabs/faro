@@ -28,6 +28,11 @@ export function safeTopicText(text: string): boolean {
   return !detectStoredSecret(text) && !sensitiveCategory(text) && !authenticationAnswerIn(text)
 }
 
+export function visibleTaskTitle(app: App, title: string, createdAt: string): boolean {
+  if (!safeTopicText(title) || /[^\s@]+@[^\s@]+\.[^\s@]+|\+?\d[\d ().-]{6,}\d/.test(title)) return false
+  return !app.memory.tombstoned(title, { saidAt: createdAt })
+}
+
 export function neutralTurn(text: string) { return NEUTRAL.test(normalize(text)) }
 
 export interface EarlierTopicTurns { branchId: string; seqs: number[] }

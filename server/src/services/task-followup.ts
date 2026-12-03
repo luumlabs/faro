@@ -2,7 +2,7 @@ import { say } from '../i18n/index.ts'
 import { id, sha256, UserError } from '../util.ts'
 import type { App } from '../app.ts'
 import type { Db } from '../db.ts'
-import { safeTopicText, topicWords } from '../memory/branch-evidence.ts'
+import { safeTopicText, topicWords, visibleTaskTitle } from '../memory/branch-evidence.ts'
 import { clipTitle, correctedTopic } from '../memory/branch-router.ts'
 import { normalize } from '../memory/memory.ts'
 
@@ -227,11 +227,6 @@ function recentClarification(app: App, agentId: string, source: string, text: st
   if (!rephrased) return []
   if (mentioned.length === 1) return [mentioned[0]!.task]
   return []
-}
-
-export function visibleTaskTitle(app: App, title: string, createdAt: string): boolean {
-  if (!safeTopicText(title) || /[^\s@]+@[^\s@]+\.[^\s@]+|\+?\d[\d ().-]{6,}\d/.test(title)) return false
-  return !app.memory.tombstoned(title, { saidAt: createdAt })
 }
 
 export function sameChoiceScope(app: App, agentId: string, origin: string | null, current: string, tainted: number): boolean {

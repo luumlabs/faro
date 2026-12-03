@@ -33,7 +33,12 @@ const listen = (server: Server): Promise<number> => new Promise((r) => server.li
 const open: (() => void)[] = []
 after(() => open.forEach((close) => close()))
 
-async function setup() {
+function scheduledRoom(app: InstanceType<typeof App>, agentId: string, title = 'Inventario del taller') {
+  const task = app.tasks.create({ agentId, title, instructions: 'Cuenta las muestras.', schedule: { type: 'daily', time: '11:00' } })
+  return app.conversations.get(task.conversationId!)
+}
+
+async function setup(taskRoom = false) {
   const dir = mkdtempSync(join(tmpdir(), 'faro-termino-'))
   const app = new App({ dataDir: dir })
   const agent = app.agents.create({ template: 'main', role: 'main', provider: 'deepseek', model: 'm', reasoning: 'off' })
@@ -55,7 +60,7 @@ async function setup() {
     return done.json.device.id as string
   }
   const off = watchNotices(app)
-  const c = app.conversations.create(agent.id)
+  const c = taskRoom ? scheduledRoom(app, agent.id) : app.conversations.create(agent.id)
   let run = 0
   const tick = () => new Promise((r) => setTimeout(r, 3))
   /** She writes (now, or so long ago), Faro answers, and the run ends. Each turn at its own millisecond, as in life. */
@@ -301,19 +306,20 @@ test('lo que Faro cuenta de sí misma sin nivel propio (una rutina que falló, u
  * set itself, a queued request). `later` is one of those: an answer and its notice, with no message of hers.
  */
 const { followUpDone, answersWaiting } = await import('../src/services/notices.ts')
-let followUps = 0
 const tick = () => new Promise((r) => setTimeout(r, 3))
 async function later(app: any, agentId: string, conversationId: string, answer: string) {
   await tick()
   const since = Date.now()
   await tick()
   app.conversations.add(conversationId, { role: 'assistant', content: answer, source: 'agent' })
-  followUpDone(app, conversationId, agentId, since, `tsk_${++followUps}`)
+  const task = app.tasks.list(agentId).find((t: { conversationId: string }) => t.conversationId === conversationId)!
+  followUpDone(app, conversationId, agentId, since, task.id)
+  return { since, taskId: task.id }
 }
 
 test('one answer waiting per chat: a newer «terminó» stands for the unread ones before it, in that chat only', async () => {
-  const { app, agent, c, replies } = await setup()
-  const other = app.conversations.create(agent.id)
+  const { app, agent, c, replies } = await setup(true)
+  const other = scheduledRoom(app, agent.id)
   const left: string[] = []
   const off = bus.subscribe((e: any) => {
     if (e.type === 'notification.read' && Array.isArray(e.ids)) left.push(...e.ids)
@@ -323,7 +329,7 @@ test('one answer waiting per chat: a newer «terminó» stands for the unread on
   await later(app, agent.id, other.id, 'En el otro chat: reservé la mesa para las nueve.')
   // A helper's result in the same chat is another kind of answer: it has its own words and nothing replaces it.
   const helper = app.notifications.send({ agentId: agent.id, title: 'Otro: «comparar precios»', body: 'Hecho', kind: 'reply', conversationId: c.id })
-  await later(app, agent.id, c.id, 'Después: la mejor es la Alisios, a 54,90 €.')
+  const last = await later(app, agent.id, c.id, 'Después: la mejor es la Alisios, a 54,90 €.')
   off()
 
   const waiting = replies().filter((n) => !n.read)
@@ -335,12 +341,12 @@ test('one answer waiting per chat: a newer «terminó» stands for the unread on
   assert.deepEqual(left, [first!.id], 'every device is told to drop it, and only it')
   assert.equal(app.notifications.get(helper.id)!.read, false)
   // The same follow-up heard twice replaces nothing and says nothing again.
-  followUpDone(app, c.id, agent.id, Date.now() - 1000, `tsk_${followUps}`)
+  followUpDone(app, c.id, agent.id, last.since, last.taskId)
   assert.equal(replies().filter((n) => !n.read).length, 3)
 })
 
 test('an answer she already opened is left as it is: only unread ones are replaced', async () => {
-  const { app, agent, c, replies } = await setup()
+  const { app, agent, c, replies } = await setup(true)
   await later(app, agent.id, c.id, 'Primero: encontré tres maletas de cabina.')
   const [first] = replies()
   app.notifications.markRead([first!.id])
@@ -350,7 +356,7 @@ test('an answer she already opened is left as it is: only unread ones are replac
 })
 
 test('a line says how many answers stand behind it, and her next message in that chat resolves them all', async () => {
-  const { app, agent, c, asks, replies } = await setup()
+  const { app, agent, c, asks, replies } = await setup(true)
   const { todayView } = await import('../src/services/today.ts')
   await later(app, agent.id, c.id, 'Primero: encontré tres maletas de cabina.')
   await later(app, agent.id, c.id, 'Después: la mejor es la Alisios, a 54,90 €.')
@@ -377,8 +383,8 @@ test('a line says how many answers stand behind it, and her next message in that
 })
 
 test('writing in one chat leaves the answer that waits in another', async () => {
-  const { app, agent, c, asks, replies } = await setup()
-  const other = app.conversations.create(agent.id)
+  const { app, agent, c, asks, replies } = await setup(true)
+  const other = scheduledRoom(app, agent.id)
   await later(app, agent.id, other.id, 'En el otro chat: reservé la mesa para las nueve.')
   await asks()
   assert.equal(replies().filter((n) => !n.read).length, 1)
@@ -386,3 +392,29 @@ test('writing in one chat leaves the answer that waits in another', async () => 
   void c
 })
 
+
+test('a stopped run clears the waiting reply without a completion notice and the next answer still notifies', async () => {
+  const { app, agent, c, asks, finish, replies, turn } = await setup()
+  await asks()
+  app.conversations.add(c.id, { role: 'assistant', source: 'stopped', content: 'Todavía estaba contando…' })
+  bus.publish({ type: 'run.finished', agentId: agent.id, conversationId: c.id, runId: 'interrumpido', stopped: true })
+  finish()
+  assert.equal(replies().length, 0)
+  await turn('El recuento de las muestras ya está completo.')
+  assert.equal(replies().length, 1)
+})
+
+test('a completed scheduled job names its own room, with generic wording for protected titles', async () => {
+  const { app, agent, c, replies } = await setup()
+  const own = scheduledRoom(app, agent.id, 'Catálogo de cerámicas')
+  await later(app, agent.id, own.id, 'El catálogo está listo.')
+  assert.equal(replies()[0]?.title, 'Tarea terminada · Catálogo de cerámicas')
+  assert.equal(replies()[0]?.conversationId, own.id)
+  assert.equal(replies().some(n => n.conversationId === c.id), false)
+  for (const protectedRoom of [scheduledRoom(app, agent.id, 'Cuenta ficticia usuario@example.invalid'), scheduledRoom(app, agent.id, 'Lista de pigmentos')]) {
+    if (protectedRoom.title === 'Lista de pigmentos') app.conversations.update(protectedRoom.id, { tainted: true })
+    await later(app, agent.id, protectedRoom.id, 'Detalle de prueba que sólo pertenece a la sala.')
+    assert.equal(replies()[0]?.title, 'Tarea terminada')
+    assert.equal(replies()[0]?.body, 'Tu respuesta está lista.')
+  }
+})
