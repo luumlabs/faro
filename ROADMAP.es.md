@@ -6,7 +6,7 @@
 
 ## Seguimiento paso a paso
 
-**Paso actual B6.1.** Fijar las veinte consultas y los criterios de la muestra inicial. Repetir después las lecturas profundas y las consultas de Swift y Reddit desde el chat de la base instalada.
+**Paso actual B6.2.** Ejecutar las dos configuraciones históricas por separado en el Mac 2612030739. Pasar también veinte consultas de clasificación y seis de lectura por el chat con las condiciones fijadas.
 
 Una casilla marcada significa que existe la prueba indicada. Para cada cambio, reproducir el fallo, corregirlo y pedir a un juez independiente que repita el caso. Si el juez encuentra un contraejemplo, reabrir ese mismo paso. Las áreas de la tabla posterior conservan sus números para poder consultar el alcance original.
 
@@ -21,7 +21,7 @@ Una casilla marcada significa que existe la prueba indicada. Para cada cambio, r
 
 ### B. Búsqueda web, Reddit e investigación avanzada (área 4)
 
-- [x] B0. Guardar una primera medición repetible. En veinte consultas públicas, el resultado previsto pasó de ocupar el primer puesto en cuatro a ocuparlo en quince. En seis consultas de lectura profunda, cuatro devolvieron pasajes de la fuente esperada.
+- [x] B0. Guardar una primera medición repetible. En veinte consultas públicas, el dominio previsto ocupó el primer puesto en 4/20 en la primera medición y 15/20 en la última. Los dos ensayos históricos usaron configuraciones distintas para fechas, cantidad de resultados y lectura de páginas. B6 repite cada configuración por separado. En seis consultas de lectura profunda, cuatro devolvieron pasajes de la fuente esperada.
 - [x] B1. En la base Mac 2612030404, dos consultas públicas pasaron por el chat con un modelo sintético que solicitó `web_search`. La consulta de experiencias de sincronización en una comunidad obtuvo cero hilos en 1,24 s. La de aislamiento de actores en Swift obtuvo tres páginas de Wikipedia y leyó dos, sin llegar a la documentación oficial, en 3,52 s. Ambas respuestas quedaron guardadas. Una repetición independiente con la herramienta distribuida confirmó los dos resultados. Se observaron respuestas HTTP 202 del buscador y 422 del archivo de Reddit. La prueba usó transporte público real.
 - [x] B2. El chat ordinario encontró en primer lugar el manual de Swift y leyó el pasaje que responde a cada pregunta. La primera fuente útil llegó en 3,36 s en inglés para aislamiento de actores y en 3,10 s en español para tipos asociados. El juez comprobó también una exclusión de dominio y una consulta sobre aves. Se usó un modelo sintético con acceso real a las fuentes. Los chats con modelo local o en incógnito conservan su política de privacidad y omiten este catálogo. La base Mac 2612030454 está instalada. [Cambio integrado](https://github.com/luumlabs/faro/pull/8) · [Cinco comprobaciones aprobadas](https://github.com/luumlabs/faro/actions/runs/47038488587)
 - [x] B3. Recuperar resultados de Reddit y explicar qué pudo leer Faro. La corrección está en la base Mac 2612030530. [PR integrado](https://github.com/luumlabs/faro/pull/9) · [Pruebas de integración](https://github.com/luumlabs/faro/actions/runs/47043063637)
@@ -49,7 +49,7 @@ Una casilla marcada significa que existe la prueba indicada. Para cada cambio, r
     - [x] En cinco pares de reinicios alternados, la base anterior perdió la primera página en los cinco y realizó 35 peticiones en total. La nueva recuperó ambos pasajes en los cinco y realizó cinco peticiones, una por página pendiente. Las medianas desde el relanzamiento hasta la respuesta fueron 278 y 280 ms respectivamente.
     - [x] Pasaron los cinco trabajos de GitHub y 3.949 pruebas locales del servidor, con cuatro omitidas. La instalación pasó las comprobaciones de firma, salud y SQLite. Se verificó también la copia del esquema 46.
 - [ ] B6. Repetir la muestra pública y las consultas de B1 desde el chat. Registrar aciertos, latencia, lecturas fallidas y uso del navegador. Comparar con B0 y publicar el resultado agregado.
-  - [ ] B6.1. Fijar consultas, fuentes esperadas, criterios de acierto y condiciones de comparación. Identificar las mediciones que corresponden al chat y al ejecutable de búsqueda.
+  - [x] B6.1. Un juez cotejó las veinte consultas, los seis criterios de lectura y los dos chats de referencia con siete archivos de resultados y cuatro arneses históricos. Antes de medir se fijaron dominios, rutas, indicios textuales y criterios de utilidad. La comparación de Swift y Reddit conserva el agente local de B1. La nueva serie ordinaria de chat usa doce resultados sin extracción para clasificación y dos lecturas para las preguntas profundas.
   - [ ] B6.2. Ejecutar la muestra en la base firmada. Registrar la posición de la fuente esperada, el pasaje disponible y los fallos que declaren los proveedores.
   - [ ] B6.3. Repetir desde el chat los casos de Swift y Reddit con sus mismas instrucciones. Comprobar los enlaces y lo que llegó al modelo, el tiempo y las llamadas al navegador.
   - [ ] B6.4. Un juez contrastará las respuestas con las fuentes y la muestra inicial. Publicar los resultados agregados y documentar las consultas que aún fallen.
