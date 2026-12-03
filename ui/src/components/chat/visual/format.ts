@@ -115,6 +115,29 @@ export function df(locale: string, o: Intl.DateTimeFormatOptions): Intl.DateTime
 
 const clean = (s: string) => s.replace(/\.(?=\s|$)/g, '')
 
+const calendarWords = new Map<string, Set<string>>()
+
+/** A sequence of dates, weekdays, months or quarters keeps its time axis when the column gets narrow. */
+export function temporalCategories(labels: string[], locale: string): boolean {
+  let words = calendarWords.get(locale)
+  if (!words) {
+    words = new Set<string>()
+    for (const lang of new Set([locale, 'en', 'es'])) {
+      for (const length of ['short', 'long'] as const) {
+        const months = df(lang, { month: length, timeZone: 'UTC' })
+        const days = df(lang, { weekday: length, timeZone: 'UTC' })
+        for (let i = 0; i < 12; i++) words.add(clean(months.format(Date.UTC(2024, i, 1))).toLowerCase())
+        for (let i = 0; i < 7; i++) words.add(clean(days.format(Date.UTC(2024, 0, i + 1))).toLowerCase())
+      }
+    }
+    calendarWords.set(locale, words)
+  }
+  return labels.length > 0 && labels.every((label) => {
+    const s = clean(label.trim().toLowerCase())
+    return ISO.test(s) || /^(?:[qt][1-4](?:[ -]\d{4})?|\d{4}[ -][qt][1-4])$/.test(s) || words.has(s.replace(/\s+(?:de\s+)?\d{4}$/, ''))
+  })
+}
+
 /** "5 nov" · "nov 2026" · "2026"; anything that is not an ISO date stays as written. */
 export function formatDateLabel(s: string, locale: string, style: 'short' | 'long' = 'short', withYear = false): string {
   const p = parseIso(s)

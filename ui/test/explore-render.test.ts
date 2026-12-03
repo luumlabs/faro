@@ -55,6 +55,9 @@ test('one series along time is a slider that stands on its last day and says it,
   const out = html(el(Explore, { hits: days, size, plot, read: said, kind: 'continuous', where: 'page', ficha: 'none', label: 'Neto' }, chart()))
   assert.match(out, /role="slider" aria-label="Neto" aria-describedby="[^"]+" aria-valuemin="0" aria-valuemax="4" aria-valuenow="4" aria-valuetext="Mes 4: 400 €\."/)
   assert.doesNotMatch(out, /aria-roledescription/, 'a slider is already said as one')
+  const sparse = pointHits(xs, (i) => days.anchor({ k: 'cat', i }), { skip: (i) => i === 0 || i === xs.length - 1 })
+  const withGaps = html(el(Explore, { hits: sparse, size, plot, read: said, kind: 'continuous', where: 'chat' }, chart()))
+  assert.match(withGaps, /aria-valuemin="1" aria-valuemax="3" aria-valuenow="3"/)
   // Two series (up and down mean something): a group.
   const two: Hits = { ...days, step: (from, to) => (to === 'up' || to === 'down' ? from && { k: 'cat', i: 0, s: 1 } : days.step(from, to)) }
   assert.match(html(el(Explore, { hits: two, size, plot, read: said, kind: 'continuous', where: 'page' }, chart())), /role="group"/)

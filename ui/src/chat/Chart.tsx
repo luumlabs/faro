@@ -2,6 +2,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode
 import { calendarHits, diagramHits, dotHits, flowHits, gridHits, lyingHits, quadrantHits, ringHits, splitHits, treeHits, uprightHits, webHits, type ChartFrame } from '../components/chat/visual/chart-hits.ts'
 import { layoutCalendar } from '../components/chat/visual/calendar.ts'
 import { layoutDiagram } from '../components/chat/visual/diagram.ts'
+import { temporalCategories } from '../components/chat/visual/format.ts'
 import { flowModel, layoutFlow } from '../components/chat/visual/flow.ts'
 import { axisRoom, layoutDots, layoutGrid, layoutLying, layoutParts, layoutUpright, layoutWeb } from '../components/chat/visual/layout.ts'
 import { drawn, falls, finite, funnel, histogram, list, lying, progress, upright, type Upright } from '../components/chat/visual/plot.ts'
@@ -154,8 +155,8 @@ function plan(c: Chart, locale: string, W: number, label: string, { focus, seed,
       return {
         ...none,
         categoryRows: c.type === 'bar' && !c.stacked && !c.target && !c.marks?.length && names.length <= 4 && names.length > 0 &&
-          m.labels.length >= 4 && m.labels.length <= ZOOM_FROM && !c.labels.every((s) => /^\d{4}(?:-\d{2}){0,2}$/.test(s)) &&
-          (L.names.length < m.labels.length || (!L.say && W / m.labels.length < 80)),
+          m.labels.length >= 4 && m.labels.length <= ZOOM_FROM &&
+          (L.names.length < m.labels.length || (!L.say && W / m.labels.length < 80)) && !temporalCategories(c.labels, locale),
         picture: <UprightPlot m={m} W={W} locale={locale} label={label} focus={shown} names={names.map((x) => x.label)} seed={seed} fresh={fresh && !win} window={win} left={win && left} tall={tall} />,
         frame: uprightHits(m, L, W, names.length, shown),
         legend,
@@ -252,7 +253,12 @@ function SeriesDots({ at, size, by }: { at: { x: number; y: number; tone: number
  * The chart as a picture, explorable. `drawn(chart)` says beforehand whether there is one. `width`: drawn at this
  * width instead of the one measured (a test in node, where nothing is laid out).
  */
-export function Plot({ chart: c, locale, width }: { chart: Chart; locale: string; width?: number }) {
+export interface AxesMode {
+  axes: boolean
+  setAxes: (axes: boolean) => void
+}
+
+export function Plot({ chart: c, locale, width, mode }: { chart: Chart; locale: string; width?: number; mode?: AxesMode }) {
   const [ref, measured] = useWidth()
   const env = usePlotEnv()
   // Seen large, the chart's letter and ink grow with it (diseno-visuales.md §1.7): it is laid out narrower and drawn
@@ -272,7 +278,9 @@ export function Plot({ chart: c, locale, width }: { chart: Chart; locale: string
   // What has just arrived draws itself in once: zoomed, it is a chart she is looking at, and the whole of it comes
   // back already drawn.
   const [looked, setLooked] = useState(false)
-  const [axes, setAxes] = useState(false)
+  const [localAxes, setLocalAxes] = useState(false)
+  const axes = mode?.axes ?? localAxes
+  const setAxes = mode?.setAxes ?? setLocalAxes
   const fresh = env.fresh && !looked
   const focus = peek ?? solo
   const label = useMemo(() => summary(c, locale), [c, locale])

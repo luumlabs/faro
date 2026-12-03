@@ -9,7 +9,7 @@ import type { Chart, FilesChart, GalleryChart, LinksChart } from '../components/
 import { fresh, stillNow } from '../components/explore/motion.ts'
 import { t } from '../i18n/index.ts'
 import { Safe } from '../ui/Safe.tsx'
-import { drawn, Plot } from './Chart.tsx'
+import { drawn, Plot, type AxesMode } from './Chart.tsx'
 // The three sheets of the visuals cascade in the order they were written: the charts' (Chart.tsx), this one (cards,
 // gallery, files, options and plans), the deck's (Deck.tsx). ui/test/cimientos-chat.test.ts keeps it so.
 import '../styles/visual.css'
@@ -63,7 +63,7 @@ function readTable(chart: Chart, locale: string) {
  * at the width it is given, explorable as in the conversation, and its numbers one touch away. Esc, or the cross,
  * puts it away and the focus goes back to the drawing that opened it (chat/plot/Large.tsx).
  */
-function ChartLarge({ chart, locale, onClose }: { chart: Chart; locale: string; onClose: () => void }) {
+function ChartLarge({ chart, locale, mode, onClose }: { chart: Chart; locale: string; mode: AxesMode; onClose: () => void }) {
   const id = useId()
   const [open, setOpen] = useState(false)
   const table = useMemo(() => readTable(chart, locale), [chart, locale])
@@ -81,7 +81,7 @@ function ChartLarge({ chart, locale, onClose }: { chart: Chart; locale: string; 
           </div>
           <Controls numbers={table ? { open, id: open || keptHidden(table) ? id : undefined, onToggle: () => setOpen(!open) } : undefined} onClose={onClose} />
         </header>
-        <Plot chart={chart} locale={locale} />
+        <Plot chart={chart} locale={locale} mode={mode} />
         {table && (open || keptHidden(table)) && <Numbers chart={chart} table={table} locale={locale} id={id} open={open} />}
         {chart.caption && <p className="vis-sub">{chart.caption}</p>}
       </div>
@@ -100,6 +100,8 @@ function ChartBlock({ chart: given, locale }: { chart: Chart; locale: string }) 
   const follow = useContext(FollowContext)
   const [open, setOpen] = useState(false)
   const [large, setLarge] = useState(false)
+  const [axes, setAxes] = useState(false)
+  const mode = { axes, setAxes }
   // A line of a single moment (the first day of a month) is said as its figures, not as a lonely dot (plot.ts).
   const chart = useMemo(() => asFigures(given, locale) ?? given, [given, locale])
   const table = useMemo(() => readTable(chart, locale), [chart, locale])
@@ -139,14 +141,14 @@ function ChartBlock({ chart: given, locale }: { chart: Chart; locale: string }) 
       {picture ? (
         // A drawing that breaks on a shape nobody expected gives way to the numbers themselves.
         <Safe fallback={all}>
-          <Plot chart={chart} locale={locale} />
+          <Plot chart={chart} locale={locale} mode={mode} />
           {(open || keptHidden(table)) && <Numbers chart={chart} table={table} locale={locale} id={id} open={open} />}
         </Safe>
       ) : (
         all
       )}
       {chart.caption && <p className="vis-sub">{chart.caption}</p>}
-      {large && <ChartLarge chart={chart} locale={locale} onClose={() => setLarge(false)} />}
+      {large && <ChartLarge chart={chart} locale={locale} mode={mode} onClose={() => setLarge(false)} />}
     </figure>
   )
 }

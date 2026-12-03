@@ -5,6 +5,7 @@ import { runInNewContext } from 'node:vm'
 import { transformSync } from 'esbuild'
 import { createElement, type ReactNode } from 'react'
 import { chartTable } from '../src/components/chat/visual/data.ts'
+import { temporalCategories } from '../src/components/chat/visual/format.ts'
 import { firstColumnNamesRows } from '../src/components/chat/table-heading.ts'
 import { lyingHits, ringHits, splitHits, uprightHits } from '../src/components/chat/visual/chart-hits.ts'
 import { layoutLying, layoutParts, layoutUpright } from '../src/components/chat/visual/layout.ts'
@@ -370,6 +371,25 @@ test('a drawn chart in a board: its drawn controls beside the title (no loose wo
   const table = block({ type: 'table', columns: [{ label: 'a' }], rows: [['x'], ['y']] })
   assert.deepEqual(table.filter((e) => e.type === 'Numbers').map((e) => e.props.open), [true])
   assert.ok(!table.some((e) => e.type === 'Controls'))
+})
+
+test('dense category bars keep every series label and figure with its category, with the original axes available', async () => {
+  const { Plot } = await load<{ Plot: Comp }>('src/chat/Chart.tsx')
+  const labels = Array.from({ length: 12 }, (_, i) => `Distrito operativo ${i + 1}`)
+  const chart: C<'bar'> = { type: 'bar', labels, unit: 'km', decimals: 3, series: [
+    { name: 'Mañana', values: labels.map((_, i) => i ? 1.125 : -2.625) },
+    { name: 'Tarde', values: labels.map((_, i) => i ? 0 : null) },
+  ] }
+  const render = (axes: boolean) => html(createElement(Plot as never, { chart, locale: 'es', width: 280, mode: { axes, setAxes: () => {} } }))
+  const rows = render(false)
+  assert.equal((rows.match(/class="pl-category-name"/g) ?? []).length, 12)
+  assert.equal((rows.match(/class="pl-category-reading"/g) ?? []).length, 24)
+  assert.match(rows, /-2,625\s*km/)
+  assert.match(rows, /sin dato/)
+  assert.match(render(true), /class="ex-surface"/)
+  assert.equal(temporalCategories(['ene.', 'feb.', 'mar.', 'abr.'], 'es'), true)
+  assert.equal(temporalCategories(['Q1 2024', 'Q2 2024', 'Q3 2024', 'Q4 2024'], 'en'), true)
+  assert.equal(temporalCategories(['Mercado de mayo', 'Mercado de junio'], 'es'), false)
 })
 
 test('a chart drawn at its width is one tab stop inside the light, the sentence on its picture, the ficha in the ring\'s middle', async () => {
