@@ -6,7 +6,7 @@
 
 ## Seguimiento paso a paso
 
-**Paso actual.** Cerrar la entrega de la cola en Mac, iPhone y el repositorio principal. El cambio en los dos equipos está instalado. La integración se sigue en el [PR de la cola](https://github.com/luumlabs/faro/pull/7). Después sigue B1, la medición de búsqueda desde el chat. Las comprobaciones físicas que necesitan un dispositivo desbloqueado quedan registradas aparte.
+**Paso actual B1.** Reproducir una consulta difícil en español y otra en inglés desde el chat. Recoger qué fuente respondió, cuánto tardó y qué evidencia llegó al modelo. Las pruebas físicas que necesitan un dispositivo desbloqueado quedan registradas aparte.
 
 Una casilla marcada significa que existe la prueba indicada. Para cada cambio, reproducir el fallo, corregirlo y pedir a un juez independiente que repita el caso. Si el juez encuentra un contraejemplo, reabrir ese mismo paso. Las áreas de la tabla posterior conservan sus números para poder consultar el alcance original.
 
@@ -17,7 +17,7 @@ Una casilla marcada significa que existe la prueba indicada. Para cada cambio, r
 - [x] A3. Matar el proceso y recuperar la tarea antes de su sucesora. Verificar con otra conexión SQLite que ambas conservan una fila recuperable durante el arranque y con el servidor firmado que cada respuesta llega una vez.
 - [x] A4. Mantener la respuesta del panel rápido asociada a la petición del Mac durante la actividad del iPhone. Revisión independiente y 34 pruebas focalizadas del panel.
 - [x] A5. Instalar y abrir el iPhone 2612030354. Instalar el Mac 2612030404 y verificar firma, salud local e integridad de SQLite. La IPA y la base comparten los mismos recursos de interfaz.
-- [ ] A6. Confirmar las pruebas de la revisión final en GitHub, integrar la rama y cotejar el identificador de `main` local con el público.
+- [x] A6. Las cinco comprobaciones de la revisión `6f55d87` pasaron. El PR quedó integrado y se cotejó el mismo identificador de `main` en ambas copias. [PR 7](https://github.com/luumlabs/faro/pull/7) · [Pruebas de la revisión](https://github.com/luumlabs/faro/actions/runs/47033120904)
 
 ### B. Búsqueda web, Reddit e investigación avanzada (área 4)
 
