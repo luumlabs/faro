@@ -1,4 +1,6 @@
 export default {
+  observationPageChanged: 'El documento cambió antes de confirmar la observación. Comprueba la vista actual.',
+  viewScrolled: 'La vista se desplazó.',
   handoffClosed: 'La ventana se cerró o dejó de estar disponible. No consta que tu persona pulsara «Listo, sigue» ni completara el paso. Termina este turno y explica el estado, sin reanudar la tarea.',
   handoffReleased: 'El control se liberó sin una devolución humana confirmada. Esto no acredita que se completara el paso. Termina este turno sin continuar la tarea.',
   handoffDisconnected: 'Se perdió la conexión con el navegador. No pude confirmar cómo terminó la cesión. Termina este turno sin afirmar que tu persona devolvió el control o completó el paso.',

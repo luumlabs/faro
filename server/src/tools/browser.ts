@@ -213,6 +213,7 @@ const browserOpen = defineTool<{ url: string }>({
 
 export interface Snapshot {
   url: string
+  documentId?: string
   title: string
   text?: string
   elements?: string
@@ -711,7 +712,8 @@ async function readPage(ctx: ToolContext, opts: { full?: boolean } = {}): Promis
     if (e instanceof ControlRefusal) throw e
     return undefined
   })
-  return snap && { ...snap, captioned: await captioned(ctx, snap.url, snap.elements) }
+  if (!snap?.url) return undefined
+  return { ...snap, captioned: await captioned(ctx, snap.url, snap.elements) }
 }
 
 /**
@@ -748,8 +750,15 @@ export function googleNote(s: Pick<Snapshot, 'url' | 'text' | 'diff'> | undefine
 }
 
 /** What the desktop answers to a step on the page: where it is now, and whether it had to undo a copy (copyNote). */
-interface Stepped {
-  url: string
+interface ViewReceipt { url: string; documentId?: string; documentChanged?: boolean }
+
+function sameObservedView(receipt: ViewReceipt, reading: Pick<Snapshot, 'url' | 'documentId'>): boolean {
+  // Older bridges omit both IDs. A partially identified document cannot corroborate the other observation.
+  return !receipt.documentChanged && !!receipt.url && receipt.url === reading.url && receipt.documentId === reading.documentId
+}
+
+interface Stepped extends ViewReceipt {
+  challenge?: string
   title: string
   copyUndone?: boolean
   /** The Mac's clipboard changed during the step (not on a password manager): the page's doing or hers, never its content. */
@@ -783,16 +792,20 @@ const copyNote = (r: Pick<Stepped, 'copyUndone' | 'clipboardChanged'> | undefine
  * What an action did, read right after it (docs/auditoria-ui/05 A3): the changes on the page, the whole new page
  * when it moved to another, or an explicit unknown result. An unchanged view never proves that a write did not happen.
  */
-async function afterAction(ctx: ToolContext, r: Stepped, what: string, { prefix = '', suffix: after = '' } = {}): Promise<ToolResult> {
+async function afterAction(ctx: ToolContext, r: Stepped, what: string, { prefix = '', suffix: after = '', viewObserved = false } = {}): Promise<ToolResult> {
   const suffix = after + copyNote(r)
-  const snap = await readPage(ctx)
+  const snap: Snapshot | undefined = r?.challenge ? r : await readPage(ctx)
+  const stale = r?.documentChanged || (viewObserved && (!snap || !sameObservedView(r, snap)))
+  if (stale) prefix = ''
   // `effect` says what was reached, never success (docs/proactividad-v3.md §2): unknown = it may have been sent and
   // could not be checked, so the next step is to observe the state before repeating a write.
-  if (!snap) return { content: `${prefix}${page(r)}${suffix}\n\nNo pude leer el resultado. El input puede haberse enviado: comprueba el estado antes de repetir una escritura o probar otra vía.`, outcome: 'unverified', effect: 'unknown', next: 'observe', tainted: true }
+  if (!snap) return { content: `${prefix}${r?.url ? page(r) : ''}${suffix}\n\nNo pude leer el resultado. El input puede haberse enviado: comprueba el estado antes de repetir una escritura o probar otra vía.`, outcome: 'unverified', effect: 'unknown', next: 'observe', tainted: true }
   const verification = verificationNote(ctx, snap)
   if (verification.note) return { content: `${prefix}${verification.note}${snapshotText(snap, false, ctx.conversationId)}${suffix}`, outcome: verification.outcome, effect: verification.outcome === 'blocked' ? 'none' : 'unknown', next: verification.next, tainted: true, ...(verification.endTurn ? { endTurn: true } : {}) }
+  if (stale) return { content: `${say('browserTools.observationPageChanged')}\n\n${snapshotText(snap, false, ctx.conversationId)}`, outcome: 'unverified', effect: 'unknown', next: 'observe', tainted: true }
   if (snap.loading) return { content: `${prefix}${googleNote(snap)}${snapshotText(snap, false, ctx.conversationId)}${suffix}${loadFailed(snap) ? '' : '\n\nLa página todavía carga. Espera o consulta el estado antes de repetir una escritura.'}`, outcome: 'unverified', effect: 'unknown', next: 'observe', tainted: true }
-  if (snap.unchanged && !snap.dialogs?.length)
+  // A measured viewport change or a text match can leave the accessibility outline identical.
+  if (snap.unchanged && !snap.dialogs?.length && !viewObserved)
     return { content: `${prefix}${page(snap)}${pageNotes(snap)}${suffix}\n\nLa página no cambió ${what}. Esto no confirma que la acción fallara ni que terminara. Espera o consulta el estado; antes de repetir una escritura, usar otra tecla o cambiar de vía, comprueba si ya se realizó.`, outcome: 'unverified', effect: 'unknown', next: 'observe', tainted: true }
   return { content: `${prefix}${googleNote(snap)}${snapshotText(snap, false, ctx.conversationId)}${suffix}`, effect: 'observed', next: 'none', tainted: true }
 }
@@ -1313,10 +1326,10 @@ const browserScroll = defineTool<{ direction: 'up' | 'down' | 'left' | 'right'; 
   describe: () => ({ tool: 'browser_scroll', category: 'browser', tier: 0, title: say('browserTools.desplazarLaPagina'), details: {} }),
   async run(a, ctx) {
     const direction = ['up', 'down', 'left', 'right'].includes(a.direction) ? a.direction : 'down'
-    const r = await ctx.app.bridge.call<{ url: string; title: string; moved?: boolean }>('scroll', { sessionKey: ctx.conversationId, direction, ref: a.ref ? checkRef(a.ref) : undefined, pages: a.pages }, { signal: ctx.signal })
+    const r = await ctx.app.bridge.call<Stepped & { moved?: boolean }>('scroll', { sessionKey: ctx.conversationId, direction, ref: a.ref ? checkRef(a.ref) : undefined, pages: a.pages }, { signal: ctx.signal })
     // Scrolling again where nothing moves is a loop: say so.
-    if (r?.moved === false) return { content: `${page(r)}\nNo se movió: ya estás al ${direction === 'up' || direction === 'left' ? 'principio' : 'final'} de esa zona (o no se desplaza). No sigas desplazando hacia ahí.`, tainted: true }
-    return afterAction(ctx, r, 'al desplazarla')
+    if (r?.moved === false && !r.documentChanged && !r.challenge) return { content: `${page(r)}\nNo se movió: ya estás al ${direction === 'up' || direction === 'left' ? 'principio' : 'final'} de esa zona (o no se desplaza). No sigas desplazando hacia ahí.`, tainted: true }
+    return afterAction(ctx, r, 'al desplazarla', { viewObserved: r?.moved === true, prefix: r?.moved === true ? say('browserTools.viewScrolled') + '\n\n' : '' })
   },
 })
 
@@ -1641,6 +1654,9 @@ const browserActions = defineTool<{ steps: BrowserStep[] }>({
   async run(a, ctx) {
     const key = ctx.conversationId
     const done: string[] = []
+    const measuredScrolls: ViewReceipt[] = []
+    let scrollPageChanged = false
+    let scrollChallenge: Snapshot | undefined
     let copied = ''
     for (const [i, s] of a.steps.entries()) {
       // Stop ends the batch: the body of a tool goes on after its run was cut, and the steps left must not be sent.
@@ -1682,22 +1698,31 @@ const browserActions = defineTool<{ steps: BrowserStep[] }>({
           }
         } else if (s.action === 'key') copied ||= copyNote(await pressKey(ctx, { key: String(s.key ?? ''), ...expected }))
         else if (s.action === 'select') await ctx.app.bridge.call('select', { sessionKey: key, ref: checkRef(s.ref), option: String(s.option ?? ''), ...expected }, { signal: ctx.signal })
-        else if (s.action === 'scroll') await ctx.app.bridge.call('scroll', { sessionKey: key, direction: s.direction ?? 'down', ref: s.ref ? checkRef(s.ref) : undefined, pages: s.pages }, { signal: ctx.signal })
-        else if (s.action === 'hover') await ctx.app.bridge.call('hover', { sessionKey: key, ref: checkRef(s.ref) }, { signal: ctx.signal })
+        else if (s.action === 'scroll') {
+          const result = await ctx.app.bridge.call<Stepped & { moved?: boolean }>('scroll', { sessionKey: key, direction: s.direction ?? 'down', ref: s.ref ? checkRef(s.ref) : undefined, pages: s.pages }, { signal: ctx.signal })
+          if (result?.moved === true) measuredScrolls.push(result)
+          scrollPageChanged = result?.documentChanged === true
+          if (result?.challenge) scrollChallenge = result
+        } else if (s.action === 'hover') await ctx.app.bridge.call('hover', { sessionKey: key, ref: checkRef(s.ref) }, { signal: ctx.signal })
         else if (s.action === 'wait') await new Promise((r) => setTimeout(r, Math.min(5, Math.max(0, Number(s.seconds) || 1)) * 1000))
         done.push(`${i + 1}. ${s.action}${s.ref ? ` ${s.ref}` : ''}${note}`)
+        if (scrollPageChanged || scrollChallenge) break
       } catch (e: any) {
         if (e instanceof VerificationRejected) throw new VerificationRejected(`${e.message}${done.length ? `\nInputs anteriores: ${done.join(', ')}` : ''}`)
         throw new ToolError(`Paso ${i + 1} (${s.action}): ${e?.message ?? e}${done.length ? ` — antes se hicieron: ${done.join(', ')}` : ''}`)
       }
     }
-    const snap = await readPage(ctx)
+    const snap = scrollChallenge ?? await readPage(ctx)
     const sent = `Inputs enviados: ${done.join(', ')}.${copied}`
     if (!snap) return { content: `${sent}\nNo pude leer el resultado. Comprueba el estado antes de repetir una escritura o cambiar de vía.`, outcome: 'unverified', tainted: true }
     const verification = verificationNote(ctx, snap)
-    const still = snap.unchanged ? '\n\nLa página no cambió con estos pasos. Eso no prueba que fallaran: espera o consulta el estado antes de repetir una escritura, usar otra tecla o cambiar de vía.' : ''
-    const unsure = snap.unchanged || snap.loading
-    return { content: `${sent}\n\n${verification.note}${googleNote(snap)}${snapshotText(snap, false, ctx.conversationId)}${still}`, outcome: verification.outcome ?? (unsure ? 'unverified' : undefined), ...(verification.note ? { effect: verification.outcome === 'blocked' ? 'none' as const : 'unknown' as const } : { effect: unsure ? 'unknown' as const : 'observed' as const, next: unsure ? 'observe' as const : 'none' as const }), tainted: true, ...(verification.endTurn ? { endTurn: true } : {}) }
+    const allScrollsMeasured = measuredScrolls.length > 0 && measuredScrolls.length === a.steps.length
+    if (!verification.note && (scrollPageChanged || (allScrollsMeasured && measuredScrolls.some(r => !sameObservedView(r, snap))))) {
+      return { content: `${sent}\n\n${say('browserTools.observationPageChanged')}\n\n${snapshotText(snap, false, ctx.conversationId)}`, outcome: 'unverified', effect: 'unknown', next: 'observe', tainted: true }
+    }
+    const still = snap.unchanged && !allScrollsMeasured ? '\n\nLa página no cambió con estos pasos. Eso no prueba que fallaran: espera o consulta el estado antes de repetir una escritura, usar otra tecla o cambiar de vía.' : ''
+    const unsure = !!still || snap.loading
+    return { content: `${sent}\n\n${verification.note}${googleNote(snap)}${snapshotText(snap, false, ctx.conversationId)}${still}`, outcome: verification.outcome ?? (unsure ? 'unverified' : undefined), ...(verification.note ? { effect: verification.outcome === 'blocked' ? 'none' as const : 'unknown' as const, next: verification.next } : { effect: unsure ? 'unknown' as const : 'observed' as const, next: unsure ? 'observe' as const : 'none' as const }), tainted: true, ...(verification.endTurn ? { endTurn: true } : {}) }
   },
 })
 
@@ -1776,7 +1801,8 @@ const browserWait = defineTool<{ texto?: string; hasta_que_desaparezca?: boolean
     const seconds = Math.min(30, Math.max(1, Number(a.segundos) || 10))
     const text = String(a.texto ?? '').trim()
     const started = Date.now()
-    const r = text && vaultHost(await currentUrl(ctx).catch(() => undefined))
+    const protectedPage = !!text && vaultHost(await currentUrl(ctx).catch(() => undefined))
+    const r = protectedPage
       ? await waitReadable(ctx, text, !!a.hasta_que_desaparezca, seconds)
       : await ctx.app.bridge.call<{ url: string; title: string; met: boolean; waited: number }>('wait', { sessionKey: ctx.conversationId, text, gone: !!a.hasta_que_desaparezca, seconds, ...(ctx.browserNoReopen ? { noReopen: true } : {}) }, { timeoutMs: (seconds + 15) * 1000, signal: ctx.signal })
     // With no text the desktop comes back as soon as the page is still (at once, on a page that already was): the
@@ -1794,7 +1820,7 @@ const browserWait = defineTool<{ texto?: string; hasta_que_desaparezca?: boolean
         : a.hasta_que_desaparezca
           ? `«${text}» sigue ahí tras ${secs} s.`
           : `«${text}» no apareció en ${secs} s.`
-    return afterAction(ctx, r, 'mientras esperaba', { prefix: `${said}\n\n` })
+    return afterAction(ctx, r, 'mientras esperaba', { prefix: `${said}\n\n`, viewObserved: !!text && !protectedPage && !a.hasta_que_desaparezca && r?.met === true })
   },
 })
 

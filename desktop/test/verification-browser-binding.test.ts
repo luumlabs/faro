@@ -137,3 +137,49 @@ test('a real chooser keeps its approved binding through the click and before the
   await assert.rejects(f.browser.throughChooser(f.wc, ['synthetic'], async () => { await press(); f.wc.url = 'https://other.example/' }, expected))
   assert.equal(f.commands.filter(c => c.op === 'DOM.setFileInputFiles').length, 1)
 })
+
+test('read-only viewport and text receipts keep their document across settling without a second action', async () => {
+  for (const operation of ['scroll', 'wait']) for (const reload of [false, true]) {
+    const { browser, session } = await fresh()
+    const bump = () => { if (reload) session.documentVersion = (session.documentVersion ?? 0) + 1 }
+    const before = browser.where(session.win.webContents)
+    let measurements = 0
+    Object.assign(context, { sleep: async () => { if (operation === 'scroll') bump() }, pageScript: (fn: unknown) => fn, scrollPage: 'scroll-fixture', textShown: 'text-fixture' })
+    browser.frames = () => [{}]
+    browser.cofre = () => []
+    browser.pointCursor = async () => {}
+    browser.settle = async () => { if (operation === 'wait') bump() }
+    browser.exec = async (_frame: unknown, code: string) => {
+      if (code === 'scroll-fixture') { measurements++; return {moved:true} }
+      if (code === 'text-fixture') { measurements++; return true }
+      return {x:20,y:20}
+    }
+    const after = await browser.dispatch(operation,{ sessionKey:'fixture', text:'Chapter two', direction:'down' })
+    assert.equal(after.url,before.url)
+    assert.equal(!!after.documentChanged,reload)
+    assert.equal(after.documentId===before.documentId,!reload)
+    assert.equal(measurements,1)
+  }
+})
+
+test('a snapshot identifies its visible document and discards a reading interrupted by a same-URL reload', async () => {
+  for (const during of ['stable', 'outline', 'dialogs']) {
+    const { browser, session } = await fresh()
+    const doc = browser.where(session.win.webContents)
+    const bump = () => { session.documentVersion = (session.documentVersion ?? 0) + 1 }
+    Object.assign(context, { looksEmpty: () => false, fitOutline: () => ({shown:[]}), OUTLINE_BUDGET: 100, DIALOGS_SAID: 'dialogs' })
+    browser.settle = async () => {}
+    browser.untouchable = () => false
+    browser.frames = () => [{executeJavaScript:async () => { if (during === 'dialogs') bump(); return [] }}]
+    let count = 0
+    browser.readOutline = async () => {
+      count++
+      if (during === 'outline') bump()
+      return {main:{...doc,text:'Synthetic manual',doc:1,scroll:{height:100,view:100,y:0}},lines:[]}
+    }
+    const read = browser.dispatch('snapshot',{sessionKey:'fixture',full:true})
+    if (during === 'stable') assert.equal((await read).documentId, doc.documentId)
+    else await assert.rejects(read,/documentChanged/)
+    assert.equal(count,1)
+  }
+})

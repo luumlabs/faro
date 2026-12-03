@@ -1,4 +1,6 @@
 export default {
+  observationPageChanged: 'The document changed before the observation could be confirmed. Check the current view.',
+  viewScrolled: 'The view scrolled.',
   handoffClosed: 'The window closed or became unavailable. There is no confirmed Done action or completed step. End this turn and explain the state without resuming the task.',
   handoffReleased: 'Control was released without a confirmed human return. This does not confirm completion. End this turn without continuing the task.',
   handoffDisconnected: 'The browser disconnected. I could not confirm how the handoff ended. End this turn without claiming the person returned control or completed the step.',

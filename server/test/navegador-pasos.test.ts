@@ -291,3 +291,76 @@ test('a batch of steps stops at Stop: the steps left are never sent, even to a b
   await assert.rejects(t.run({ steps }, { ...ctx, action: await t.describe({ steps }, { ...ctx, signal: new AbortController().signal }) }), (e: any) => e?.name === 'AbortError')
   assert.deepEqual(calls.filter((c) => c.op === 'click').map((c) => c.params.ref), ['e1'], 'only the step that was running when she pressed Stop')
 })
+
+test('measured scrolling and a positive text observation stay verified when the accessibility outline is unchanged', async () => {
+  const document = { url: 'https://manual.example/guide', title: 'Manual' }
+  const readings = { ...document, unchanged: true }
+  const scroll = (result: object, snapshot: object = readings) =>
+    run('browser_scroll', { direction: 'down' }, fake({ scroll: { ...document, ...result }, snapshot }).ctx)
+  const wait = (met: boolean, gone = false) => run('browser_wait', { texto: 'Chapter two', hasta_que_desaparezca: gone },
+    fake({ location: document, wait: { ...document, met, waited: 90 }, snapshot: readings }).ctx)
+
+  for (const observed of [await scroll({ moved: true }), await wait(true)]) {
+    assert.equal(observed.outcome, undefined)
+    assert.equal(observed.effect, 'observed')
+    assert.equal(observed.next, 'none')
+    assert.doesNotMatch(observed.content, /comprueba si ya se realizó/)
+  }
+  const challenge = await scroll({ moved: true }, { ...readings, challenge: 'cloudflare' })
+  assert.equal(challenge.outcome, 'blocked')
+  assert.equal(challenge.next, 'user_action')
+  const missing = await run('browser_scroll', { direction: 'right' }, fake({
+    scroll: { ...document, moved: true }, snapshot: () => { throw new Error('fixture: disconnected') },
+  }).ctx)
+  assert.equal(missing.outcome, 'unverified')
+  for (const uncertain of [await scroll({}), await scroll({ moved: true }, { ...readings, loading: true }),
+    await scroll({ moved: true }, { ...readings, url: 'https://manual.example/another' }), await wait(false), await wait(true, true)]) {
+    assert.equal(uncertain.outcome, 'unverified')
+  }
+})
+
+test('a measured scroll in a batch only verifies the batch when all its steps are measured scrolls on the same page', async () => {
+  const page = { url: 'https://manual.example/guide', title: 'Manual' }
+  const scroll = { action: 'scroll', direction: 'down' }
+  const batch = (moves: boolean[], steps: object[]) => run('browser_actions', { steps }, fake({
+    scroll: () => ({ ...page, moved: moves.shift() }), snapshot: { ...page, unchanged: true },
+  }).ctx)
+  const observed = await batch([true,true], [scroll,scroll])
+  assert.equal(observed.effect, 'observed')
+  assert.equal(observed.outcome, undefined)
+  for (const uncertain of [await batch([true,false], [scroll,scroll]), await batch([true], [scroll, {action: 'hover',ref: 'e1'}])]) {
+    assert.equal(uncertain.effect, 'unknown')
+    assert.equal(uncertain.outcome, 'unverified')
+  }
+})
+
+test('same-URL reloads invalidate observations; a challenge surfaced by the bridge retains its next step', async () => {
+  const doc = { url: 'https://manual.example/guide', title: 'Manual', documentId: 'first' }
+  const next = { ...doc, documentId: 'second', unchanged: true }
+  const step = { action: 'scroll', direction: 'down' }
+  for (const [name,args,receipt] of [
+    ['browser_scroll', step, { scroll: { ...doc, moved: true } }],
+    ['browser_wait', { texto: 'Chapter two' }, { location: doc, wait: { ...doc, met: true } }],
+    ['browser_actions', { steps: [step, step] }, { scroll: { ...doc, moved: true } }],
+  ] as const) {
+    for (const snapshot of [next, { ...next, unchanged: false }, { ...next, documentId: undefined }]) {
+      const r = await run(name,args,fake({ ...receipt, snapshot }).ctx)
+      assert.deepEqual([r.outcome,r.effect,r.next], ['unverified','unknown','observe'])
+      assert.doesNotMatch(r.content,/La vista se desplazó|Apareció «Chapter two»/)
+    }
+  }
+  const changed = await run('browser_scroll', step, fake({ scroll:{...next,documentChanged:true,moved:false}, snapshot:next }).ctx)
+  assert.equal(changed.outcome,'unverified')
+  assert.doesNotMatch(changed.content,/ya estás al/)
+  for (const name of ['browser_scroll','browser_actions']) {
+    const fixture = fake({ scroll: { ...next, moved:false, challenge:'cloudflare' } })
+    const r = await run(name,name==='browser_actions'?{steps:[step,step]}:step,fixture.ctx)
+    assert.deepEqual([r.outcome,r.effect,r.next],['blocked','none','user_action'])
+    assert.equal(fixture.calls.filter(c=>c.op==='scroll').length,1)
+    assert.equal(fixture.calls.filter(c=>c.op==='snapshot').length,0)
+  }
+  const viaSnapshot = await run('browser_actions', {steps:[step]}, fake({
+    scroll:{...doc,moved:true},snapshot:{...doc,unchanged:true,challenge:'cloudflare'},
+  }).ctx)
+  assert.deepEqual([viaSnapshot.outcome,viaSnapshot.next],['blocked','user_action'])
+})

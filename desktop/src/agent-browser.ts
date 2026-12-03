@@ -1785,6 +1785,12 @@ export class AgentBrowser {
     return { url: wc.getURL(), title: wc.getTitle(), documentId: `${s?.documentSession ?? wc.id}:${s?.documentVersion ?? 0}`, ...(s?.verificationPage ? { challenge: s.verificationPage } : {}) }
   }
 
+  /** A local observation belongs to the document that was measured, including reloads of the same URL. */
+  private afterObservation(s: Session, at: { url: string; documentId: string }) {
+    const current = this.here(s)
+    return { ...current, ...(current.documentId !== at.documentId || current.url !== at.url ? { documentChanged: true } : {}) }
+  }
+
   /** Where the conversation is now: the window in front, which is another one once a pop-up opened or closed during a step. */
   private here(s: Session) {
     return this.where(s.win.webContents)
@@ -2641,6 +2647,8 @@ export class AgentBrowser {
         if (s.verificationPage) return unread()
         // A pop-up opened or closed while the page was being read: what was read is not what is in front any more.
         const moved = () => s.win.webContents !== wc
+        let documentId = this.where(wc).documentId
+        const documentChanged = () => moved() || documentId !== this.where(wc).documentId
         let read: { main: OutlineResult; lines: OutlineLine[] }
         try {
           read = await this.readOutline(s, !!p.fullText)
@@ -2661,12 +2669,13 @@ export class AgentBrowser {
           await this.settle(wc, 1000)
           if (moved()) throw new Error(tx('agentBrowser.documentChanged'))
           if (s.verificationPage) return unread()
+          documentId = this.where(wc).documentId
           read = await this.readOutline(s, !!p.fullText)
         }
-        if (moved()) throw new Error(tx('agentBrowser.documentChanged'))
+        if (documentChanged()) throw new Error(tx('agentBrowser.documentChanged'))
         const { main, lines } = read
         const fit = fitOutline(lines, OUTLINE_BUDGET)
-        const out: any = { url: main.url, title: main.title, text: main.text, elements: fit.shown.map((l) => '  '.repeat(l.depth) + l.line).join('\n'), ...this.popupSaid(s) }
+        const out: any = { url: main.url, documentId, title: main.title, text: main.text, elements: fit.shown.map((l) => '  '.repeat(l.depth) + l.line).join('\n'), ...this.popupSaid(s) }
         if (main.textWindow) out.textWindow = true
         if (fit.up || fit.down) out.omitted = { up: fit.up, down: fit.down }
         if (main.scroll.height > main.scroll.view * 1.2) out.scroll = main.scroll
@@ -2685,13 +2694,15 @@ export class AgentBrowser {
         // the same part of it, and neither they nor an identical text are sent again (agent-page.ts readingChanges).
         const prev = s.outline
         const now = { doc: String(main.doc), shown: fit.shown, all: lines, partial: !!(fit.up || fit.down), scrollY: main.scroll.y, text: main.text }
-        s.outline = { doc: now.doc, lines: new Map(fit.shown.map((l) => [l.ref, l.line])), partial: now.partial, scrollY: now.scrollY, text: now.text }
         const d = p.full ? undefined : readingChanges(prev, now)
         if (d?.unchanged) out.unchanged = true
         // A password manager is always read whole: the lines that changed come without the captions that say which
         // of them is a secret (the server hides by them: server/src/tools/browser.ts).
         else if (d?.few && !vaultHost(main.url)) out.diff = [...d.added.map((l) => `+ ${l}`), ...d.changed.map((l) => `~ ${l}`), ...d.removed.map((l) => `- ${l}`), ...d.text.added.map((l) => `+ texto: «${l}»`), ...(d.text.removed ? [`- ${d.text.removed} línea(s) de texto ya no están`] : [])].join('\n')
         if (p.screenshot) await this.picture(s).then((shot) => (out.screenshot = shot), (e) => (out.screenshotError = String(e?.message ?? e)))
+        if (s.verificationPage) return this.outside(s)
+        if (documentChanged()) throw new Error(tx('agentBrowser.documentChanged'))
+        s.outline = { doc: now.doc, lines: new Map(fit.shown.map((l) => [l.ref, l.line])), partial: now.partial, scrollY: now.scrollY, text: now.text }
         return out
       }
       case 'describe': {
@@ -2873,10 +2884,12 @@ export class AgentBrowser {
           return { ...this.here(s), met: true, waited: Date.now() - start }
         }
         let met = false
+        let measured = this.where(wc)
         // A text that is only inside what the Cofre wrote never «shows»: the wait must not say what a secret is made of.
         const kept = this.cofre(String(p.sessionKey))
         const shows = async (f: WebFrameMain) => (kept.length ? saysText(withoutValues(await this.exec<string>(f, `document.body?.innerText || ''`), kept, ' '), text) : this.exec<boolean>(f, pageScript(textShown, { text })))
         while (!wc.isDestroyed()) {
+          measured = this.where(wc)
           let shown = false
           for (const f of this.frames(wc).slice(0, 12)) {
             if (await shows(f).catch(() => false)) {
@@ -2893,7 +2906,7 @@ export class AgentBrowser {
           s.lastUsed = Date.now()
         }
         if (met) await this.settle(wc, 1500)
-        return { ...this.here(s), met, waited: Date.now() - start }
+        return { ...this.afterObservation(s, measured), met, waited: Date.now() - start }
       }
       case 'find': {
         // browser_find: the text anywhere on the page and its frames, with refs for what can be acted on.
@@ -3243,10 +3256,11 @@ export class AgentBrowser {
         const t = p.ref ? this.target(wc, p.ref) : undefined
         const point = t ? await this.exec<any>(t.frame, pageScript(clickProbe, { ref: t.ref })) : await this.exec<any>(wc.mainFrame, '({x:innerWidth/2,y:innerHeight/2})')
         if (point) await this.pointCursor(s, t?.frame ?? wc.mainFrame, Number(point.x), Number(point.y), false)
+        const measured = this.where(wc)
         const r = await this.exec<any>(t?.frame ?? wc.mainFrame, pageScript(scrollPage, { ref: t?.ref, horizontal, amount: sign * pages }))
         if (r?.missing) throw this.gone(s, t!.ref)
         await sleep(250)
-        return { ...this.here(s), moved: !!r?.moved }
+        return { ...this.afterObservation(s, measured), moved: !!r?.moved }
       }
       case 'back': {
         const s = this.live(String(p.sessionKey))
