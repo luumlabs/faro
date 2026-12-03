@@ -172,7 +172,10 @@ function Card({ item, form, photo = 'wide', order, at, of, message, onRange }: {
 
   const open = () => {
     if (here) reader!.open({ message: message!, ref: item.ref!, card: item, from: button.current })
-    else openExternal(item.url)
+    else {
+      reader?.reserve()
+      openExternal(item.url)
+    }
   }
   const askCard = (e: MouseEvent) => {
     e.stopPropagation()

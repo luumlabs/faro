@@ -61,6 +61,8 @@ export interface ReaderRequest {
 type Form = 'panel' | 'mid' | 'sheet'
 
 interface ReaderApi {
+  /** A source preview may finish after the user selects a different card or changes chats. */
+  reserve: () => AbortSignal
   open: (r: ReaderRequest) => void
   close: () => void
 }
@@ -111,29 +113,41 @@ function writeScale(v: number) {
 export function ReaderHost({ scope, reset, foot, children }: { scope: RefObject<HTMLElement | null>; reset?: unknown; foot?: ReactNode; children: ReactNode }) {
   const [opened, setOpened] = useState<{ req: ReaderRequest; form: Form; key: number; at?: number } | null>(null)
   const keys = useRef(0)
+  const selection = useRef<AbortController | null>(null)
+  const reserve = useCallback(() => {
+    selection.current?.abort()
+    selection.current = new AbortController()
+    return selection.current.signal
+  }, [])
   const back = useRef<HTMLElement | null>(null)
   /** How far down she had read (0…1), to keep her place when the reader changes form. */
   const place = useRef(0)
   const close = useCallback(() => {
+    const closing = reserve()
     setOpened(null)
     const to = back.current
     back.current = null
     requestAnimationFrame(() => {
-      if (to?.isConnected) to.focus({ preventScroll: true })
+      if (!closing.aborted && to && document.contains(to)) to.focus({ preventScroll: true })
     })
-  }, [])
+  }, [reserve])
   const open = useCallback((req: ReaderRequest) => {
+    selection.current?.abort()
     back.current = req.from ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null)
     place.current = 0
     setOpened({ req, form: readerForm(window.innerWidth, layered()), key: ++keys.current })
   }, [])
-  const value = useMemo(() => ({ open, close }), [open, close])
+  const value = useMemo(() => ({ open, close, reserve }), [open, close, reserve])
 
   // Another conversation: the reader of this one closes.
   const first = useRef(true)
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (first.current) first.current = false
     else setOpened(null)
+    return () => {
+      selection.current?.abort()
+      back.current = null
+    }
   }, [reset])
 
   // The panel moves the chat's column aside (a transform: nothing of the thread is laid out again).
@@ -202,6 +216,7 @@ function Reading({ req, form, at, place, foot, onClose }: { req: ReaderRequest; 
     api()
       .get<unknown>(pathOf(req), stop.signal)
       .then((raw) => {
+        if (stop.signal.aborted) return
         const read = readerView(raw)
         if (!read) throw new TypeError()
         if (read.readable || !read.movedToSite) keep(keyOf(req), read)
@@ -405,6 +420,11 @@ function Reading({ req, form, at, place, foot, onClose }: { req: ReaderRequest; 
   const dir = view?.dir ?? req.card.dir
   const canAsk = !!tray && (!!req.source || req.ref >= 0)
   const openOut = () => openExternal(quote ? textFragment(url, quote) : url)
+  const retry = () => {
+    layer.current?.querySelector<HTMLElement>('.rd-title')?.focus({ preventScroll: true })
+    setSlow(false)
+    setAnswer(undefined)
+  }
   const copyUrl = () => void copyText(url).then(setCopied)
   const askArticle = () => {
     if (!canAsk) return
@@ -552,6 +572,9 @@ function Reading({ req, form, at, place, foot, onClose }: { req: ReaderRequest; 
             ) : answer === 'failed' || movedToSite ? (
               <div className="rd-wait">
                 <p role="alert">{movedToSite ? t('articulos.fuenteTrasladada', { site: movedToSite }) : t('articulos.noPudeTraerlo')}</p>
+                {answer === 'failed' && (
+                  <button type="button" className="rd-act rd-out" onClick={retry}>{t('ui.reintentar')}</button>
+                )}
                 <button type="button" className="rd-act rd-out" onClick={() => openExternal(url)}>
                   <ControlArt name="web" />
                   <span>{t('articulos.abrirEnLaWeb')}</span>

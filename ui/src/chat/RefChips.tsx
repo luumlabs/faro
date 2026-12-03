@@ -66,19 +66,22 @@ function showAnswer(message: string, letGo?: () => void) {
 export function RefChips({ refs }: { refs: readonly StoredRef[] }) {
   const reader = useReader()
   const follow = useContext(FollowContext)
-  const go = (r: StoredRef) => {
+  const go = (r: StoredRef, from: HTMLElement) => {
     if ((r.kind === 'card' || r.kind === 'page') && r.ref !== undefined && r.url) {
       const card = { url: r.url, site: r.site ?? '', title: r.title ?? r.site ?? '' }
-      if (reader) reader.open({ message: r.message, ref: r.ref, card, ...(r.kind === 'page' && r.quote ? { find: r.quote } : {}) })
+      if (reader) reader.open({ message: r.message, ref: r.ref, card, from, ...(r.kind === 'page' && r.quote ? { find: r.quote } : {}) })
       else openExternal(r.url)
-    } else if (r.kind === 'answer') showAnswer(r.message, follow?.letGo)
-    else if (r.url) openExternal(r.url)
+    } else {
+      reader?.reserve()
+      if (r.kind === 'answer') showAnswer(r.message, follow?.letGo)
+      else if (r.url) openExternal(r.url)
+    }
   }
   return (
     <ul className="rf-list" aria-label={t('articulos.senalado')}>
       {refs.map((r, i) => (
         <li key={i}>
-          <button type="button" className={`rf rf-${r.kind}`} aria-description={r.kind === 'answer' ? t('articulos.deLaRespuesta') : undefined} onClick={() => go(r)}>
+          <button type="button" className={`rf rf-${r.kind}`} aria-description={r.kind === 'answer' ? t('articulos.deLaRespuesta') : undefined} onClick={(e) => go(r, e.currentTarget)}>
             <Face r={r} />
           </button>
         </li>

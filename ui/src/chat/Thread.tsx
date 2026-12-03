@@ -252,7 +252,7 @@ function SlipWords({ s, peek, titleId }: { s: Source; peek?: Peek; titleId?: str
 }
 
 /** On the phone, a source that does not read in Faro: its slip in a small sheet, with the spyglass that opens it outside. */
-function SourceSheet({ s, peek, onClose }: { s: Source; peek?: Peek; onClose: () => void }) {
+function SourceSheet({ s, peek, from, onClose }: { s: Source; peek?: Peek; from: HTMLElement; onClose: () => void }) {
   const layer = useRef<HTMLDivElement>(null)
   const titleId = useId()
   const done = useRef(onClose)
@@ -260,7 +260,6 @@ function SourceSheet({ s, peek, onClose }: { s: Source; peek?: Peek; onClose: ()
   useEffect(() => {
     const el = layer.current
     const release = el ? holdInertOutside(el) : undefined
-    const before = document.activeElement as HTMLElement | null
     el?.querySelector<HTMLElement>('.src-out')?.focus({ preventScroll: true })
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented || !topModal(el)) return
@@ -271,9 +270,9 @@ function SourceSheet({ s, peek, onClose }: { s: Source; peek?: Peek; onClose: ()
     return () => {
       window.removeEventListener('keydown', onKey)
       release?.()
-      if (before?.isConnected) before.focus({ preventScroll: true })
+      if (document.contains(from)) from.focus({ preventScroll: true })
     }
-  }, [])
+  }, [from])
   return createPortal(
     <div className="src-layer">
       <div className="src-veil" aria-hidden="true" onClick={onClose} />
@@ -312,7 +311,7 @@ export function Sources({ sources }: { sources: Source[] }) {
   const reader = useReader()
   const slipId = useId()
   const [slip, setSlip] = useState<{ i: number; peek?: Peek; at: { left: number; top: number; bottom: number } } | null>(null)
-  const [sheet, setSheet] = useState<{ s: Source; peek?: Peek } | null>(null)
+  const [sheet, setSheet] = useState<{ s: Source; peek?: Peek; from: HTMLElement } | null>(null)
   const [busy, setBusy] = useState(-1)
   const wait = useRef(0)
   const by = useRef<string>('mouse')
@@ -347,15 +346,24 @@ export function Sources({ sources }: { sources: Source[] }) {
     const s = sources[i]!
     hide()
     const finger = by.current === 'touch'
-    if (!reader || !s.from) return openExternal(s.url)
+    if (!reader) return openExternal(s.url)
+    const selected = reader.reserve()
+    if (!s.from) return openExternal(s.url)
     // On the phone what does not read here is said first (its slip in a small sheet); on the Mac the reader finds out
     // and opens it outside, as a card's.
     let peek: Peek | undefined
     if (finger) {
       setBusy(i)
-      peek = await peekFor(s)
-      setBusy(-1)
-      if (!peek?.readable) return setSheet({ s, peek })
+      const settled = () => setBusy(-1)
+      selected.addEventListener('abort', settled, { once: true })
+      try {
+        peek = await peekFor(s)
+      } finally {
+        selected.removeEventListener('abort', settled)
+      }
+      if (selected.aborted || !document.contains(el)) return
+      settled()
+      if (peek && !peek.readable) return setSheet({ s, peek, from: el })
     }
     reader.open({ message: s.from, ref: -1, source: s.url, card: { url: s.url, site: s.site, title: peek?.title ?? s.title ?? s.site, ...articleDates(peek ?? {}), ...(peek?.minutes ? { minutes: peek.minutes } : {}) }, from: el })
   }
@@ -417,7 +425,7 @@ export function Sources({ sources }: { sources: Source[] }) {
           </div>,
           document.body,
         )}
-      {sheet && <SourceSheet s={sheet.s} peek={sheet.peek} onClose={() => setSheet(null)} />}
+      {sheet && <SourceSheet s={sheet.s} peek={sheet.peek} from={sheet.from} onClose={() => setSheet(null)} />}
     </div>
   )
 }

@@ -5,7 +5,7 @@ import { createElement, useRef, type ReactNode } from 'react'
 import { keyAnswer } from '../src/components/approval-model.ts'
 import { MODAL_SELECTOR, typingIn } from '../src/components/permission-model.ts'
 import { FakeElement, FakeEvent, installDom, settle } from './support/dom.ts'
-import { load } from './support/render.ts'
+import { load, STAND_INS } from './support/render.ts'
 
 /*
  * The reader and the tray running in a page, with react-dom's client (support/dom.ts): what a static render cannot show.
@@ -40,16 +40,23 @@ const view = {
 const g = globalThis as Record<string, unknown>
 g.window = {}
 g.location = { search: '', hash: '', href: 'http://127.0.0.1/' }
-const { ReaderHost, useReader, Tray, togglePick, clearPicks, picksNow } = await load<{
+const { ReaderHost, useReader, Tray, Sources, RefChips, togglePick, clearPicks, picksNow } = await load<{
   ReaderHost: Comp
+  Sources: Comp
+  RefChips: Comp
   useReader: () => Opened | undefined
   Tray: Comp
   togglePick: (p: { message: string; ref: number; url: string; site: string; title: string }) => number
   clearPicks: () => void
   picksNow: () => { list: unknown[] }
 }>('test/support/lector-y-bandeja.ts', {
+  'api/platform.ts': STAND_INS['api/platform.ts'] + 'export const mobileLayout = () => false, parseMoney = () => undefined',
+  'api/asks.ts': STAND_INS['api/asks.ts'] + 'export const answerAsk = () => {}, openCreatedAgent = () => {}, pendingNow = () => false',
   'api/store.ts': `
-    export const api = () => ({ get: async () => globalThis.__view, holdMedia: async () => '' })
+    const unused = () => { throw new Error('unexpected chat action in a reader test') }
+    export { unused as dropLocal, unused as loadMessages, unused as refreshState, unused as sendCode,
+      unused as sendMessage, unused as setHandoffs, unused as steerQueuedMessage, unused as toast }
+    export const api = () => ({ get: async (path) => globalThis.__readerGet ? globalThis.__readerGet(path) : globalThis.__view, holdMedia: async () => '' })
     export const getState = () => ({ connectionEpoch: 0 })
     export const useStore = (pick) => pick ? pick({ connectionEpoch: 0, conn: 'online', versions: {} }) : {}
     export const store = { get: () => ({}), set: () => {}, subscribe: () => () => {} }
@@ -226,4 +233,61 @@ test('the minutes left stay on one line: where the buttons leave too little room
   assert.ok(Number(narrow[1]) >= 100, 'room enough for the longest phrase, or the short one')
   assert.match(narrow[2]!, /\.rd-left-long \{[^}]*clip: rect\(0 0 0 0\)/)
   assert.match(narrow[2]!, /\.rd-left-short \{[^}]*display: inline/)
+})
+
+
+test('a slow source tap cannot open over the article selected afterwards', async (t) => {
+  const source = { url: 'https://slow.example/story', site: 'slow.example', from: 'msg_slow_source' }
+  const ref = { kind: 'card', message: 'msg_second_choice', ref: 0, url: view.url, site: view.site, title: view.title }
+  let finish: (v: unknown) => void
+  const pending = new Promise(resolve => { finish = resolve })
+  const requests: string[] = []
+  g.__readerGet = (path: string) => {
+    requests.push(path)
+    return path.includes('/peek/') ? pending : path.includes('/source/') ? { ...view, ...source, title: 'Late source' } : view
+  }
+  t.after(() => { delete g.__readerGet })
+  const { host } = await mount(t, [
+    createElement(Sources as never, { key: 'source', sources: [source] }),
+    createElement(RefChips as never, { key: 'ref', refs: [ref] }),
+  ])
+  const first = host.querySelector('.src')!
+  first.dispatchEvent(new FakeEvent('pointerdown', { bubbles: true, pointerType: 'touch' }))
+  first.dispatchEvent(new FakeEvent('click', { bubbles: true, detail: 1 }))
+  await settle()
+  assert.ok(requests.some(path => path.includes('/peek/')), 'the first touch is waiting for its source')
+  const second = host.querySelector('.rf-card')!
+  second.dispatchEvent(new FakeEvent('click', { bubbles: true, detail: 1 }))
+  await settle()
+  assert.equal(host.querySelector('.rd-title')?.textContent, view.title)
+  assert.equal(first.getAttribute('aria-busy'), null, 'the superseded chip stops waiting immediately')
+  finish!({ v: 1, ...source, readable: true })
+  await settle()
+  assert.equal(host.querySelector('.rd-title')?.textContent, view.title)
+  assert.ok(!requests.some(path => path.includes('/source/')), 'a superseded selection never starts reading')
+  esc(host.querySelector('.rd-title')!)
+  await settle()
+  assert.equal(dom.document.activeElement, second, 'touch also returns to the exact reference that opened the reader')
+})
+
+test('a failed source read retries the same URL without leaving the article', async (t) => {
+  let attempts = 0
+  const paths: string[] = []
+  g.__readerGet = (path: string) => {
+    paths.push(path)
+    if (++attempts === 1) throw new Error('publisher unavailable')
+    return view
+  }
+  t.after(() => { delete g.__readerGet })
+  const { host, open } = await mount(t)
+  await open({ message: 'msg_retry_source' })
+  assert.ok(host.querySelector('[role="alert"]'))
+  const retry = host.querySelectorAll('button').find(b => b.textContent === 'Reintentar')
+  assert.ok(retry)
+  retry.dispatchEvent(new FakeEvent('click', { bubbles: true, detail: 1 }))
+  await settle()
+  assert.equal(host.querySelector('.rd-title')?.textContent, view.title)
+  assert.ok(!host.querySelector('[role="alert"]'))
+  assert.equal(dom.document.activeElement, host.querySelector('.rd-title'))
+  assert.deepEqual(paths, ['/api/reader/msg_retry_source/0', '/api/reader/msg_retry_source/0'])
 })
