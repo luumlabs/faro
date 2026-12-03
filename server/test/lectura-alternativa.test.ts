@@ -285,3 +285,30 @@ test('un enlace de buscador a una guía, incluso con tracking o una redirección
   assert(!reads.some(url => url.includes('?')))
   assert.doesNotMatch(result.content, /Lectura profunda|unrelated unverified chapter/i)
 })
+
+test('las fichas, los enlaces y el pasaje usan el capítulo verificado antes y después de recuperar la búsqueda', async t => {
+  const { officialDocs } = await import('../src/tools/official-docs.ts')
+  const base = 'https://support.apple.com/guide/safari/'
+  const indexUrl = base + 'cpsh003/27.0/mac/27'
+  const stable = base + 'cpsh003/mac'
+  const final = base + 'keyboard-shortcuts-cpsh003/mac'
+  const body = '<html lang="en"><head><link rel="canonical" href="' + final + '"></head><body>' +
+    '<select id="version-dropdown"><option selected data-direct-url="' + indexUrl + '"></option></select>' +
+    '<div id="article-section"><body id="cpsh003"><h1>Keyboard shortcuts</h1>' +
+    '<p>To select the next tab from the keyboard, press the indicated keys while the Safari window is active.</p></body></div></body></html>'
+  const { reads } = providers(t, [], { [stable]: { to: final }, [final]: { body } })
+  t.mock.method(officialDocs, 'search', async () => [{ title:'Keyboard shortcuts', url:indexUrl, snippet:'Keyboard shortcuts', source:'official-docs:apple' }])
+  const parameters = { query: 'Safari keyboard shortcuts', domains: ['support.apple.com'], focus: 'reference' as const, scale: 'quick' as const, extractTop: 1 }
+  let checkpoint: import('../src/tools/research-snapshot.ts').ResearchSnapshot | undefined
+  const first = await runWebResearch(parameters, { recovery: { save: value => { checkpoint = structuredClone(value) } } })
+  assert.equal(checkpoint?.readings[0]?.requestedUrl, indexUrl)
+  assert.equal(checkpoint?.readings[0]?.url, final)
+  const second = await runWebResearch(parameters, { recovery: { previous: checkpoint!, save() {} } })
+  for (const receipt of [first, second]) {
+    assert.deepEqual(receipt.urls, [final])
+    assert.deepEqual(receipt.hits.map(hit => hit.url), [final])
+    assert(receipt.content.includes(final) && !receipt.content.includes(indexUrl))
+    assert.match(receipt.content, /select the next tab/i)
+  }
+  assert.equal(reads.filter(url => url === final).length, 1)
+})

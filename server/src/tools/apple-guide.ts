@@ -101,7 +101,7 @@ export function appleGuidePassage(html: string, finalUrl: string, target: GuideT
       }
       if (!topic) return
       if (!prose && proseTags.has(tag)) prose = depth
-      if (tag === 'a') link = depth
+      if (tag === 'a') { link = depth; content.push(' ') }
       if (tag === 'h1' && !title) heading = depth
       if (block.has(tag) || /^h[1-6]$/.test(tag)) content.push('\n')
       if (tag === 'td' || tag === 'th') content.push(' ')
@@ -118,7 +118,7 @@ export function appleGuidePassage(html: string, finalUrl: string, target: GuideT
       if (depth === heading) heading = 0
       if (depth === selector) selector = 0
       if (depth === prose) prose = 0
-      if (depth === link) link = 0
+      if (depth === link) { link = 0; content.push(' ') }
       depth--
     },
   })

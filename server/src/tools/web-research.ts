@@ -1282,7 +1282,7 @@ export function fuseAndRank(
 
 const SKIP_DEEP_FETCH = /\.(pdf|zip|dmg|pkg|exe|mp4|mp3|mov|png|jpg|jpeg|webp|gif)(?:[?#]|$)|news\.google\.com\/rss\/articles\/|youtube\.com\/watch|youtu\.be\/|reddit\.com\/r\/[^/]+\/comments\//i
 
-interface ReadPage { url: string; title: string; excerpt: string; question?: number }
+interface ReadPage { url: string; title: string; excerpt: string; question?: number; requestedUrl?: string }
 interface PageReadings {
   pages: ReadPage[]
   missed: Map<string, string>
@@ -1355,7 +1355,7 @@ async function extractTopPages(hits: SearchHit[], count: number, questions: Read
     const question = questions[reading.question]
     if (rank < 0 || !question || !question.accept(reading.requestedUrl) || !question.accept(reading.url) ||
       (multiple && !passageMentionsQuestion(reading.excerpt, question))) continue
-    const page = {url:reading.url, title:reading.title, excerpt:reading.excerpt, question:reading.question}
+    const page = {url:reading.url, title:reading.title, excerpt:reading.excerpt, question:reading.question, requestedUrl:reading.requestedUrl}
     pages.set(canonicalUrlKey(page.url), {rank, page})
     finished.add(reading.requestedUrl)
     covered.add(reading.question)
@@ -1418,7 +1418,7 @@ async function extractTopPages(hits: SearchHit[], count: number, questions: Read
           const existing = pages.get(key)
           if (!existing || next.rank < existing.rank) {
             journal?.read(next.hit.url, page, questionIndex)
-            pages.set(key, { rank: next.rank, page })
+            pages.set(key, { rank: next.rank, page: { ...page, requestedUrl: next.hit.url } })
           }
         })
         .finally(() => { pending.delete(next.host); pendingQuestions.delete(questionIndex) })
@@ -1953,8 +1953,20 @@ export async function runWebResearch(
     : { pages: [], missed: new Map<string, string>() }
   ctx.signal?.throwIfAborted()
 
+  // Keep the index address in the recovery journal. Once a guide has been read, give every client its verified citation.
+  const guideCitations = new Map<string, string>()
+  for (const page of readings) {
+    if (page.requestedUrl && isAppleGuide(page.url)) guideCitations.set(page.requestedUrl, page.url)
+  }
+  const displayed = new Set<string>()
+  const results = ranked.flatMap(hit => {
+    const url = guideCitations.get(hit.url) ?? hit.url
+    if (displayed.has(url)) return []
+    displayed.add(url)
+    return [hit.url === url ? hit : { ...hit, url }]
+  })
   const sections: string[] = []
-  const metaHeader = `[escala: ${scale} · foco: ${focus}${recency !== 'any' ? ` · ventana: ${recency}` : ''} · fuentes: ${[...evidenceProviders].join(', ') || 'web'} · ${ranked.length} ${ranked.length === 1 ? 'resultado' : 'resultados'}]`
+  const metaHeader = `[escala: ${scale} · foco: ${focus}${recency !== 'any' ? ` · ventana: ${recency}` : ''} · fuentes: ${[...evidenceProviders].join(', ') || 'web'} · ${results.length} ${results.length === 1 ? 'resultado' : 'resultados'}]`
   sections.push(metaHeader)
   if (incompleteDiscovery) sections.push(recoveryNote)
   if (partialRedditNote && ranked.some(h => h.redditEvidence)) sections.push(partialRedditNote)
@@ -1995,7 +2007,7 @@ export async function runWebResearch(
   if (synthesis) {
     const label = `Resumen del proveedor ${synthesis.source}\n`
     const room = remaining - heading.length - 2
-    const citation = ranked.map(hit => formatHit({ ...hit, snippet: '' }, missed.get(hit.url)).length)
+    const citation = results.map(hit => formatHit({ ...hit, snippet: '' }, missed.get(hit.url)).length)
       .find(size => size <= room) ?? 0
     // Keep room for a source and avoid turning a partial URL into a different citation.
     const limit = room - citation - label.length - 2
@@ -2014,7 +2026,7 @@ export async function runWebResearch(
 
   remaining -= heading.length + 2
   const listings: string[] = []
-  for (const hit of ranked) {
+  for (const hit of results) {
     const status = missed.get(hit.url)
     let line = formatHit(hit, status)
     if (line.length > remaining) line = formatHit({ ...hit, snippet: '' }, status)
@@ -2026,11 +2038,11 @@ export async function runWebResearch(
   if (allReadings) sections.push(allReadings)
   const content = sections.join('\n\n')
 
-  const allUrls = searchUrlsOf([...ranked.map((h) => h.url), ...extracted.map((p) => p.url)])
+  const allUrls = searchUrlsOf([...results.map((h) => h.url), ...extracted.map((p) => p.url)])
   return {
     content,
     urls: allUrls,
-    hits: ranked,
+    hits: results,
     sourcesUsed: [...sourcesUsed],
     ...(incompleteDiscovery ? {limited: true} : {}),
     redditStatus,
