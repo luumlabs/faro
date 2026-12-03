@@ -6,7 +6,7 @@
 
 ## Seguimiento paso a paso
 
-**Paso actual C5.1.** Auditar qué fuentes llegan al chat cuando se pide una edición concreta. El caso original es una búsqueda sobre accesibilidad en iPadOS 18 que incluyó fuentes sobre las versiones 15 y 27. C4 terminó con la comprobación de las fichas de productos en los paquetes firmados de la versión 2612031745.
+**Paso actual C5.1.** Auditar qué fuentes llegan al chat cuando se pide una edición concreta. El caso original es una búsqueda sobre cómo abrir dos apps en Split View en iPadOS 18 que incluyó fuentes sobre las versiones 15 y 27. C4 terminó con la comprobación de las fichas de productos en los paquetes firmados de la versión 2612031745.
 
 Una casilla marcada significa que existe la prueba indicada. Para cada cambio, reproducir el fallo, corregirlo y pedir a un juez independiente que repita el caso. Si el juez encuentra un contraejemplo, reabrir ese mismo paso. Las áreas de la tabla posterior conservan sus números para poder consultar el alcance original.
 
