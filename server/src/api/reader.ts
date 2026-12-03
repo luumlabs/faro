@@ -4,6 +4,7 @@ import { domainToUnicode } from 'node:url'
 import type { App } from '../app.ts'
 import type { Message } from '../agents/conversations.ts'
 import type { OutsideArticle, ReaderBlock, ReaderView, Run } from '../../../shared/articles.ts'
+import { sameArticleAddress, siteName } from '../services/link-preview.ts'
 import { ARTICLE, locate, plainOf, type ArticleDoc, type ArticleFacts } from '../services/article.ts'
 import { linkByRef, webAddress, type LinkCard } from '../tools/visual-schema.ts'
 import { VISUAL_MAX_PIXELS } from '../tools/visual-media.ts'
@@ -102,22 +103,9 @@ export function readerRoutes(app: App) {
   ]
 }
 
-/** A normal HTTPS upgrade, a tracking tag or a trailing slash can lead to the same document.
- * A different article or edition must not lend its content to the original citation. */
 function movedArticle(original: string, final: string | undefined): OutsideArticle | undefined {
-  if (!final || original === final) return
-  const normalize = (url: URL) => {
-    url.hash = ''
-    url.pathname = url.pathname.replace(/\/+$/, '') || '/'
-    for (const key of [...url.searchParams.keys()]) if (/^utm_/i.test(key)) url.searchParams.delete(key)
-    url.searchParams.sort()
-    return url.href
-  }
-  const asked = new URL(original), arrived = new URL(final)
-  if (asked.protocol === 'http:' && arrived.protocol === 'https:' && !asked.port) asked.protocol = 'https:'
-  const otherSection = arrived.hash && asked.hash && arrived.hash !== asked.hash
-  if (!otherSection && normalize(asked) === normalize(arrived)) return
-  return { v: 1, readable: false, url: original, movedToSite: siteOf(final) }
+  if (!final || sameArticleAddress(original, final)) return
+  return { v: 1, readable: false, url: original, movedToSite: siteName(final) }
 }
 
 /** The article of card `ref` of the visual on message `messageId`, for her reader; a UserError when it is not there. */

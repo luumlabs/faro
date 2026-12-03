@@ -359,6 +359,23 @@ export function siteName(url: string): string {
   }
 }
 
+/** A normal HTTPS upgrade, a tracking tag or a trailing slash can lead to the same document.
+ * A different article or edition must not lend its content to the original citation. */
+export function sameArticleAddress(original: string, final: string): boolean {
+  if (original === final) return true
+  const normalize = (url: URL) => {
+    url.hash = ''
+    url.pathname = url.pathname.replace(/\/+$/, '') || '/'
+    for (const key of [...url.searchParams.keys()]) if (/^utm_/i.test(key)) url.searchParams.delete(key)
+    url.searchParams.sort()
+    return url.href
+  }
+  const asked = new URL(original), arrived = new URL(final)
+  if (asked.protocol === 'http:' && arrived.protocol === 'https:' && !asked.port) asked.protocol = 'https:'
+  const otherSection = arrived.hash && asked.hash && arrived.hash !== asked.hash
+  return !otherSection && normalize(asked) === normalize(arrived)
+}
+
 export interface PageWords {
   title?: string
   description?: string
@@ -649,7 +666,11 @@ export class LinkPreviews {
         .then((preview) => {
           // An unavailable publisher must not erase the only readable copy of an older article.
           if (kept?.legacyArticleDates && (!preview.ok || !preview.facts)) return kept
-          if (o.keep !== false && !flightSignal.aborted && era === this.era) this.keep(key, preview)
+          if (o.keep !== false && !flightSignal.aborted && era === this.era) {
+            // A redirect can disappear on the next opening. Keep the destination at its own address.
+            const canonical = kind === 'page' && preview.ok && !sameArticleAddress(url, preview.final)
+            this.keep(canonical ? 'page ' + preview.final : key, preview)
+          }
           return preview
         })
         .finally(() => {
@@ -720,6 +741,8 @@ export class LinkPreviews {
       if (typeof k.final !== 'string' || !URL.canParse(k.final) || !/^https?:\/\//i.test(k.final)) return undefined
       // One kept before articles were read (v1) is read again, once.
       if ((k.v !== 3 && k.v !== 4) || this.now() - k.at > (k.ok && !k.unread && k.facts?.kind !== 'product' ? KEEP_MS : KEEP_FAILED_MS)) return undefined
+      // Older releases could store a different publisher's page at the address of a temporary redirect.
+      if (key.startsWith('page ') && !sameArticleAddress(key.slice(5), k.final)) return undefined
       // What is kept is checked again as it is read: a file changed on disk is never served as a picture.
       const image = k.image ? cleanImage(readFileSync(this.file(key, '.img'))) : undefined
       const preview: Preview = { final: k.final, ok: k.ok, title: k.title, description: k.description, image }

@@ -309,3 +309,27 @@ test('a citation never takes the dates or body of another publisher or edition a
     }
   }
 })
+
+
+test('a temporary redirect that ends is recovered without clearing the preview cache', async () => {
+  const other = 'https://archive.example/different-article'
+  const redirects: Record<string, string> = { [DAILY]: other }
+  const { app, agent, calls } = scene({ redirects })
+  const get = await api(app)
+  const chat = app.conversations.create(agent.id)
+  const found = step(app, chat.id, 'web_fetch', 'Fuente ' + DAILY)
+  const peekPath = '/api/reader/peek/' + found.id + q(DAILY)
+  assert.equal((await get(peekPath)).json.movedToSite, 'archive.example')
+  assert.equal((await app.previews.article(other))?.finalUrl, other)
+  assert.equal(calls.includes(other), false, 'the destination is available from its own cache entry')
+  delete redirects[DAILY]
+  const before = calls.filter(u => u === DAILY).length
+  const recovered = await get('/api/reader/source/' + found.id + q(DAILY))
+  assert.equal(recovered.json.readable, true)
+  assert.equal(recovered.json.url, DAILY)
+  assert.equal(recovered.json.published, '2026-11-14T07:30:00.000Z')
+  const next = await get(peekPath)
+  assert.equal(next.json.readable, true)
+  assert.equal(next.json.movedToSite, undefined)
+  assert.equal(calls.filter(u => u === DAILY).length, before + 1)
+})
