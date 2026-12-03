@@ -854,3 +854,31 @@
     justify-content: flex-end;
   }
 }
+
+
+/* A held page uses the same stage, input fence and return controls in the top layer. */
+:is(.live-turn, .ask.handoff):popover-open {
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  min-height: 0;
+  margin: 0;
+  padding: max(var(--safe-top), 8px) max(var(--safe-right), 8px) max(var(--safe-bottom), 8px) max(var(--safe-left), 8px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 0;
+  border-radius: 0;
+  color: var(--ink);
+  background: var(--paper);
+  animation: none;
+}
+:is(.live-turn, .ask.handoff):popover-open .live-head.stuck {
+  top: 0;
+  margin: 0;
+  background: var(--paper);
+}
+:is(.live-turn, .ask.handoff):popover-open .live-stage.phone { margin: 0; }

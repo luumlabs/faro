@@ -7,6 +7,7 @@ import { haptic, mobileLayout } from '../api/platform.ts'
 import { api, getState, useStore } from '../api/store.ts'
 import { visible } from '../components/approval-words.ts'
 import { computerSrc, FrameFence, livePlace, liveRoom, liveSite, lowersKeyboard, NativeSession, ownSentence, pageMoved, RemoteInput, resetKeys, returnBrowser, takeBrowser, viewportSize, type FenceFrame, type InputScope, type LiveSurface, type NativeEvent, type NativeView, type RemoteEvent } from '../components/chat/live.ts'
+import { holdInertOutside, topModal } from '../components/inert.ts'
 import { siteLabel, siteParts } from '../components/site.ts'
 import { t } from '../i18n/index.ts'
 import { FollowContext } from './follow.ts'
@@ -584,6 +585,61 @@ export function useLiveRoom(box: RefObject<HTMLElement | null>, on: boolean): CS
   return !on || room === undefined ? undefined : ({ '--live-room': `${room}px` } as CSSProperties)
 }
 
+/** Promote the existing handoff, including its site and return button, without replacing the input surface. */
+function useExpandedBrowser(box: RefObject<HTMLDivElement | null>, available: boolean, controlId: string | undefined, conversationId: string) {
+  const [expanded, setExpanded] = useState(false)
+  const trigger = useRef<HTMLButtonElement>(null)
+  useLayoutEffect(() => {
+    if (!expanded) return
+    const panel = box.current?.closest<HTMLElement>('.live-turn, .ask.handoff')
+    if (!available || !panel?.showPopover) {
+      setExpanded(false)
+      return
+    }
+    const role = panel.getAttribute('role')
+    panel.setAttribute('popover', 'manual')
+    panel.setAttribute('role', 'dialog')
+    panel.setAttribute('aria-modal', 'true')
+    panel.setAttribute('data-modal', '')
+    const opener = trigger.current
+    panel.showPopover()
+    const release = holdInertOutside(panel)
+    // Tapping a button in iOS WebKit need not focus it. Place VoiceOver and hardware keys inside the dialog.
+    opener?.focus({ preventScroll: true })
+    const close = () => setExpanded(false)
+    const key = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.isComposing && topModal(panel)) {
+        event.preventDefault()
+        event.stopPropagation()
+        close()
+      }
+    }
+    const left = () => { if (unseen()) close() }
+    window.addEventListener('keydown', key, true)
+    listenSeen(left)
+    return () => {
+      unlistenSeen(left)
+      window.removeEventListener('keydown', key, true)
+      release()
+      if (panel.isConnected && panel.matches(':popover-open')) panel.hidePopover()
+      panel.removeAttribute('popover')
+      panel.removeAttribute('data-modal')
+      panel.removeAttribute('aria-modal')
+      if (role) panel.setAttribute('role', role)
+      else panel.removeAttribute('role')
+      // WebKit temporarily hides the panel while removing it from the top layer.
+      // Let the inline layout return before focusing the control that opened it.
+      requestAnimationFrame(() => {
+        if (!unseen() && opener?.isConnected && !opener.closest('[inert]') && !panel.matches(':popover-open')) {
+          opener.focus({ preventScroll: true })
+        }
+      })
+    }
+  }, [box, expanded, available])
+  useEffect(() => () => setExpanded(false), [controlId, conversationId])
+  return { expanded, trigger, toggle: () => setExpanded(value => !value) }
+}
+
 export interface StageHandle {
   /** Drops whatever of hers was still on its way (before the window is given back). */
   cancel: () => void
@@ -602,6 +658,8 @@ export function BrowserStage({ conversationId, controlId, busy, handle }: { conv
   const seen = useOnScreen(box)
   const held = useStore((s) => !!heldWhy(s.control, conversationId))
   const online = useStore((s) => s.conn === 'online')
+  const canExpand = phone && held && online && typeof HTMLElement.prototype.showPopover === 'function'
+  const space = useExpandedBrowser(box, canExpand, controlId, conversationId)
   const focus = useStore((s) => s.focus[conversationId])
   const rewatch = useBrowserWatch(conversationId, seen, held)
   const incoming = useStore((s) => s.frames[conversationId])
@@ -758,6 +816,9 @@ export function BrowserStage({ conversationId, controlId, busy, handle }: { conv
         </p>
         {held && (
           <div className="live-tools" role="group" aria-label={t('chat.vivoHerramientas')}>
+            {canExpand && <button ref={space.trigger} type="button" className="link" aria-pressed={space.expanded} onClick={space.toggle}>
+              {space.expanded ? t('chat.vivoVolverAlChat') : t('visual.pantallaCompleta')}
+            </button>}
             <button type="button" className="link" disabled={!ready} onPointerDown={keep} onClick={() => input.send({ t: 'nav', action: 'back' })}>
               {t('chat.vivoAtras')}
             </button>

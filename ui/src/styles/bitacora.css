@@ -832,20 +832,22 @@
 .reconnect-status {
   position: fixed;
   z-index: 95;
-  top: calc(var(--safe-top) + 12px);
+  top: calc(var(--safe-top) + 6px);
   left: 50%;
   transform: translateX(-50%);
   width: max-content;
   max-width: calc(100% - 32px);
-  padding: 10px 16px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-m);
+  padding: 4px 10px;
+  font: var(--t-small);
+  color: var(--ink-soft);
+  border: 1px solid var(--line);
+  border-radius: 16px;
   background: var(--paper-raised);
-  box-shadow: 0 4px 18px rgb(var(--shade) / 0.1);
+  box-shadow: 0 1px 4px rgb(var(--shade) / 0.06);
 }
 .reconnect-status [role='status'], .reconnect-actions {
   display: flex;
-  gap: 10px;
+  gap: 6px;
   align-items: center;
   justify-content: center;
 }

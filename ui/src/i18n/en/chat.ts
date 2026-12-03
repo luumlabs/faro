@@ -763,6 +763,7 @@ export default {
   vivoEscribeAqui: 'Type on the page',
   vivoPagina: 'The page, live',
   vivoVentana: 'Your Mac’s window, live',
+  vivoVolverAlChat: 'Back to chat',
   vivoHerramientas: 'On the page',
   vivoAtras: 'Back',
   vivoRecargar: 'Reload',

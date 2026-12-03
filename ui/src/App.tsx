@@ -385,7 +385,7 @@ export function App() {
       </div>
       {reconnecting && (
         <div className="reconnect-status">
-          <div role="status"><Lighthouse size={28} working /><span>{t('ui.reconectando')}</span></div>
+          <div role="status"><Lighthouse size={18} working /><span>{t('ui.reconectando')}</span></div>
           {stalled && <div className="reconnect-actions">
             <button type="button" className="btn" onClick={retry}>{t('ui.reintentar')}</button>
             <OtherMac onLeave={leave} />
