@@ -54,6 +54,8 @@ export function releasePassage(target: Release, topic: string, title: string, ur
   const text = body.slice(0, 120_000)
   const scoped: string[][] = []
   let section: string[] | undefined
+  let editionHeading = 0
+  let nearestHeading = 0
   const newSection = () => { section = []; scoped.push(section) }
   if (source === 'match') newSection()
   // A version in a link target or a menu of editions is insufficient evidence for the surrounding instructions.
@@ -61,13 +63,25 @@ export function releasePassage(target: Release, topic: string, title: string, ur
   for (const line of text.split(/\n+|(?<=[.!?])\s+(?=[\p{Lu}\d])/u)) {
     const words = line.trim()
     if (!words) continue
+    const level = /^(#{1,6})\s/.exec(words)?.[1]?.length ?? 0
+    if (level) {
+      nearestHeading = level
+      if (editionHeading && level <= editionHeading) {
+        section = undefined
+        editionHeading = 0
+      }
+    }
     const observed = releases(words.replace(link, ' '))
     const version = relevance(observed, target)
     if (version === 'mixed' || version === 'other' || (observed.length && version === 'unknown')) {
       section = undefined
+      editionHeading = 0
       continue
     }
-    if (version === 'match' && !section) newSection()
+    if (version === 'match') {
+      if (!section) newSection()
+      if (!editionHeading) editionHeading = nearestHeading
+    }
     if (section) section.push(words)
   }
   const wanted = matchedPassageTerms(detail, detail).size

@@ -25,6 +25,11 @@ test('bind the edition to its named product and respect a requested minor versio
 test('only the matching part of a multi-edition article reaches the reader', () => {
   const article = steps + ' On iPadOS 27 select the window controls and resize both apps.'
   assert.equal(releasePassage(target, topic, 'iPad Multitasking', address, article, 1000), steps)
+  const sections = ['## iPad multitasking', '### iPadOS 18', steps, '#### Keyboard', 'The keyboard can also select the second app.',
+    '## Related articles', '[Default PDF app in iPadOS 26](https://manual.example/pdf)', 'Updated yesterday.'].join('\n')
+  const passage = releasePassage(target, topic, 'iPad multitasking', address, sections, 1000)!
+  assert.match(passage, /The keyboard can also/)
+  assert.doesNotMatch(passage, /Related articles|PDF|yesterday/)
   assert.equal(releasePassage(target, topic, title, address, 'On macOS 15 open two apps in Split View by holding the green button on the Mac window.', 1000), undefined)
   assert.equal(releasePassage(target, topic, title, address, 'On iPadOS 27 the window controls now let you open two apps side by side.', 1000), undefined)
 })
