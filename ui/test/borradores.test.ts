@@ -316,3 +316,15 @@ test('selecting an unsent draft preserves its delivery receipt and rejects broke
   d.releaseUnsent('owner', words, 'retry')
   assert.equal(d.readEntry('trunk', false, 'owner'), undefined)
 })
+
+test('moving the caret in one saved draft does not read drafts from other rooms', () => {
+  const { s, d } = setup()
+  for (let i = 0; i < 15; i++) d.writeDraft('room' + i, false, 'Muestras de pigmentos.')
+  d.flushDrafts()
+  d.readDraft('room0')
+  const reads: string[] = []
+  const get = s.getItem.bind(s)
+  s.getItem = key => { reads.push(key); return get(key) }
+  for (let i = 0; i < 10; i++) d.selectDraft('room0', false, 'room0', 'Muestras de pigmentos.', { start: i, end: i, direction: 'none' })
+  assert.deepEqual([...new Set(reads.filter(key => key.startsWith('faro.draft.')))], ['faro.draft.room0'])
+})

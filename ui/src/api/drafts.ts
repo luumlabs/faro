@@ -150,9 +150,15 @@ export function createDrafts(opts: {
       return
     }
     const v: Stored = { t: text, at, ...(selection && { selection }), ...(owner !== id && { owner }), ...(unsent && { unsent }) }
+    storeEntry(id, v, true)
+  }
+
+  function storeEntry(id: string, v: Stored, prune: boolean) {
+    const s = store()
     if (!s) {
       memory.set(id, v)
-      return sweep(null)
+      if (prune) sweep(null)
+      return
     }
     try {
       s.setItem(PREFIX + id, JSON.stringify(v))
@@ -167,9 +173,9 @@ export function createDrafts(opts: {
         memory.set(id, v)
       }
     }
-    try {
-      sweep(s)
-    } catch {}
+    if (prune) {
+      try { sweep(s) } catch {}
+    }
   }
 
   function readEntry(id: string | null | undefined, incognito = false, owner = id): Stored | undefined {
@@ -212,7 +218,8 @@ export function createDrafts(opts: {
     if (old?.start === selection.start && old.end === selection.end && old.direction === selection.direction) return
     const edit = pending.get(id)
     if (edit) edit.selection = selection
-    else persist(id, entry.t, entry.owner ?? id, entry.unsent, selection, entry.at)
+    // A range changes no text, age or membership. Moving the caret never scans other drafts.
+    else storeEntry(id, { ...entry, selection }, false)
   }
 
   function writeDraft(id: string | null | undefined, incognito: boolean, text: string, owner = id) {
