@@ -1,5 +1,5 @@
 import { getJson, postWithRetry, readSSE, errorMessage } from './http.ts'
-import { ProviderError, refusedReply, busyInStream, type ChatMessage, type ChatRequest, type Provider, type StreamEvent, type ToolCall, type Usage } from './types.ts'
+import { isTokenCount, measuredCacheRead, ProviderError, refusedReply, busyInStream, type ChatMessage, type ChatRequest, type Provider, type StreamEvent, type ToolCall, type Usage } from './types.ts'
 import { noteProviderResponse } from '../services/model-usage-state.ts'
 
 /*
@@ -113,7 +113,19 @@ export async function* anthropicChat(req: ChatRequest, cfg: { apiKey?: string; b
   if (!res.body) throw new ProviderError('Respuesta vacía de Anthropic')
 
   const blocks: any[] = []
-  const usage: Usage = { input: 0, output: 0, cachedInput: 0 }
+  const usage: Usage = { input: 0, output: 0, cachedInput: 0, cacheWrite: 0 }
+  let freshInput: number | undefined
+  let reportedCached: number | undefined
+  const readUsage = (u: any) => {
+    if (!u) return
+    if (isTokenCount(u.input_tokens)) freshInput = u.input_tokens
+    if (isTokenCount(u.cache_read_input_tokens)) reportedCached = u.cache_read_input_tokens
+    if (isTokenCount(u.cache_creation_input_tokens)) usage.cacheWrite = u.cache_creation_input_tokens
+    if (isTokenCount(u.output_tokens)) usage.output = u.output_tokens
+    usage.cachedInput = reportedCached ?? 0
+    usage.input = (freshInput ?? 0) + usage.cachedInput + (usage.cacheWrite ?? 0)
+    usage.cacheReadReported = freshInput !== undefined && measuredCacheRead(reportedCached, usage.input)
+  }
   let stop = 'end_turn'
   // Complete only with message_stop (or a stop reason): a stream that just stops is cut.
   let ended = false
@@ -125,13 +137,9 @@ export async function* anthropicChat(req: ChatRequest, cfg: { apiKey?: string; b
       continue
     }
     switch (ev.type) {
-      case 'message_start': {
-        const u = ev.message?.usage ?? {}
-        usage.cachedInput = u.cache_read_input_tokens ?? 0
-        usage.cacheWrite = u.cache_creation_input_tokens ?? 0
-        usage.input = (u.input_tokens ?? 0) + usage.cachedInput + (usage.cacheWrite ?? 0)
+      case 'message_start':
+        readUsage(ev.message?.usage)
         break
-      }
       case 'content_block_start': {
         const b = { ...ev.content_block }
         if (b.type === 'tool_use') {
@@ -168,7 +176,7 @@ export async function* anthropicChat(req: ChatRequest, cfg: { apiKey?: string; b
           stop = ev.delta.stop_reason
           ended = true
         }
-        if (ev.usage?.output_tokens) usage.output = ev.usage.output_tokens
+        readUsage(ev.usage)
         break
       case 'error':
         // overloaded_error and api_error after a 200: the same transient trouble as a 529/500 before the stream opened.

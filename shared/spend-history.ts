@@ -40,6 +40,20 @@ export interface SpendAgent extends SpendCounts {
   name: string | null
 }
 
+/** Weighted measurements for settled calls which recorded a positive input-token count. */
+export interface PromptCacheStats {
+  provider: string
+  model: string
+  purpose: string
+  callsWithInput: number
+  totalInputTokens: number
+  measuredCalls: number
+  measuredInputTokens: number
+  cachedInputTokens: number
+  /** Cached input divided by measured input, null when no call supplied both counts. */
+  hitRate: number | null
+}
+
 export interface SpendHistory {
   from: string
   to: string
@@ -49,6 +63,8 @@ export interface SpendHistory {
   models: SpendModel[]
   /** The period's agents, in the same order. */
   agents: SpendAgent[]
+  /** Older bases omit this breakdown. */
+  promptCache?: PromptCacheStats[]
   /** Her caps today, in US$; null: none. */
   caps: { dailyUsd: number | null; monthlyUsd: number | null; aloneDailyUsd: number | null }
 }

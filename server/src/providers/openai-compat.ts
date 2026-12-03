@@ -4,6 +4,7 @@ import {
   ProviderError,
   refusedReply,
   busyInStream,
+  measuredCacheRead,
   type ChatMessage,
   type ChatRequest,
   type ModelInfo,
@@ -93,21 +94,30 @@ function mergeReasoningDetails(acc: any[], incoming: any[]) {
 export function usageFrom(raw: any): Usage {
   if (!raw) return { input: 0, output: 0, cachedInput: 0 }
   const details = raw.prompt_tokens_details ?? {}
-  const cached = raw.prompt_cache_hit_tokens ?? details.cached_tokens ?? raw.cache_read_input_tokens ?? 0
+  const reported = raw.prompt_cache_hit_tokens ?? details.cached_tokens ?? raw.cache_read_input_tokens
+  const cached = reported ?? 0
   const written = details.cache_write_tokens ?? details.cache_creation_input_tokens ?? raw.cache_creation_input_tokens
   let cost = typeof raw.cost === 'number' ? raw.cost : typeof raw.cost?.usd === 'number' ? raw.cost.usd : undefined
   const upstream = raw.cost_details?.upstream_inference_cost
   if (cost !== undefined && raw.is_byok === true && typeof upstream === 'number' && upstream > 0) cost += upstream
   // Anthropic's own counting, passed through by a gateway: there `input_tokens` leaves the cached ones out.
   const apart = raw.prompt_tokens === undefined && (raw.cache_read_input_tokens !== undefined || raw.cache_creation_input_tokens !== undefined)
+  const input = raw.prompt_tokens ?? (raw.input_tokens ?? 0) + (apart ? cached + (typeof written === 'number' ? written : 0) : 0)
   return {
-    input: raw.prompt_tokens ?? (raw.input_tokens ?? 0) + (apart ? cached + (typeof written === 'number' ? written : 0) : 0),
+    input,
+    cacheReadReported: typeof (raw.prompt_tokens ?? raw.input_tokens) === 'number' && measuredCacheRead(reported, input),
     output: raw.completion_tokens ?? raw.output_tokens ?? 0,
     cachedInput: cached,
     cacheWrite: typeof written === 'number' ? written : undefined,
     reasoningTokens: raw.completion_tokens_details?.reasoning_tokens ?? undefined,
     costUsd: cost,
   }
+}
+
+// Streaming gateways may send cumulative counters on separate frames. Retain only the fields used for
+// accounting, and let the last explicit value replace an earlier one, including zero.
+function mergeUsage(target: Record<string, any>, source: Record<string, any>, fields: string[]) {
+  for (const key of fields) if (source?.[key] != null) target[key] = source[key]
 }
 
 export async function* openAICompatChat(req: ChatRequest, cfg: ProviderConfig, quirks: Quirks, providerId?: string): AsyncGenerator<StreamEvent> {
@@ -150,7 +160,7 @@ export async function* openAICompatChat(req: ChatRequest, cfg: ProviderConfig, q
   let reasoning = ''
   const details: any[] = []
   const calls = new Map<number, ToolCall>()
-  let usage: Usage = { input: 0, output: 0, cachedInput: 0 }
+  let reported: Record<string, any> | undefined
   let finishReason = 'stop'
   // A reply is complete only with its end marker ([DONE]) or a finish reason: a stream that just stops is cut.
   let ended = false
@@ -173,7 +183,19 @@ export async function* openAICompatChat(req: ChatRequest, cfg: ProviderConfig, q
       if (busyInStream(chunk.error?.type ?? status, typeof status === 'number' ? status : undefined)) throw new ProviderError(errorMessage(chunk, 'Error del proveedor'), status, true, 'stream_busy')
       throw new ProviderError(errorMessage(chunk, 'Error del proveedor'), status, false)
     }
-    if (chunk.usage) usage = usageFrom({ ...chunk.usage, cost: chunk.usage.cost ?? chunk.cost })
+    if (chunk.usage || chunk.cost != null) {
+      reported ??= {}
+      const next = chunk.usage ?? {}
+      mergeUsage(reported, next, ['prompt_tokens', 'input_tokens', 'completion_tokens', 'output_tokens',
+        'prompt_cache_hit_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens', 'is_byok'])
+      for (const [key, fields] of Object.entries({
+        prompt_tokens_details: ['cached_tokens', 'cache_write_tokens', 'cache_creation_input_tokens'],
+        completion_tokens_details: ['reasoning_tokens'], cost_details: ['upstream_inference_cost'],
+      })) {
+        if (next[key]) mergeUsage(reported[key] ??= {}, next[key], fields)
+      }
+      if (next.cost != null || chunk.cost != null) reported.cost = next.cost ?? chunk.cost
+    }
     const choice = chunk.choices?.[0]
     if (!choice) continue
     const delta = choice.delta ?? {}
@@ -224,7 +246,7 @@ export async function* openAICompatChat(req: ChatRequest, cfg: ProviderConfig, q
   yield {
     type: 'done',
     finishReason,
-    usage,
+    usage: usageFrom(reported),
     message: {
       role: 'assistant',
       content,

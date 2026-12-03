@@ -179,6 +179,7 @@ test('the sums are the cap’s: today and this month agree with what GET /api/bu
 test('the route: JSON for her, 400 with her sentence, and never a Face ID proof (it moves no money)', async () => {
   const app = scene()
   spend(app, { day: '2026-10-03', provider: 'anthropic', cost: 0.5 })
+  app.db.run("UPDATE model_spend SET input=400, cached=100, cache_read_reported=1 WHERE provider='anthropic'")
   const route = moneyRoutes(app, 0).find((r) => r.method === 'GET' && r.path === '/api/budget/history')!
   assert.ok(route && !route.desktopOnly, 'her phone reads it too')
   const read = route.handler({ body: {}, query: new URLSearchParams('from=2026-10-01&to=2026-10-31'), who: {} as any, prove: () => assert.fail('a read of hers asks for no proof') }) as SpendHistory
@@ -198,6 +199,8 @@ test('the route: JSON for her, 400 with her sentence, and never a Face ID proof 
   }
   const ok = await get('/api/budget/history?from=2026-10-01&to=2026-10-31')
   assert.equal(ok.status, 200)
+  assert.deepEqual(ok.json.promptCache, [{ provider: 'anthropic', model: 'm1', purpose: 'chat', callsWithInput: 1,
+    totalInputTokens: 400, measuredCalls: 1, measuredInputTokens: 400, cachedInputTokens: 100, hitRate: 0.25 }])
   assert.equal(ok.json.cells[0].provider, 'anthropic')
   assert.equal(ok.json.cells[0].spentUsd, 0.5)
   const bad = await get('/api/budget/history?from=2026-10-31&to=2026-10-01')
@@ -205,4 +208,30 @@ test('the route: JSON for her, 400 with her sentence, and never a Face ID proof 
   assert.match(bad.json.error, /La fecha de inicio va antes que la del final/)
   // The cap's own route is as it was.
   assert.equal((await get('/api/budget')).status, 200)
+})
+
+test('upgrading an earlier ledger preserves unknown historical zeros and a previously recorded positive cache read', async t => {
+  const { DatabaseSync } = await import('node:sqlite')
+  const { Db, MIGRATIONS } = await import('../src/db.ts')
+  const { Budget } = await import('../src/services/budget.ts')
+  const dir = mkdtempSync(join(tmpdir(), 'faro-cache-read-upgrade-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const prior = new DatabaseSync(join(dir, 'faro.db'))
+  const at = MIGRATIONS.findIndex(sql => sql.includes('ALTER TABLE model_spend ADD COLUMN cache_read_reported'))
+  assert.ok(at > 0)
+  prior.exec('CREATE TABLE schema_version(version INTEGER NOT NULL)')
+  prior.prepare('INSERT INTO schema_version VALUES (?)').run(at)
+  for (const migration of MIGRATIONS.slice(0, at)) prior.exec(migration)
+  const insert = prior.prepare(`INSERT INTO model_spend(id,created_at,day,month,provider,model,state,input,cached,cost_usd)
+    VALUES(?, '2026-01-01T08:00:00Z','2026-01-01','2026-01','fixture','historic','settled',?,?,1)`)
+  insert.run('zero', 800, 0)
+  insert.run('hit', 200, 50)
+  prior.close()
+  const upgraded = new Db(dir)
+  try {
+    const row = new Budget(upgraded).history('2026-01-01','2026-01-01').promptCache![0]!
+    assert.deepEqual(row, { provider: 'fixture', model: 'historic', purpose: 'chat', callsWithInput: 2,
+      totalInputTokens: 1000, measuredCalls: 1, measuredInputTokens: 200, cachedInputTokens: 50, hitRate: 0.25 })
+    assert.equal(upgraded.get('SELECT SUM(cost_usd) AS usd FROM model_spend')?.usd, 2)
+  } finally { upgraded.close() }
 })

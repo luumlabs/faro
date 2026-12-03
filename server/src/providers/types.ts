@@ -89,11 +89,22 @@ export interface ChatRequest {
   purpose?: 'skills'
 }
 
+export function isTokenCount(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+}
+
+/** A cache hit ratio needs both counts from the provider, including a genuine reported zero. */
+export function measuredCacheRead(cached: unknown, input: unknown): boolean {
+  return isTokenCount(cached) && isTokenCount(input) && input >= cached
+}
+
 export interface Usage {
   input: number
   output: number
   /** Input tokens served from the provider's prompt cache. */
   cachedInput: number
+  /** True when the provider supplied a valid cache-read count and the corresponding input count. */
+  cacheReadReported?: boolean
   cacheWrite?: number
   reasoningTokens?: number
   /** USD. Reported by the provider (OpenRouter) or computed from the price table; absent when unknown. */

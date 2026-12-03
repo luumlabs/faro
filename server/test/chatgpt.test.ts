@@ -442,7 +442,7 @@ test('responses: store false, stream true, instructions, a tool namespace, and n
   const done = events.at(-1) as Extract<StreamEvent, { type: 'done' }>
   assert.equal(done.finishReason, 'tool_calls')
   assert.deepEqual(done.message.toolCalls, [{ id: 'call_1', name: 'web_search', arguments: '{"q":"faros"}' }])
-  assert.deepEqual(done.usage, { input: 900, cachedInput: 600, output: 120, reasoningTokens: 80 })
+  assert.deepEqual(done.usage, { input: 900, cachedInput: 600, cacheReadReported: true, output: 120, reasoningTokens: 80 })
   // Next turn: encrypted reasoning, the namespaced call and its output go back in input.
   const input = toInput([{ role: 'user', content: 'Hola' }, done.message, { role: 'tool', content: '3 resultados', toolCallId: 'call_1', toolName: 'web_search' }])
   assert.deepEqual(input[1], { type: 'reasoning', id: 'rs_1', summary: [{ type: 'summary_text', text: 'pienso' }], encrypted_content: 'ENC' })

@@ -4,7 +4,7 @@ import { costOf, resolvePrice, usd, validPrice, type Price, type PriceOverride }
 import type { ModelInfo, Usage } from '../providers/types.ts'
 import { id, log, now, UserError } from '../util.ts'
 import { say } from '../i18n/index.ts'
-import type { SpendAgent, SpendCell, SpendCounts, SpendHistory, SpendModel } from '../../../shared/spend-history.ts'
+import type { PromptCacheStats, SpendAgent, SpendCell, SpendCounts, SpendHistory, SpendModel } from '../../../shared/spend-history.ts'
 
 /*
  * The spending cap. Every model call passes here (ProviderService.get wraps each adapter's chat): before it is
@@ -332,12 +332,13 @@ export class Budget {
     // No price, or a paid call that reported no tokens: unknown. Its reservation (if any) keeps counting.
     const unknown = cost === null
     this.db.run(
-      `UPDATE model_spend SET state = 'settled', cost_usd = ?, unknown = ?, price_source = COALESCE(?, price_source), input = ?, cached = ?, cache_write = ?, output = ?, settled_at = ? WHERE id = ?`,
+      `UPDATE model_spend SET state = 'settled', cost_usd = ?, unknown = ?, price_source = COALESCE(?, price_source), input = ?, cached = ?, cache_read_reported = ?, cache_write = ?, output = ?, settled_at = ? WHERE id = ?`,
       cost,
       unknown ? 1 : 0,
       source ?? null,
       Math.max(0, Math.round(usage.input || 0)),
       Math.max(0, Math.round(usage.cachedInput || 0)),
+      usage.cacheReadReported === true ? 1 : 0,
       Math.max(0, Math.round(usage.cacheWrite || 0)),
       Math.max(0, Math.round(usage.output || 0)),
       now(),
@@ -426,8 +427,18 @@ export class Budget {
         const name = agentId === null ? undefined : this.db.get('SELECT name FROM agents WHERE id = ?', agentId)?.name
         return { agentId, name: typeof name === 'string' ? name : null, ...counts(r) }
       })
+    // Before the reporting flag existed, a positive cached count was evidence; zero was ambiguous.
+    const measured = 'COALESCE(cache_read_reported, cached > 0) = 1 AND cached BETWEEN 0 AND input'
+    const promptCache = this.db.all<Omit<PromptCacheStats, 'hitRate'>>(
+      `SELECT provider, model, purpose, COUNT(*) AS callsWithInput, SUM(input) AS totalInputTokens,
+         SUM(CASE WHEN ${measured} THEN 1 ELSE 0 END) AS measuredCalls,
+         SUM(CASE WHEN ${measured} THEN input ELSE 0 END) AS measuredInputTokens,
+         SUM(CASE WHEN ${measured} THEN cached ELSE 0 END) AS cachedInputTokens
+       FROM model_spend WHERE day BETWEEN ? AND ? AND state = 'settled' AND input > 0
+       GROUP BY provider, model, purpose ORDER BY provider, model, purpose`, start, end,
+    ).map(row => ({ ...row, hitRate: row.measuredInputTokens ? row.cachedInputTokens / row.measuredInputTokens : null }))
     const s = this.settings()
-    return { from: start, to: end, cells, models, agents, caps: { dailyUsd: s.dailyUsd, monthlyUsd: s.monthlyUsd, aloneDailyUsd: this.aloneCap() || null } }
+    return { from: start, to: end, cells, models, agents, promptCache, caps: { dailyUsd: s.dailyUsd, monthlyUsd: s.monthlyUsd, aloneDailyUsd: this.aloneCap() || null } }
   }
 
   status() {

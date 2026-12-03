@@ -58,7 +58,7 @@ const server = createServer((req, res) => {
     const report = reports[who]
     res.writeHead(200, { 'content-type': 'text/event-stream' })
     if (path.endsWith('/v1/messages')) {
-      res.end(sse([
+      res.end(sse(Array.isArray(report) ? report : [
         { type: 'message_start', message: { usage: report ?? { input_tokens: 5 } } },
         { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
         { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'ok' } },
@@ -66,10 +66,11 @@ const server = createServer((req, res) => {
         { type: 'message_stop' },
       ], true))
     } else if (path.includes(':streamGenerateContent')) {
-      res.end(sse([{ candidates: [{ content: { parts: [{ text: 'ok' }] }, finishReason: 'STOP' }], usageMetadata: report ?? { promptTokenCount: 5, candidatesTokenCount: 1 } }]))
+      res.end(sse(Array.isArray(report) ? report : [{ candidates: [{ content: { parts: [{ text: 'ok' }] }, finishReason: 'STOP' }], usageMetadata: report ?? { promptTokenCount: 5, candidatesTokenCount: 1 } }]))
     } else {
       // Chat Completions: the usage rides alone in the last chunk before [DONE], as DeepSeek and OpenRouter send it.
-      res.end(sse([{ choices: [{ delta: { content: 'ok' }, finish_reason: 'stop' }] }, { choices: [], usage: report ?? { prompt_tokens: 5, completion_tokens: 1 } }, '[DONE]']))
+      const frames = Array.isArray(report) ? report : [{ choices: [], usage: report ?? { prompt_tokens: 5, completion_tokens: 1 } }]
+      res.end(sse([{ choices: [{ delta: { content: 'ok' }, finish_reason: 'stop' }] }, ...frames, '[DONE]']))
     }
   })
 })
@@ -561,4 +562,96 @@ test('curator replay: measure reusable wire blocks for a corrected skill and inv
     assert.equal(revoke.commonBlocks, 1, 'only the tool definitions can survive the revoked system block')
     t.diagnostic(JSON.stringify({ unit: 'UTF-8 bytes of matching complete blocks / current normalized input bytes', steady, update, revoke, providerHitRate: null }))
   } finally { app.skills.stop(); await app.skills.idle(); app.db.close() }
+})
+
+test('reported cache reads reach SQLite and per-model, per-purpose history as absent, zero or a positive count', async t => {
+  const { app } = setup()
+  t.after(() => {
+    Object.keys(reports).forEach(k => delete reports[k])
+    app.db.close()
+  })
+  const budget = app.providers.budget
+  const req: ChatRequest = { model: 'x', system: '', messages: [{ role: 'user', content: 'fixture' }], tools: [], reasoning: 'off', userId: 'fixture', cacheKey: 'fixture' }
+  for (const provider of ['deepseek', 'openrouter', 'anthropic', 'google', 'openai']) {
+    for (const count of [undefined, 0, 45]) {
+      const input = count === undefined ? 700 : count === 0 ? 100 : 200
+      let usage: Usage | undefined
+      if (provider === 'openai') {
+        const report = { input_tokens: input, input_tokens_details: { cached_tokens: count }, output_tokens: 1 }
+        const end = { type: 'response.completed', response: { output: [{ type: 'message', content: [{ type: 'output_text', text: 'ok' }] }], usage: report } }
+        const mock = t.mock.method(globalThis, 'fetch', async () => new Response(sse([end]), { headers: { 'content-type': 'text/event-stream' } }))
+        try {
+          for await (const event of providerById(provider)!.chat({ ...req, model: 'gpt-5.6-sol' }, { apiKey: 'test-key', baseUrl: 'https://api.openai.com/v1', extra: {} })) if (event.type === 'done') usage = event.usage
+        } finally { mock.mock.restore() }
+      } else {
+        if (provider === 'google') reports[provider] = { promptTokenCount: input, cachedContentTokenCount: count, candidatesTokenCount: 1 }
+        else if (provider === 'anthropic') reports[provider] = { input_tokens: input - (count ?? 0), cache_read_input_tokens: count }
+        else if (provider === 'deepseek') reports[provider] = { prompt_tokens: input, prompt_cache_hit_tokens: count, completion_tokens: 1 }
+        else reports[provider] = { prompt_tokens: input, prompt_tokens_details: { cached_tokens: count }, completion_tokens: 1 }
+        usage = (await wire(provider, 'test-model', req)).usage
+      }
+      assert.ok(usage)
+      assert.equal(usage.cacheReadReported === true, count !== undefined, provider)
+      const ticket = budget.reserve({ provider, providerLabel: provider, model: 'fixture', purpose: 'chat', price: undefined, estimateUsd: 0 })
+      budget.settle(ticket, usage, undefined)
+      assert.equal(app.db.get('SELECT cache_read_reported AS n FROM model_spend WHERE id=?', ticket.id)?.n, count === undefined ? 0 : 1)
+    }
+    delete reports[provider]
+  }
+  const report = budget.history().promptCache!
+  assert.equal(report.length, 5)
+  for (const row of report) assert.deepEqual(row, { provider: row.provider, model: 'fixture', purpose: 'chat', callsWithInput: 3,
+    totalInputTokens: 1000, measuredCalls: 2, measuredInputTokens: 300, cachedInputTokens: 45, hitRate: 0.15 })
+  // Legacy exports preserve the original numeric value only. A zero cannot establish whether the counter existed.
+  const legacy = (purpose: string, cached: number) => {
+    const ticket = budget.reserve({ provider: 'deepseek', providerLabel: 'test', model: 'fixture', purpose, price: undefined, estimateUsd: 0 })
+    app.db.run("UPDATE model_spend SET state='settled', input=100, cached=? WHERE id=?", cached, ticket.id)
+  }
+  legacy('memory', 0)
+  legacy('skills', 20)
+  const rows = budget.history().promptCache!
+  const absent = rows.find(r => r.purpose === 'memory')!
+  assert.deepEqual([absent.measuredCalls, absent.measuredInputTokens, absent.hitRate], [0, 0, null])
+  const positive = rows.find(r => r.purpose === 'skills')!
+  assert.deepEqual([positive.measuredCalls, positive.cachedInputTokens, positive.hitRate], [1, 20, 0.2])
+})
+
+test('split streaming usage preserves input, cache, output and cost and applies the latest explicit correction', async t => {
+  t.after(() => { delete reports.openrouter })
+  const req: ChatRequest = { model: 'test', system: '', messages: [{ role: 'user', content: 'fixture' }], tools: [], reasoning: 'off', userId: 'fixture', cacheKey: 'fixture' }
+  const read = async (frames: any[]) => {
+    reports.openrouter = frames
+    return (await wire('openrouter','test',req)).usage
+  }
+  for (const frames of [
+    [{ usage: { prompt_tokens: 100, prompt_tokens_details: { cached_tokens: 40 } } }, { usage: { completion_tokens: 7 } }],
+    [{ usage: { prompt_tokens: 100 } }, { usage: { prompt_tokens_details: { cached_tokens: 40 }, completion_tokens: 7 } }],
+    [{ usage: { prompt_tokens_details: { cached_tokens: 40 } } }, { usage: { prompt_tokens: 100, completion_tokens: 7 } }],
+  ]) {
+    const u = await read([...frames, { usage: { prompt_tokens_details: { cache_write_tokens: 3 } } }, { cost: 0.02 }])
+    assert.deepEqual([u.input,u.cachedInput,u.cacheReadReported,u.cacheWrite,u.output,u.costUsd], [100,40,true,3,7,0.02])
+  }
+  const corrected = await read([{ usage: { prompt_tokens: 100, prompt_tokens_details: { cached_tokens: 40 } } },
+    { usage: { prompt_tokens_details: { cached_tokens: 0 }, completion_tokens: 3 } }])
+  assert.deepEqual([corrected.input,corrected.cachedInput,corrected.cacheReadReported,corrected.output],[100,0,true,3])
+})
+
+test('native Anthropic and Gemini streams merge absolute usage in successive frames', async t => {
+  t.after(() => { delete reports.google; delete reports.anthropic })
+  const req: ChatRequest = { model: 'test', system: '', messages: [{ role: 'user', content: 'fixture' }], tools: [], reasoning: 'off', userId: 'test', cacheKey: 'test' }
+  reports.anthropic = [
+    { type: 'message_start', message: { usage: { input_tokens: 100 } } },
+    { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { cache_read_input_tokens: 40, cache_creation_input_tokens: 10, output_tokens: 3 } },
+    { type: 'message_stop' },
+  ]
+  const anthropic = (await wire('anthropic','test',req)).usage
+  assert.deepEqual([anthropic.input,anthropic.cachedInput,anthropic.cacheWrite,anthropic.cacheReadReported,anthropic.output],[150,40,10,true,3])
+  for (const thoughts of [30, 0]) {
+    reports.google = [
+      { usageMetadata: { cachedContentTokenCount: 40, candidatesTokenCount: 80, thoughtsTokenCount: 20 } },
+      { candidates: [{ content: { parts: [{ text: 'ok' }] }, finishReason: 'STOP' }], usageMetadata: { promptTokenCount: 100, thoughtsTokenCount: thoughts } },
+    ]
+    const gemini = (await wire('google','test',req)).usage
+    assert.deepEqual([gemini.input,gemini.cachedInput,gemini.cacheReadReported,gemini.output,gemini.reasoningTokens],[100,40,true,80+thoughts,thoughts])
+  }
 })

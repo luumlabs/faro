@@ -1,7 +1,7 @@
 import { connectFailed, errorMessage, getJson, readSSE } from './http.ts'
 import { friendly } from './chatgpt-oauth.ts'
 import { noteProviderResponse, noteProviderUsageError } from '../services/model-usage-state.ts'
-import { busyInStream, ProviderError, refusedReply, type ChatMessage, type ChatRequest, type ModelInfo, type Provider, type ProviderConfig, type StreamEvent, type ToolCall, type Usage } from './types.ts'
+import { busyInStream, measuredCacheRead, ProviderError, refusedReply, type ChatMessage, type ChatRequest, type ModelInfo, type Provider, type ProviderConfig, type StreamEvent, type ToolCall, type Usage } from './types.ts'
 import { sleep } from '../util.ts'
 import { resolveEffort, supportedEfforts } from '../../../shared/model-policy.ts'
 
@@ -215,6 +215,7 @@ function usageFrom(u: any): Usage {
   return {
     input: Number(u?.input_tokens ?? 0),
     cachedInput: Number(u?.input_tokens_details?.cached_tokens ?? 0),
+    cacheReadReported: measuredCacheRead(u?.input_tokens_details?.cached_tokens, u?.input_tokens),
     ...(typeof u?.input_tokens_details?.cache_write_tokens === 'number' ? { cacheWrite: u.input_tokens_details.cache_write_tokens } : {}),
     output: Number(u?.output_tokens ?? 0),
     reasoningTokens: u?.output_tokens_details?.reasoning_tokens ?? undefined,

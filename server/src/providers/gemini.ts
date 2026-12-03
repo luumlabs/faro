@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { getJson, postWithRetry, readSSE } from './http.ts'
-import { ProviderError, busyInStream, type ChatMessage, type ChatRequest, type ModelInfo, type Provider, type ProviderConfig, type ReasoningLevel, type StreamEvent, type ToolCall, type Usage } from './types.ts'
+import { measuredCacheRead, ProviderError, busyInStream, type ChatMessage, type ChatRequest, type ModelInfo, type Provider, type ProviderConfig, type ReasoningLevel, type StreamEvent, type ToolCall, type Usage } from './types.ts'
 
 /*
  * Google Gemini, through its own API (generativelanguage.googleapis.com, `streamGenerateContent`), not the
@@ -203,6 +203,9 @@ async function* chat(req: ChatRequest, cfg: ProviderConfig): AsyncGenerator<Stre
   const parts: Part[] = []
   const toolCalls: ToolCall[] = []
   const usage: Usage = { input: 0, output: 0, cachedInput: 0 }
+  let reportedInput: unknown
+  let reportedCached: unknown
+  let candidateTokens = 0
   let text = ''
   let reasoning = ''
   let finish = ''
@@ -226,12 +229,14 @@ async function* chat(req: ChatRequest, cfg: ProviderConfig): AsyncGenerator<Stre
       // Counts are what the cost is computed from: only real, finite, non-negative numbers are believed.
       const count = (v: unknown, or: number) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v < 1e12 ? Math.floor(v) : or)
       usage.input = count(u.promptTokenCount, usage.input)
-      usage.cachedInput = Math.min(count(u.cachedContentTokenCount, usage.cachedInput), usage.input)
+      if (u.promptTokenCount !== undefined) reportedInput = u.promptTokenCount
+      if (u.cachedContentTokenCount !== undefined) reportedCached = u.cachedContentTokenCount
+      usage.cacheReadReported = measuredCacheRead(reportedCached, reportedInput)
+      usage.cachedInput = Math.min(count(reportedCached, 0), usage.input)
       const thoughts = count(u.thoughtsTokenCount, usage.reasoningTokens ?? 0)
-      if (thoughts) usage.reasoningTokens = thoughts
-      const prevCand = Math.max(0, usage.output - (usage.reasoningTokens ?? 0))
-      const cand = count(u.candidatesTokenCount, prevCand)
-      usage.output = cand + thoughts
+      if (thoughts || usage.reasoningTokens !== undefined) usage.reasoningTokens = thoughts
+      candidateTokens = count(u.candidatesTokenCount, candidateTokens)
+      usage.output = candidateTokens + thoughts
     }
     const candidate = Array.isArray(ev.candidates) ? ev.candidates[0] : undefined
     const incoming = Array.isArray(candidate?.content?.parts) ? (candidate.content.parts as unknown[]).filter((p): p is Part => !!p && typeof p === 'object') : []

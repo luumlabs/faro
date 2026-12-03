@@ -7,6 +7,8 @@ import type { App } from '../app.ts'
 import { decodeEntities, extractPageMarkdown } from '../services/html-text.ts'
 import { staysOnMac } from '../services/side-providers.ts'
 import { costOf } from '../providers/prices.ts'
+import { usageFrom } from '../providers/openai-compat.ts'
+import { measuredCacheRead } from '../providers/types.ts'
 import { VENICE_SEARCH_FEE_USD } from '../providers/side-prices.ts'
 import { PREFERRED_GEMINI, geminiPrice } from '../providers/gemini.ts'
 import { truncate } from '../util.ts'
@@ -479,10 +481,9 @@ export async function veniceSearch(app: App, query: string, by: { agentId?: stri
     return undefined
   }
   const body: any = await res.json()
-  const input = Number(body.usage?.prompt_tokens) || 0
-  const output = Number(body.usage?.completion_tokens) || 0
-  const tokens = costOf({ input, output, cachedInput: 0 }, price ?? { input: 0, output: 0 })
-  app.providers.budget.settle(ticket, { input, output, cachedInput: 0, costUsd: VENICE_SEARCH_FEE_USD + tokens }, price)
+  const usage = usageFrom(body.usage)
+  const tokens = costOf(usage, price ?? { input: 0, output: 0 })
+  app.providers.budget.settle(ticket, { ...usage, costUsd: VENICE_SEARCH_FEE_USD + tokens }, price)
   const answer = String(body.choices?.[0]?.message?.content ?? '').trim()
   const citations: any[] = body.venice_parameters?.web_search_citations ?? []
   const urls = searchUrlsOf(citations.slice(0, 12).map((c) => c?.url))
@@ -563,7 +564,8 @@ async function geminiGroundSearch(app: App, query: string, by: { agentId?: strin
   const output = Number(usage?.candidatesTokenCount) || 0
   const cachedInput = Number(usage?.cachedContentTokenCount) || 0
   const costUsd = usage && price ? costOf({ input, output, cachedInput }, price) : 0
-  app.providers.budget.settle(ticket, { input, output, cachedInput, ...(costUsd > 0 ? { costUsd } : {}) }, price)
+  const cacheReadReported = measuredCacheRead(usage?.cachedContentTokenCount, usage?.promptTokenCount)
+  app.providers.budget.settle(ticket, { input, output, cachedInput, cacheReadReported, ...(costUsd > 0 ? { costUsd } : {}) }, price)
   const answer = (cand.content?.parts ?? [])
     .map((p: any) => (typeof p?.text === 'string' && !p.thought ? p.text : ''))
     .join('')

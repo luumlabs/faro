@@ -195,7 +195,7 @@ test('a key: the request Gemini expects, the reply in pieces, and the signed cal
   const call = done.message.toolCalls![0]!
   assert.equal(call.name, 'weather'); assert.equal(call.arguments, '{"city":"Paris"}')
   assert.deepEqual(events.find((e) => e.type === 'tool_call'), { type: 'tool_call', id: call.id, name: 'weather' })
-  assert.deepEqual(done.usage, { input: 120, output: 20, cachedInput: 100, reasoningTokens: 6 })
+  assert.deepEqual(done.usage, { input: 120, output: 20, cachedInput: 100, cacheReadReported: true, reasoningTokens: 6 })
 
   // The next step: what it said goes back as it was, with the signature on the call.
   const next = toContents([{ role: 'user', content: 'Hola' }, done.message, { role: 'tool', content: '12 °C', toolCallId: call.id, toolName: 'weather' }])
@@ -389,7 +389,7 @@ test('a hostile stream cannot crash the turn, invent a cost or smuggle fields in
   const done = events.at(-1) as Extract<StreamEvent, { type: 'done' }>
   assert.equal(done.message.content, 'Hola')
   // Costs come only from real numbers: the infinite and negative counts were not believed, and cached never exceeds input.
-  assert.deepEqual(done.usage, { input: 12, output: 3, cachedInput: 12 })
+  assert.deepEqual(done.usage, { input: 12, output: 3, cachedInput: 12, cacheReadReported: false })
   assert.equal(done.message.toolCalls![0]!.arguments, '{}')
   const kept = (done.message.meta!.gemini_parts as any[]).map(({ _id, ...p }) => p)
   assert.deepEqual(kept, [{ text: 'Hola' }, { functionCall: { name: 'weather', args: {} }, thoughtSignature: 'S' }])

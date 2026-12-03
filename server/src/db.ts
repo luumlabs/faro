@@ -1263,6 +1263,8 @@ export const MIGRATIONS: string[] = [
     offered_ids TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY(agent_id, request_digest)
   ) WITHOUT ROWID;
   CREATE INDEX task_choices_age ON task_followup_choices(created_at);`,
+  // NULL identifies older records: positive cached tokens are known, a stored zero had two meanings.
+  `ALTER TABLE model_spend ADD COLUMN cache_read_reported INTEGER CHECK(cache_read_reported IN (0,1));`,
 ]
 
 /**
