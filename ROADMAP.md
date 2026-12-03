@@ -4,7 +4,7 @@
 
 **Current cycle, December 2, 2026.** Development focuses on the Mac base, iPhone and iPad. The detailed working plan tracks task isolation, reconnection, web research and Reddit, memory, tool use, skills and editable voice dictation. [Active roadmap and acceptance criteria in Spanish](ROADMAP.es.md#plan-de-trabajo)
 
-**Current step C2.2.** Verify bar labels and values in the chat and enlarged chart. The table checks covered 55 cells, links, sorting, focus and the iOS accessibility tree at narrow widths. [Detailed checklist](ROADMAP.es.md#seguimiento-paso-a-paso)
+**Current step C3.** Verify reading and navigation in a five-slide deck on iPhone and iPad. The completed chart checks cover 96 category and series readings at a 320 pt width with large text. The table checks cover 55 cells, links, sorting, focus and the iOS accessibility tree. [Detailed checklist](ROADMAP.es.md#seguimiento-paso-a-paso)
 
 - [x] B7.3.1. On build 2612031040, the public chat searches found archived passages on one of the three topics.
 - [x] B7.3.2. Across 30 chat turns, six of 18 synthetic scenarios met all criteria on the earlier build. The failures included showing archived text after a removal and retrying too soon after a rate limit.
