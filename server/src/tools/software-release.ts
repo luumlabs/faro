@@ -116,11 +116,22 @@ function editionMeta(hit: SearchHit, release: Release, status: string): string {
   return [name, status, ...parts].join(' · ').slice(0, 320)
 }
 
+const applePlatforms = new Map([
+  ['iphone', 'ios'], ['ipad', 'ipados'], ['mac', 'macos'], ['macbook', 'macos'], ['imac', 'macos'],
+  ['apple watch', 'watchos'], ['apple tv', 'tvos'], ['apple vision pro', 'visionos'],
+])
+const platformProducts = new Set(applePlatforms.values())
+
 function relevantLead(hit: SearchHit, release: Release, topic: string): boolean {
   const edition = indexRelease(hit, release)
   if (edition !== 'unknown') return edition !== 'other'
   const named = Array.from(hit.title.matchAll(productPattern), m => productKey(m[1]!))
   if (named.length && !named.includes(release.product)) return false
+  if (platformProducts.has(release.product)) {
+    const devices = hit.title.toLowerCase().match(/\b(?:iphone|ipad|macbook|imac|mac|apple watch|apple tv|apple vision pro)\b/g) ?? []
+    // An unversioned comparison involving another device can still qualify through its actual text.
+    if (devices.some(device => applePlatforms.get(device) !== release.product)) return false
+  }
   const detail = topic.replace(releasePattern, '').trim()
   const words = matchedPassageTerms(detail, detail)
   if (!words.size) return false

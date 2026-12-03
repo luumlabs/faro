@@ -54,6 +54,11 @@ test('an unverified card preserves the exact manual URL and drops irrelevant lis
   assert.deepEqual(cards(first[0]!), first)
   assert.deepEqual(cards({ ...card, title: 'List of built-in macOS apps' }), [])
   assert.deepEqual(cards({ ...card, title: 'List of built-in iOS apps' }), [])
+  assert.deepEqual(cards({ ...card, title: 'iPhone Duo: Open Two Apps Side by Side' }), [])
+  const comparison = { ...card, title: 'Split View on iPhone compared with iPad multitasking' }
+  assert.deepEqual(cards(comparison), [])
+  const confirmed = { ...comparison, excerpt: steps, verifiedRelease: releaseKey(target) }
+  assert.equal(releaseCards([comparison], [confirmed], target, new Map(), topic)[0]?.snippet, steps)
 })
 
 test('an archived comment keeps its own wording, attribution and permalink for the named edition', () => {
