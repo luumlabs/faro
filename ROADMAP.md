@@ -4,7 +4,7 @@
 
 **Current cycle, December 2, 2026.** Development focuses on the Mac base, iPhone and iPad. The detailed working plan tracks task isolation, reconnection, web research and Reddit, memory, tool use, skills and editable voice dictation. [Active roadmap and acceptance criteria in Spanish](ROADMAP.es.md#plan-de-trabajo)
 
-**Current step C5.1.3.** The Mac now retrieves the requested iPadOS 18 chapter. Two reviewers checked edition-specific evidence, archived comments and recovery after a restart. Four chats also passed using the server in signed Mac build 2612031810. The mobile check follows a citation from its saved message into the reader and back. [Detailed checklist](ROADMAP.es.md#seguimiento-paso-a-paso)
+**Current step C5.2.** Track publication and update dates from the publisher through the saved article card and reader. C5.1 passed on the signed Mac server. On iPhone and iPad simulators, opening the iPadOS 18 citation and closing its reader returned focus to the same source in the same stored reply. [Detailed checklist](ROADMAP.es.md#seguimiento-paso-a-paso)
 
 - [x] B7.3.1. On build 2612031040, the public chat searches found archived passages on one of the three topics.
 - [x] B7.3.2. Across 30 chat turns, six of 18 synthetic scenarios met all criteria on the earlier build. The failures included showing archived text after a removal and retrying too soon after a rate limit.
