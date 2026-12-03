@@ -19,7 +19,7 @@ import { rssItems } from './rss.ts'
 import { publisherNews } from './publisher-news.ts'
 import { safeFetch } from './netguard.ts'
 import { faroPorts, sandboxAvailable, sandboxed } from './seatbelt.ts'
-import { redditPostStats, runRedditResearch, type RedditPost, type RedditTime } from './reddit.ts'
+import { extractRedditPostId, redditPostStats, runRedditResearch, type RedditPost, type RedditTime } from './reddit.ts'
 
 /*
  * Multi-scale, multi-source web research engine for Faro.
@@ -1362,20 +1362,22 @@ async function runGeneralWebQuery(
 
 /** Shared helper injected into `tools/reddit.ts` so Reddit global search uses Faro's full discovery cascade. */
 export function makeRedditDiscoverer(app: App | undefined, gctx: Partial<GeneralWebContext> = {}) {
-  const privateMode = Boolean(gctx.privateMode ?? (app && gctx.agentId ? staysOnMac(app, { agentId: gctx.agentId, conversationId: gctx.conversationId }) : false))
-  return async (query: string, opts: { recency?: RedditTime; limit?: number; signal?: AbortSignal }): Promise<SearchHit[]> => {
+  const privateMode = Boolean(gctx.privateMode ?? (app && staysOnMac(app, { agentId: gctx.agentId, conversationId: gctx.conversationId })))
+  return async (query: string, opts: { recency?: RedditTime; limit?: number; signal?: AbortSignal; onUnavailable?: () => void }): Promise<SearchHit[]> => {
     const recency: SearchRecency = opts.recency === 'all' || !opts.recency ? 'any' : opts.recency
     const limit = opts.limit ?? 12
     const lang = gctx.lang ?? detectLang(query)
-    const [webRes, newsHits] = await Promise.all([
+    const [web, news] = await Promise.allSettled([
       runGeneralWebQuery(
         query,
         { scale: 'quick', focus: 'general', recency, lang, limit },
         { ...gctx, app, privateMode, signal: opts.signal },
-      ).catch(() => ({ hits: [] as SearchHit[] })),
-      googleNewsSearch(query, recency, lang, 6, opts.signal).catch(() => [] as SearchHit[]),
+      ),
+      googleNewsSearch(query, recency, lang, 6, opts.signal),
     ])
-    return [...webRes.hits, ...newsHits].filter((h) => /reddit\.com\/r\/|redd\.it\//i.test(h.url))
+    if (web.status === 'rejected' || news.status === 'rejected' || web.value.limited || web.value.networkErrors.length) opts.onUnavailable?.()
+    const hits = [...(web.status === 'fulfilled' ? web.value.hits : []), ...(news.status === 'fulfilled' ? news.value : [])]
+    return hits.filter(h => /^https?:\/\//i.test(h.url) && !!extractRedditPostId(h.url))
   }
 }
 
@@ -1439,6 +1441,7 @@ export async function runWebResearch(
   const getReddit = (signal: AbortSignal, limit: number, supplemental: boolean) => runRedditResearch({
     action: 'search',
     query: scope.topic,
+    queries: (req.queries ?? []).slice(0,preset.maxQueries-1),
     time: recency === 'any' ? 'all' : recency,
     includeComments: (focus === 'reddit' || focus === 'community') && (scale === 'deep' || scale === 'exhaustive'),
     limit,

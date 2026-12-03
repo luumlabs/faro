@@ -62,7 +62,7 @@ const webSearch = defineTool<WebSearchArgs>({
   parameters: obj(
     {
       query: str('Consulta principal en lenguaje natural (sin URLs ni direcciones)'),
-      queries: strList('Consultas complementarias opcionales para explorar distintos ángulos en paralelo (solo en scale deep/exhaustive, máx. 5)', 5),
+      queries: strList('Variantes adicionales por escala: quick 0, standard 1, deep 3, exhaustive 5. En una comunidad multilingüe, añade una formulación natural en español o inglés para el mismo asunto.', 5),
       scale: str('Escala de investigación: quick (rápida), standard (equilibrada, por defecto), deep (multi-ángulo + lee top 3 páginas), exhaustive (amplia + lee top 5 páginas)', { enum: SCALES }),
       focus: str('Tipo de fuentes a priorizar: general, news (noticias/mercados), community (Reddit + HN + Dev.to), reddit, academic (OpenAlex + arXiv + PubMed + Crossref), code (GitHub + Stack Overflow + MDN + npm), reference (Wikipedia)', { enum: FOCUSES }),
       recency: str('Filtro temporal: day, week, month, year o any', { enum: RECENCIES }),
@@ -130,6 +130,7 @@ const webSearch = defineTool<WebSearchArgs>({
 interface WebRedditArgs {
   action?: RedditAction
   query?: string
+  queries?: string[]
   subreddit?: string
   thread?: string
   sort?: RedditSort
@@ -173,6 +174,7 @@ const webReddit = defineTool<WebRedditArgs>({
   parameters: obj({
     action: str('Acción a realizar: search (por defecto), thread, subreddit, comments o subreddits', { enum: REDDIT_ACTIONS }),
     query: str('Palabras clave a buscar (o prefijo si action=subreddits). No metas URLs aquí.'),
+    queries: strList('Sólo en search. Hasta cinco variantes del mismo asunto para comparar localmente con el archivo. En comunidades multilingües, incluye una formulación natural en inglés o español.', 5),
     subreddit: str('Uno o varios subreddits separados por coma, sin URL (ej. "LocalLLaMA" o "mac,macmini")'),
     thread: str('URL completa de un hilo de Reddit o su ID base36 (solo para action=thread)'),
     sort: str('Orden: relevance (por defecto), top, new, comments o hot', { enum: REDDIT_SORTS }),
@@ -185,6 +187,7 @@ const webReddit = defineTool<WebRedditArgs>({
     const action: RedditAction = REDDIT_ACTIONS.includes(a.action as RedditAction) ? (a.action as RedditAction) : a.thread ? 'thread' : 'search'
     verifyRedditSubredditArg(a.subreddit)
     if (action !== 'thread' && a.query?.trim()) checkSearchQuery(ctx, a.query)
+    if (action === 'search' && Array.isArray(a.queries)) for (const q of a.queries.slice(0,5)) if (typeof q === 'string') checkSearchQuery(ctx,q)
     if (action === 'thread') {
       const target = verifyRedditThreadArg(ctx, a.thread || a.query)
       return { tool: 'web_reddit', category: 'web', tier: 0, title: say('web.leerHiloReddit', { target }), details: {}, domain: 'reddit.com' }
@@ -204,6 +207,7 @@ const webReddit = defineTool<WebRedditArgs>({
     const res = await runRedditResearch({
       action,
       query: a.query,
+      queries: action === 'search' && Array.isArray(a.queries) ? a.queries : undefined,
       subreddit: a.subreddit,
       thread: a.thread,
       sort,

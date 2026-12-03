@@ -2,6 +2,7 @@ import { truncate } from '../util.ts'
 import { decodeEntities } from '../services/html-text.ts'
 import type { SearchHit } from './web-research.ts'
 import { withinBudget } from './search-budget.ts'
+import { searchDomainScope } from './search-domains.ts'
 
 /*
  * Fast, advanced Reddit research engine for Faro and its terminal CLI.
@@ -97,6 +98,8 @@ export interface RedditSubredditInfo {
 export interface RedditSearchOptions {
   action?: RedditAction
   query?: string
+  /** Angles already supplied by the caller (including another language); matched locally against the same public listing. */
+  queries?: string[]
   subreddit?: string
   thread?: string
   sort?: RedditSort
@@ -107,7 +110,7 @@ export interface RedditSearchOptions {
   signal?: AbortSignal
   /** Global `site:reddit.com` thread URL discovery injected by web-research.ts. */
   acceptUrl?: (url: string) => boolean
-  discoverUrls?: (query: string, opts: { recency?: RedditTime; limit?: number; signal?: AbortSignal }) => Promise<SearchHit[]>
+  discoverUrls?: (query: string, opts: { recency?: RedditTime; limit?: number; signal?: AbortSignal; onUnavailable?: () => void }) => Promise<SearchHit[]>
 }
 
 export interface RedditResult {
@@ -292,11 +295,11 @@ async function arcticGet(path: string, params: Record<string, string | number | 
 }
 
 /** Batch-hydrate Reddit base36 post IDs via Arctic Shift `/api/posts/ids`. */
-export async function hydrateRedditPosts(ids: string[], signal?: AbortSignal): Promise<RedditPost[]> {
+export async function hydrateRedditPosts(ids: string[], signal?: AbortSignal, onUnavailable?: () => void): Promise<RedditPost[]> {
   const clean = [...new Set(ids.map((id) => id.trim().toLowerCase()).filter((id) => /^[a-z0-9]{5,10}$/.test(id)))].slice(0, 25)
   if (!clean.length) return []
   const res = await arcticGet('/posts/ids', { ids: clean.join(',') }, signal)
-  if (!res.ok) return []
+  if (!res.ok) { onUnavailable?.(); return [] }
   return res.data.map(normalizePost).filter((p): p is RedditPost => !!p)
 }
 
@@ -346,6 +349,9 @@ const STOPWORDS = new Set([
   'más', 'pero', 'son', 'esta', 'este', 'esto', 'hay', 'reddit', 'subreddit', 'thread', 'post', 'posts',
 ])
 
+// Asking for opinions describes the kind of source, not the subject it needs to discuss.
+const opinionWords = new Set(['experience','experiences','experiencia','experiencias','opinion','opinions','opiniones','review','reviews','resena','resenas','testimonio','testimonios'])
+
 function tokenize(text: string): string[] {
   return text
     .toLowerCase()
@@ -391,14 +397,16 @@ function scorePost(post: RedditPost, query: string, sort: RedditSort, nowSec: nu
 function matchesQuery(post: RedditPost, query: string): boolean {
   const words = [...new Set(tokenize(query))]
   const specific = words.filter((token) => token !== post.subreddit.toLowerCase())
-  const tokens = specific.length ? specific : words
+  const available = specific.length ? specific : words
+  const subjects = available.filter(word => !opinionWords.has(word))
+  const tokens = subjects.length ? subjects : available
   if (!tokens.length) return true
   const hay = `${post.title} ${post.selftext} ${post.flair ?? ''}`
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
   const hits = tokens.filter((t) => hay.includes(t)).length
-  return hits >= (tokens.length <= 2 ? 1 : Math.ceil(tokens.length * 0.45))
+  return hits >= Math.min(tokens.length, Math.max(1,Math.ceil(available.length * 0.45)))
 }
 
 export function redditPostStats(post: RedditPost): string[] {
@@ -448,7 +456,12 @@ export async function runRedditResearch(opts: RedditSearchOptions): Promise<Redd
   const time: RedditTime = opts.time ?? 'year'
   const limit = Math.min(25, Math.max(1, Math.round(opts.limit ?? 10)))
   const minScore = Number.isFinite(opts.minScore) ? Number(opts.minScore) : undefined
-  const query = String(opts.query ?? '').trim()
+  const rawQuery = String(opts.query ?? '').trim()
+  const scope = action === 'search' ? searchDomainScope(rawQuery) : undefined
+  if (scope && !scope.accept('https://www.reddit.com') && !(scope.domains.includes('redd.it') && scope.accept('https://redd.it'))) {
+    return {action,posts:[],comments:[],subreddits:[],urls:[],sourcesUsed:[],markdown:'Reddit queda fuera de los dominios solicitados.'}
+  }
+  const query = scope?.topic ?? rawQuery
   const nowSec = Math.floor(Date.now() / 1000)
   const afterEpoch = timeToAfterEpoch(time, nowSec)
   const sourcesUsed: string[] = []
@@ -597,13 +610,27 @@ export async function runRedditResearch(opts: RedditSearchOptions): Promise<Redd
   // ── 4. Subreddit browse OR global/targeted post search ──
   const explicitSubs = [...new Set([...parseSubreddits(opts.subreddit), ...extractSubredditsFromQuery(query)])]
   const cleanQ = query.replace(/(?:^|\s)\/?r\/[A-Za-z0-9_]{2,24}\b/gi, ' ').trim()
+  const angles = [cleanQ]
+  if (action === 'search') {
+    for (const alias of (opts.queries ?? []).slice(0,5)) {
+      // A complementary query cannot change this search's subreddit scope or turn it into an unfiltered listing.
+      if (typeof alias !== 'string') continue
+      const variant = searchDomainScope(alias,scope?.domains,scope?.excludeDomains)
+      if (!variant.accept('https://www.reddit.com')) continue
+      if (extractSubredditsFromQuery(variant.topic).some(sub => !explicitSubs.some(s => s.toLowerCase() === sub.toLowerCase()))) continue
+      const text = variant.topic.replace(/(?:^|\s)\/?r\/[A-Za-z0-9_]{2,24}\b/gi,' ').trim().slice(0,1800)
+      if (tokenize(text).some(word => !opinionWords.has(word)) && !angles.includes(text)) angles.push(text)
+    }
+  }
   const postMap = new Map<string, RedditPost>()
   const postSources = new Map<string, Set<string>>()
   let archiveUnavailable = false
+  let indexUnavailable = false
+  const noteUnavailable = () => { indexUnavailable = true }
 
   const addPost = (p: RedditPost, source: string) => {
     const existing = postMap.get(p.id)
-    if (opts.acceptUrl && !opts.acceptUrl(p.url)) return
+    if ((scope && !scope.accept(p.url)) || (opts.acceptUrl && !opts.acceptUrl(p.url))) return
     const sources = postSources.get(p.id) ?? new Set<string>()
     sources.add(source)
     postSources.set(p.id, sources)
@@ -615,7 +642,7 @@ export async function runRedditResearch(opts: RedditSearchOptions): Promise<Redd
   const discoverThreads = async () => {
     if (action !== 'search' || !cleanQ || !opts.discoverUrls) return
     const sitePrefix = explicitSubs.length === 1 ? `site:reddit.com/r/${explicitSubs[0]}` : 'site:reddit.com'
-    const hits = await opts.discoverUrls(`${sitePrefix} ${cleanQ}`, { recency: time, limit: Math.min(20, limit * 2), signal: opts.signal }).catch(() => [])
+    const hits = await opts.discoverUrls(`${sitePrefix} ${cleanQ}`, { recency: time, limit: Math.min(20, limit * 2), signal: opts.signal, onUnavailable: noteUnavailable }).catch(() => { noteUnavailable(); return [] })
     if (opts.signal?.aborted) return
     const ids = new Set<string>()
     for (const h of hits) {
@@ -633,7 +660,7 @@ export async function runRedditResearch(opts: RedditSearchOptions): Promise<Redd
       }, 'web-reddit-discovery')
     }
     if (!ids.size) return
-    for (const p of await hydrateRedditPosts([...ids], opts.signal)) {
+    for (const p of await hydrateRedditPosts([...ids], opts.signal, noteUnavailable)) {
       if (ids.has(p.id)) addPost(p, 'arctic-shift:hydrate')
     }
   }
@@ -662,7 +689,7 @@ export async function runRedditResearch(opts: RedditSearchOptions): Promise<Redd
       archiveUnavailable ||= !res.ok
       for (const raw of res.data) {
         const post = normalizePost(raw)
-        if (!post || (action === 'search' && cleanQ && !matchesQuery(post, cleanQ))) continue
+        if (!post || (action === 'search' && cleanQ && !angles.some(q => matchesQuery(post,q)))) continue
         addPost(post, `arctic-shift:r/${sub}`)
       }
     }
@@ -675,12 +702,12 @@ export async function runRedditResearch(opts: RedditSearchOptions): Promise<Redd
   // Apply time window, minScore, subreddit allowlist and ranking
   const ranked = [...postMap.values()].filter((p) => {
     if (explicitSubs.length && !explicitSubs.some((s) => s.toLowerCase() === p.subreddit.toLowerCase())) return false
-    if (afterEpoch && (p.createdUtc < afterEpoch || p.createdUtc > nowSec)) return false
+    if (p.createdUtc > nowSec || (afterEpoch && p.createdUtc < afterEpoch)) return false
     if (minScore !== undefined && (p.score === undefined || p.score < minScore)) return false
     return true
   })
 
-  for (const p of ranked) p.relevance = scorePost(p, cleanQ, sort, nowSec)
+  for (const p of ranked) p.relevance = Math.max(...angles.map(q => scorePost(p,q,sort,nowSec)))
   ranked.sort((a, b) => (b.relevance ?? 0) - (a.relevance ?? 0))
   const finalPosts = ranked.slice(0, limit)
 
@@ -704,8 +731,8 @@ export async function runRedditResearch(opts: RedditSearchOptions): Promise<Redd
       subreddits: [],
       urls: [],
       sourcesUsed: [],
-      limited: Boolean(archiveUnavailable || opts.signal?.aborted),
-      markdown: archiveUnavailable || opts.signal?.aborted
+      limited: Boolean(archiveUnavailable || indexUnavailable || opts.signal?.aborted),
+      markdown: archiveUnavailable || indexUnavailable || opts.signal?.aborted
         ? 'No se pudo completar la consulta a las fuentes de Reddit.'
         : `Sin resultados en Reddit para «${cleanQ || opts.subreddit || ''}»${scope}.`,
     }

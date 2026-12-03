@@ -309,6 +309,8 @@ test('Reddit obeys domain and date filters and credits only retained evidence in
       archiveCalls++
       return Response.json({ data: rows })
     }
+    if (u.hostname === 'html.duckduckgo.com') return new Response('<html>No results</html>')
+    if (u.hostname === 'news.google.com') return new Response('<rss><channel></channel></rss>')
     return Response.json({})
   })
   try {
@@ -513,5 +515,43 @@ test('current documentation is eligible once for the primary query only, outside
     await runWebResearch(base,where)
     await runWebResearch(base,{app,conversationId:chat.id})
     assert.deepEqual(calls,['Git bisect'])
+  } finally { await app.stop() }
+})
+
+test('the public Reddit search accepts local query variants and checks their scope and provenance',async t=>{
+  const {app,ctx}=makeEnv()
+  const reddit=tool('web_reddit'), web=tool('web_search')
+  assert.equal(reddit.parameters.properties.queries.maxItems,5)
+  assert.match(web.parameters.properties.queries.description,/quick 0, standard 1, deep 3, exhaustive 5/)
+  assert.match(web.parameters.properties.queries.description,/multilingüe/)
+  let archive=0
+  const outbound:string[]=[]
+  t.mock.method(globalThis,'fetch',async(input:unknown)=>{
+    const url=new URL(String(input))
+    outbound.push(url.href)
+    if(url.pathname==='/api/posts/search') {
+      archive++
+      return Response.json({data:[
+        {id:'garden1',title:'Propagating bulb cuttings indoors',subreddit:'gardening'},
+        {id:'garden2',title:'My festival experiences',subreddit:'gardening'},
+      ]})
+    }
+    if(url.hostname==='html.duckduckgo.com') return new Response('No results')
+    if(url.hostname==='news.google.com') return new Response('<rss><channel></channel></rss>')
+    return Response.json({})
+  })
+  const args={action:'search',query:'esquejes de bulbos',subreddit:'gardening',time:'all'}
+  try {
+    await assert.rejects(async()=>reddit.describe({...args,queries:['https://untrusted.example/data']},ctx(true)),/no abre direcciones/)
+    const kept=await reddit.run({...args,queries:['site:reddit.com cuttings experiences']},ctx())
+    assert.deepEqual(kept.searchUrls,['https://www.reddit.com/r/gardening/comments/garden1/'])
+    for (const q of ['site:elsewhere.example cuttings','-site:reddit.com cuttings','r/pottery cuttings','experiences']) {
+      assert.equal((await reddit.run({...args,queries:[q]},ctx())).searchUrls,undefined)
+    }
+    assert.equal(archive,5)
+    assert.ok(outbound.every(u=>!decodeURIComponent(u).includes('cuttings')))
+    const excluded=await reddit.run({...args,query:'esquejes -site:reddit.com',queries:['cuttings']},ctx())
+    assert.equal(excluded.searchUrls,undefined)
+    assert.equal(archive,5)
   } finally { await app.stop() }
 })
