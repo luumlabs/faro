@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { cpuNow } from './support/wait.ts'
 
 process.env.FARO_SECRETS = 'file'
 
@@ -156,14 +157,14 @@ function value(depth: number): unknown {
 const TYPES = ['tree', 'calendar', 'quadrant', 'diagram', 'gallery', 'links', 'files', 'bar', 'table', 'flow', 'kpi', 'timeline', 'steps']
 const LAYOUTS = ['title', 'split', 'cards', 'steps', 'versus', 'callout', 'gallery', 'links', 'choice', 'image', 'chart']
 
-test('30,000 hostile payloads never throw and none takes more than 250 ms', () => {
+test('30,000 hostile payloads never throw and each reader uses less than 250 ms of CPU time', () => {
   let worst = 0
   const thrown: string[] = []
   for (let i = 0; i < 30_000; i++) {
     const kind = i % 3
     const body = { ...(value(4) as object), type: pick(TYPES) }
     const payload = kind === 0 ? { charts: [body] } : kind === 1 ? { title: 't', slides: [{ layout: pick(LAYOUTS), ...(value(3) as object) }, { layout: pick(LAYOUTS), ...(value(3) as object) }, { layout: 'title', title: 'x' }] } : { ...(value(3) as object), images: value(3) }
-    const t0 = performance.now()
+    const t0 = cpuNow()
     try {
       if (kind === 0) readBoard(payload)
       else if (kind === 1) readDeck(payload)
@@ -171,10 +172,10 @@ test('30,000 hostile payloads never throw and none takes more than 250 ms', () =
     } catch (e: any) {
       if (thrown.length < 5) thrown.push(`${e?.message}\n${JSON.stringify(payload).slice(0, 300)}`)
     }
-    worst = Math.max(worst, performance.now() - t0)
+    worst = Math.max(worst, cpuNow() - t0)
   }
   assert.deepEqual(thrown, [], 'the readers report issues, they never throw')
-  assert.ok(worst < 250, `slowest ${worst} ms`)
+  assert.ok(worst < 250, `slowest reader used ${worst} ms of CPU time`)
 })
 
 test('the biggest a visual may be (250 KB) is cut and read in linear time, whatever its shape', () => {
@@ -192,10 +193,10 @@ test('the biggest a visual may be (250 KB) is cut and read in linear time, whate
   for (const [name, chart, check] of cases) {
     const bytes = JSON.stringify(chart).length
     assert.ok(bytes < LIMITS.bytes, `${name} is ${bytes} bytes: under the ceiling, so it is cut, not refused`)
-    const t0 = performance.now()
+    const t0 = cpuNow()
     const r = board(chart)
-    const ms = performance.now() - t0
-    assert.ok(ms < 250, `${name} took ${ms} ms`)
+    const ms = cpuNow() - t0
+    assert.ok(ms < 250, `${name} used ${ms} ms of CPU time`)
     assert.ok(r.value, `${name}: ${issueText(r.issues, 'error')}`)
     check(r.value.charts[0])
   }
