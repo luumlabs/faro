@@ -1,3 +1,4 @@
+import { redditCommentIdentity } from '../../../../shared/reddit-comment.ts'
 import type { Message, State } from '../../api/store.ts'
 import { browserHandoff } from '../../api/browser-control.ts'
 import { lang, t as tx } from '../../i18n/index.ts'
@@ -1125,6 +1126,7 @@ export function turnSources(messages: Message[]): Source[] {
   const calls = new Map(messages.flatMap((m) => m.toolCalls ?? []).map((c) => [c.id, c]))
   const read: Source[] = []
   const found: Source[] = []
+  const comments: Source[] = []
   for (const m of messages) {
     if (m.role !== 'tool' || !m.toolCallId) continue
     const name = m.toolName ?? calls.get(m.toolCallId)?.name ?? ''
@@ -1141,6 +1143,14 @@ export function turnSources(messages: Message[]): Source[] {
         if (page.url && !page.failed && hostOf(page.url) && !/página de verificación humana/.test(m.content)) read.push({ title: page.title ?? '', url: page.url, from: m.id })
       }
     } else if (name === 'web_search' || name === 'web_reddit') {
+      for (const c of m.sourceComments ?? []) {
+        const ref = redditCommentIdentity(c.url)
+        if (!ref) continue
+        const title = c.author ? 'u/' + c.author : tx('articulos.comentarioReddit')
+        const section = c.author && !m.sourceComments?.some(other => other.url !== c.url && other.author === c.author)
+          ? title : title + ' · ' + ref.comment
+        comments.push({ url: c.url, title, section, from: m.id })
+      }
       const page = name === 'web_reddit' ? pageOf(m.content) : {}
       if (page.url && hostOf(page.url)) read.push({ title: page.title ?? '', url: page.url, from: m.id })
       else {
@@ -1157,7 +1167,9 @@ export function turnSources(messages: Message[]): Source[] {
     }
   }
   const seen = new Set<string>()
-  return (read.length ? read : found.slice(0, found.some(s => s.section) ? 5 : 4)).filter((s) => {
+  const ordinary = read.length ? read : found.slice(0, found.some(s => s.section) ? 5 : 4)
+  const others = ordinary.filter(s => !comments.some(c => c.url === s.url))
+  return [...comments.slice(0, 1), ...others.slice(0, 1), ...comments.slice(1), ...others.slice(1)].filter((s) => {
     const key = s.section ? s.url : cleanUrl(s.url).replace(/\/$/, '')
     if (seen.has(key)) return false
     seen.add(key)

@@ -1,3 +1,4 @@
+import { redditCommentIdentity } from '../../../shared/reddit-comment.ts'
 import { articleDates } from '../../../shared/article-dates.ts'
 import { useArticleMeta } from './article-meta.ts'
 import { createContext, Fragment, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
@@ -205,7 +206,7 @@ function Reading({ req, form, at, place, foot, onClose }: { req: ReaderRequest; 
   useEffect(() => {
     if (answer === 'failed') return
     if (answer) {
-      if (!answer.readable && !answer.movedToSite) {
+      if (!answer.readable && !answer.movedToSite && !answer.commentUnavailable) {
         openExternal(answer.url)
         done.current()
       }
@@ -219,7 +220,7 @@ function Reading({ req, form, at, place, foot, onClose }: { req: ReaderRequest; 
         if (stop.signal.aborted) return
         const read = readerView(raw)
         if (!read) throw new TypeError()
-        if (read.readable || !read.movedToSite) keep(keyOf(req), read)
+        if (!redditCommentIdentity(req.source) && (read.readable || !read.movedToSite)) keep(keyOf(req), read)
         setAnswer(read)
       })
       .catch(() => {
@@ -398,6 +399,7 @@ function Reading({ req, form, at, place, foot, onClose }: { req: ReaderRequest; 
   }, [form])
 
   const tray = useContext(TrayContext)
+  const unavailable = answer && answer !== 'failed' && !answer.readable ? answer.commentUnavailable : undefined
   const movedToSite = answer && answer !== 'failed' && !answer.readable ? answer.movedToSite : undefined
   const url = view?.url ?? req.card.url
   const quote = req.find ?? req.card.quote
@@ -518,8 +520,9 @@ function Reading({ req, form, at, place, foot, onClose }: { req: ReaderRequest; 
             <span>{[publisherName(card.site), ...articleMeta.slice(1)].join(' · ')}</span>
           </p>
           <h1 className="rd-title" id={titleId} tabIndex={-1}>
-            {card.title}
+            {unavailable ? t('articulos.comentarioReddit') : card.title}
           </h1>
+          {view?.archive && <p className="rd-byline">{t('articulos.archivoReddit')}</p>}
           {byline && <p className="rd-byline">{t('articulos.por', { name: byline })}</p>}
           {(note || (highlights && highlights.length > 0) || (!!lit && !req.find && !!req.card.quote)) && (
             <aside className="rd-context" aria-label={t('articulos.loQueDiceFaro')}>
@@ -569,9 +572,9 @@ function Reading({ req, form, at, place, foot, onClose }: { req: ReaderRequest; 
           <div ref={body} className="rd-body selectable" data-message={req.message} data-ref={req.source ? undefined : req.ref} data-url={url} data-site={card.site} data-title={card.title} style={{ '--rd-step': scale } as CSSProperties}>
             {view ? (
               <Blocks blocks={view.blocks} from={opening ? 1 : 0} lit={lit} litWords={req.find ? t('articulos.senalado') : t('articulos.citaDeFaro')} onFigure={(image) => setViewing(Math.max(0, figures.findIndex((f) => f.id === image)))} />
-            ) : answer === 'failed' || movedToSite ? (
+            ) : answer === 'failed' || movedToSite || unavailable ? (
               <div className="rd-wait">
-                <p role="alert">{movedToSite ? t('articulos.fuenteTrasladada', { site: movedToSite }) : t('articulos.noPudeTraerlo')}</p>
+                <p role="alert">{unavailable ? t(unavailable === 'withdrawn' ? 'articulos.comentarioRetirado' : 'articulos.sinCopiaComentario') : movedToSite ? t('articulos.fuenteTrasladada', { site: movedToSite }) : t('articulos.noPudeTraerlo')}</p>
                 {answer === 'failed' && (
                   <button type="button" className="rd-act rd-out" onClick={retry}>{t('ui.reintentar')}</button>
                 )}

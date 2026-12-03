@@ -1,3 +1,4 @@
+import { redditCommentIdentity } from '../../../../shared/reddit-comment.ts'
 import { articleDates, type ArticleDates } from '../../../../shared/article-dates.ts'
 import type { Message } from '../../api/store.ts'
 import { arrange, group, readTurn, shownStretches, type ChatMessage, type Reading, type Stretch } from './turn.ts'
@@ -179,7 +180,7 @@ export function sourcesOf(messages: readonly Message[], max = 5): Source[] {
     if (!/^https?:$/.test(url.protocol) || vaultHost(url.href) || /^(localhost|127\.|10\.|192\.168\.|0\.|\[)|\.local$/.test(url.hostname)) continue
     const site = url.hostname.replace(/^(www|m|amp)\./, '')
     const title = found.title.replace(/\s+/g, ' ').trim().slice(0, 200)
-    const duplicate = out.some(x => found.section ? x.url === url.href : x.site === site)
+    const duplicate = out.some(x => found.section ? x.url === url.href : x.site === site && !redditCommentIdentity(x.url))
     if (out.length < max && !duplicate) out.push({ url: url.href, site, ...(found.section ? { section: found.section } : {}), ...(found.from ? { from: found.from } : {}), ...(title ? { title } : {}) })
   }
   return out
@@ -187,6 +188,7 @@ export function sourcesOf(messages: readonly Message[], max = 5): Source[] {
 
 /** What the slip over a source says (GET /api/reader/peek/…), as the Mac sent it: words only. */
 export interface Peek extends ArticleDates {
+  commentUnavailable?: 'missing' | 'withdrawn'
   movedToSite?: string
   url: string
   site: string
@@ -208,6 +210,7 @@ export function peekOf(raw: unknown): Peek | undefined {
   const site = words(o.site, 120)
   if (!url || !site || typeof o.readable !== 'boolean') return undefined
   const out: Peek = { url, site, readable: o.readable }
+  if (!o.readable && (o.commentUnavailable === 'missing' || o.commentUnavailable === 'withdrawn')) return { ...out, commentUnavailable: o.commentUnavailable }
   const movedToSite = words(o.movedToSite, 253)
   if (!o.readable && movedToSite) return { ...out, movedToSite }
   const title = words(o.title, 300)

@@ -333,3 +333,81 @@ test('a temporary redirect that ends is recovered without clearing the preview c
   assert.equal(next.json.movedToSite, undefined)
   assert.equal(calls.filter(u => u === DAILY).length, before + 1)
 })
+
+test('an archived Reddit citation opens its own saved passage offline and a later withdrawal affects only its room and identity', async () => {
+  const { app, agent, calls } = scene()
+  const room = app.conversations.create(agent.id)
+  const other = app.conversations.create(agent.id)
+  const prefix = 'https://www.reddit.com/r/canales/comments/abc123/medicion/'
+  const blue = prefix + 'azul1/', red = prefix + 'rojo2/', missing = prefix + 'falta/'
+  const row = (url: string, author: string, body: string) => ({ url, author, body, published: '2025-11-13T12:30:00.000Z' })
+  const passages = [row(blue, 'orilla_azul', 'La compuerta marca 31 mm.'), row(red, 'orilla_roja', 'El cierre mide 8 mm.')]
+  const receipt = (id: string) => app.conversations.add(id, { role: 'tool', source: 'tool', toolName: 'web_search', toolCallId: 'search',
+    content: [blue, red, missing].join('\n'), meta: { searchUrls: [blue, red, missing], redditComments: passages } })
+  const initial = receipt(room.id), independent = receipt(other.id)
+  const get = await api(app)
+  const open = async (id: string, address: string, route = 'source') => get('/api/reader/' + route + '/' + id + q(address))
+  const { publicMessage } = await import('../src/agents/conversations.ts')
+  assert.deepEqual(publicMessage(initial).sourceComments, [{ url: blue, author: 'orilla_azul' }, { url: red, author: 'orilla_roja' }, { url: missing }])
+  const first = (await open(initial.id, blue)).json
+  assert.equal(first.byline, 'u/orilla_azul')
+  assert.equal(first.published, passages[0]!.published)
+  assert.equal(first.blocks[0].runs[0].s, passages[0]!.body)
+  assert.equal(first.archive, 'arctic-shift')
+  assert.equal((await open(initial.id, red, 'peek')).json.description, passages[1]!.body)
+  assert.equal((await open(initial.id, missing)).json.commentUnavailable, 'missing')
+  assert.equal((await open(initial.id, prefix + 'otro3/')).status, 404)
+
+  // This previous version stored the exact withdrawal message but no structured removal IDs.
+  app.conversations.add(room.id, { role: 'assistant', source: 'agent', content: '', toolCalls: [
+    { name: 'web_reddit', id: 'lookup', arguments: JSON.stringify({ action: 'thread', thread: red }) }] })
+  app.conversations.add(room.id, { role: 'tool', source: 'tool', toolName: 'web_reddit', toolCallId: 'lookup',
+    content: 'El archivo indica que este comentario fue retirado.' })
+  for (const route of ['peek','source']) {
+    const hidden = (await open(initial.id, red, route)).json
+    assert.equal(hidden.commentUnavailable, 'withdrawn')
+    assert.doesNotMatch(JSON.stringify(hidden), /orilla_roja|8 mm/)
+  }
+  assert.equal((await open(initial.id, blue)).json.readable, true)
+  assert.equal((await open(independent.id, red)).json.readable, true)
+  app.conversations.add(room.id, { role: 'tool', source: 'tool', toolName: 'web_search', content: 'Sin resultados.',
+    meta: { redditWithdrawals: ['abc123'] } })
+  assert.equal((await open(initial.id, blue)).json.commentUnavailable, 'withdrawn')
+  assert.deepEqual(calls, [])
+})
+
+test('the legacy Reddit thread keeps each nested comment, the date precision it received, and only verified URL rows', async () => {
+  const { app, agent } = scene()
+  const room = app.conversations.create(agent.id)
+  const parent = 'https://www.reddit.com/r/canales/comments/abc123/medicion/'
+  const first = parent + 'ca1/', child = parent + 'ca2/', other = parent + 'ca3/'
+  const content = ['Fuente: archivo Arctic Shift. Estado actual en Reddit sin verificar.', '', '# Un hilo', parent, '',
+    '## Comentarios destacados (1 principales)', '- **u/azul** (▲7 · 2025-11-13): Primer comentario.', '  ' + first,
+    '  - **u/roja** (▲3 · 2025-11-14): Una respuesta distinta.', '    ' + child,
+    '  - **u/otro** (▲2 · 2025-11-15): Fila sin cita comprobada.', '    ' + other].join('\n')
+  const m = app.conversations.add(room.id, { role: 'tool', source: 'tool', toolName: 'web_reddit', toolCallId: 'tree',
+    content, meta: {searchUrls: [parent, first, child]} })
+  const read = await api(app)
+  const get = async (url: string) => read('/api/reader/source/' + m.id + q(url))
+  const two = (await get(child)).json
+  assert.equal(two.published, '2025-11-14')
+  assert.equal(two.byline, 'u/roja')
+  assert.equal(two.blocks[0].runs[0].s, 'Una respuesta distinta.')
+  assert.equal((await get(other)).status, 404)
+})
+
+test('legacy archived listings bind a comment to its own community and distinguish an indexed parent', async () => {
+  const { commentCitations } = await import('../src/tools/reddit-citations.ts')
+  const parent = 'https://www.reddit.com/r/canales/comments/abc123/medicion/'
+  const url = parent + 'ca1/'
+  const citation = (content: string) => commentCitations({ role: 'tool', toolName: 'web_reddit', hidden: false, content, meta: { searchUrls: [parent, url] } })
+  const heading = 'Resultados en Reddit para «medición» · r/canales'
+  const header = '- [r/canales] Medición (Archivo Arctic Shift · comentarios recuperados · estado actual en Reddit sin verificar) — ' + parent
+  const line = '  > u/orilla (▲2 · 2025-11-16): La lectura fue de 6 cm. — ' + url
+  assert.equal(citation([heading, header, line].join('\n'))[0]?.passage?.body, 'La lectura fue de 6 cm.')
+  assert.equal(citation([heading, header.replace('Archivo Arctic Shift','Enlace indexado'), line].join('\n'))[0]?.passage, undefined)
+  assert.equal(citation([heading, header.replace('[r/canales]','[r/otros]'), line].join('\n'))[0]?.passage, undefined)
+  const listing = ['Comentarios del archivo Arctic Shift para «medición» (1):','- [r/canales] u/orilla (▲2 · 2025-11-16) — ' + url,'  La lectura fue de 6 cm.'].join('\n')
+  assert.equal(citation(listing)[0]?.passage?.published, '2025-11-16')
+  assert.equal(citation(listing.replace('[r/canales]','[r/otros]'))[0]?.passage, undefined)
+})

@@ -105,3 +105,15 @@ test('searchSources reads a «Fuentes» block and is not cubic on a title padded
     { title: 'Otro', url: 'https://b.example/y' },
   ])
 })
+
+test('a Reddit thread keeps a distinct button for each archived comment, including replies by the same author', () => {
+  const call = said([{ name: 'web_search' }])
+  const parent = 'https://www.reddit.com/r/canales/comments/abc123/medicion/'
+  const urls = [parent + 'ca1/', parent + 'ca2/']
+  const from = result(call, 0, '- Medición — ' + parent)
+  const receipt = { ...from, sourceComments: urls.map(url => ({ url, author: 'orilla' })) }
+  const shown = sourcesOf([call, receipt])
+  assert.deepEqual(shown.map(s => s.url), [urls[0], parent, urls[1]])
+  assert.deepEqual(shown.filter(s => s.section).map(s => s.section), ['u/orilla · ca1', 'u/orilla · ca2'])
+  assert.ok(shown.every(s => s.from === receipt.id))
+})

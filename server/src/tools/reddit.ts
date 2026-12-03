@@ -122,6 +122,7 @@ export interface RedditSearchOptions {
   onArchiveBatch?: (rows: { post: RedditPost; eligible: boolean; queries: number[] }[]) => void
   /** Selected, bounded comments and explicit removals from this single archived tree. */
   onCommentBatch?: (post: RedditPost, removed: ReadonlySet<string>) => void
+  onWithdrawal?: (id: string) => void
   withdrawnIds?: ReadonlySet<string> | 'all'
   acceptUrl?: (url: string) => boolean
   discoverUrls?: (query: string, opts: { recency?: RedditTime; limit?: number; signal?: AbortSignal; onUnavailable?: () => void }) => Promise<SearchHit[]>
@@ -823,6 +824,7 @@ export async function runRedditResearch(opts: RedditSearchOptions): Promise<Redd
     let treeUnavailable = false
     const [post] = await hydrateRedditPosts([postId], opts.signal, () => { postUnavailable = true })
     if (post?.removed) {
+      opts.onWithdrawal?.(post.id)
       opts.onArchivedPost?.(post, false)
       return {action, posts:[], comments:[], subreddits:[], urls:[], sourcesUsed:['arctic-shift'], markdown:'El archivo indica que la publicación fue retirada. No hay un texto de esa publicación que citar.'}
     }
@@ -842,6 +844,7 @@ export async function runRedditResearch(opts: RedditSearchOptions): Promise<Redd
       const rows = response.data.filter(row => row && commentId(row) === targetComment &&
         commentThread(row) === postId && commentInThread(row, postId, scope.subreddit))
       const removed = removedCommentKeys(rows, scope.subreddit, postId)
+      for (const key of removed) opts.onWithdrawal?.(key)
       const comment = parseCommentNodes(rows, scope, removed).find(c => c.id === targetComment && c.permalink)
       const limited = !response.ok || postUnavailable
       if (!comment) {
@@ -856,7 +859,8 @@ export async function runRedditResearch(opts: RedditSearchOptions): Promise<Redd
       return {action, posts: [], comments: [comment], subreddits: [], urls: [href], sourcesUsed: ['arctic-shift'], limited, markdown}
     }
     const tree = await fetchRedditCommentTree(postId, Math.min(150, Math.max(40, limit * 6)), opts.signal,
-      post?.subreddit ?? community, () => { treeUnavailable = true }, afterEpoch)
+      post?.subreddit ?? community, () => { treeUnavailable = true }, afterEpoch, false,
+      opts.onWithdrawal ? {observed: keys => { for (const key of keys) opts.onWithdrawal!(key) }} : undefined)
     const limited = postUnavailable || treeUnavailable
     if (!post && !tree.length) {
       const markdown = limited ? `No se pudo completar la lectura del hilo de Reddit (${postId}) en Arctic Shift.`
@@ -915,6 +919,7 @@ export async function runRedditResearch(opts: RedditSearchOptions): Promise<Redd
       const res = await arcticGet('/comments/search', { subreddit: sub, body: cleanQ, after: commentAfter, limit: Math.min(25, limit * 2), sort: 'desc' }, opts.signal)
       if (!res.ok) unavailable = true
       const removed = removedCommentKeys(res.data, sub)
+      for (const key of removed) opts.onWithdrawal?.(key)
       for (const raw of res.data) {
         if (!raw || typeof raw !== 'object') continue
         const id = commentId(raw)
@@ -1051,6 +1056,7 @@ export async function runRedditResearch(opts: RedditSearchOptions): Promise<Redd
     if (!existing || (p.evidence === 'archive' && (p.removed || existing.evidence === 'index' || richer))) {
       records.set(p.id, { post: p, source, matchesTopic: relevant })
       if (p.evidence === 'archive') {
+        if (p.removed) opts.onWithdrawal?.(p.id)
         opts.onArchivedPost?.(p, relevant)
         if (opts.onArchiveBatch) changedArchive.add(p.id)
       }
@@ -1195,7 +1201,7 @@ export async function runRedditResearch(opts: RedditSearchOptions): Promise<Redd
       let removed: ReadonlySet<string> | undefined
       const work = fetchRedditCommentTree(post.id, 30, opts.signal, post.subreddit,
         () => { archiveUnavailable = true }, opts.time ? afterEpoch : undefined, subjects.length > 0,
-        opts.onCommentBatch ? {withdrawn: opts.withdrawnIds, observed: keys => { removed = keys }} : undefined)
+        opts.onCommentBatch || opts.onWithdrawal ? {withdrawn: opts.withdrawnIds, observed: keys => { removed = keys }} : undefined)
       const tree = opts.signal ? await withinBudget(work, opts.signal, []) : await work
       if (subjects.length) {
         const selected = selectComments(tree, subjects, wantsExperience, matchesIdentifiers)
@@ -1205,7 +1211,10 @@ export async function runRedditResearch(opts: RedditSearchOptions): Promise<Redd
       } else if (tree.length) {
         post.topComments = tree.slice(0, 3)
       }
-      if (removed && !opts.signal?.aborted) opts.onCommentBatch?.(post, removed)
+      if (removed && !opts.signal?.aborted) {
+        for (const key of removed) opts.onWithdrawal?.(key)
+        opts.onCommentBatch?.(post, removed)
+      }
     }
   }
 

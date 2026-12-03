@@ -94,6 +94,7 @@ export function readerView(raw: unknown): ReaderAnswer | undefined {
   const url = webAddress(raw.url)
   if (!url) return undefined
   if (raw.readable === false) {
+    if (raw.commentUnavailable === 'withdrawn' || raw.commentUnavailable === 'missing') return { v: 1, readable: false, url, commentUnavailable: raw.commentUnavailable }
     const movedToSite = line(raw.movedToSite, 253)
     return { v: 1, readable: false, url, ...(movedToSite ? { movedToSite } : {}) }
   }
@@ -109,6 +110,7 @@ export function readerView(raw: unknown): ReaderAnswer | undefined {
   })
   const site = line(raw.site) ?? new URL(url).hostname
   const view: ReaderView = { v: 1, readable: true, url, site, title: line(raw.title, 600) ?? site, blocks, toc: [] }
+  if (raw.archive === 'arctic-shift') view.archive = 'arctic-shift'
   const byline = line(raw.byline, CAP.byline)
   if (byline) view.byline = byline
   Object.assign(view, articleDates(raw))

@@ -39,6 +39,7 @@ import { clearResearchCheckpoint, readResearchCheckpoint } from '../services/res
 import { revisionComparison } from '../tools/news-revisions.ts'
 import { explicitNewsDay } from '../tools/news-editions.ts'
 import { researchQueryScopes } from '../tools/search-domains.ts'
+import { commentsFromHits } from '../tools/reddit-citations.ts'
 import { partialResearchContent, partialResearchUrls, snapshotForNewsEditions, snapshotForSoftwareRelease } from '../tools/research-snapshot.ts'
 import { forModel } from '../services/model-images.ts'
 import type { Picture } from '../services/picture-fit.ts'
@@ -3850,7 +3851,10 @@ export class Runtime {
       Array.isArray(args.exclude_domains) ? args.exclude_domains : [], Infinity)
       .localScopes.slice(0, saved.questionCount).map(scope => scope.topic) : []
     const partial = snapshotForSoftwareRelease(snapshotForNewsEditions(saved, query && !comparison ? explicitNewsDay(query) : undefined, comparison?.editions.map(e => e.month)), topics)
-    return { content: partialResearchContent(partial), searchUrls: partialResearchUrls(partial), tainted: true }
+    const content = partialResearchContent(partial)
+    const searchUrls = partialResearchUrls(partial)
+    return { content, searchUrls, tainted: true, redditComments: commentsFromHits(partial.hits.map(row => row.hit), searchUrls, content),
+      redditWithdrawals: Array.isArray(partial.withdrawnReddit) ? partial.withdrawnReddit : undefined }
   }
 
   /** A forget, deletion or tool receipt may arrive while the network read is suspended. Commit only to its live owner. */

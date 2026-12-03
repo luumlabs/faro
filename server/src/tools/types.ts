@@ -121,6 +121,8 @@ export interface ToolResult {
    * Verified result URLs returned by a successful `web_search` (citations or search-engine links only; never errors,
    * denials or LLM prose). Stored in `meta.searchUrls` so provenance only trusts real search-engine results.
    */
+  redditComments?: import('./reddit-citations.ts').ArchivedComment[]
+  redditWithdrawals?: string[]
   searchUrls?: string[]
 }
 
@@ -140,6 +142,8 @@ export function toolResultMessage(result: ToolResult): { content: string; meta?:
     ...(effect ? { effect } : {}),
     ...(next ? { next } : {}),
     ...(typeof result.page === 'string' && result.page ? { page: result.page } : {}),
+    ...(result.redditComments ? { redditComments: result.redditComments } : {}),
+    ...(result.redditWithdrawals?.length ? { redditWithdrawals: result.redditWithdrawals } : {}),
     ...(Array.isArray(result.searchUrls) && result.searchUrls.length ? { searchUrls: result.searchUrls } : {}),
   }
   return { content, ...(Object.keys(meta).length ? { meta } : {}) }

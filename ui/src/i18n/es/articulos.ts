@@ -57,6 +57,12 @@ export default {
   // El lector.
   lector: 'Lector',
   cerrarLector: 'Cerrar el lector',
+  comentarioReddit: 'Comentario de Reddit',
+  archivoReddit: 'Pasaje guardado de Arctic Shift. El estado actual en Reddit puede haber cambiado.',
+  comentarioRetirado: 'El archivo indica que este comentario fue retirado.',
+  sinCopiaComentario: 'Faro guardó el enlace, pero no dispone del texto de este comentario.',
+  masFuentes: 'Ver {n} fuentes más',
+  menosFuentes: 'Ver menos fuentes',
   fuenteTrasladada: 'Este enlace lleva ahora a otra página en {site}.',
   abrirEnLaWeb: 'Abrir en la web',
   abrirEnNavegador: 'Abrir en el navegador',

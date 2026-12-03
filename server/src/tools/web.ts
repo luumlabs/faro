@@ -1,4 +1,5 @@
 import { defineTool, bool, num, obj, str, ToolError, type ToolContext } from './types.ts'
+import { commentsFromHits, commentsFromThread } from './reddit-citations.ts'
 import { truncate } from '../util.ts'
 import { articleHeaders, safeFetch } from './netguard.ts'
 import { appleGuideHeaders } from './official-docs.ts'
@@ -110,6 +111,7 @@ const webSearch = defineTool<WebSearchArgs>({
     if (ctx.researchCall?.restoring && !previous) {
       return { content: 'La lectura interrumpida ya no está disponible en este chat.' }
     }
+    const withdrawn = new Set<string>()
     const found = await runWebResearch(
       {
         query: a.query,
@@ -131,6 +133,7 @@ const webSearch = defineTool<WebSearchArgs>({
         alone: !!ctx.alone,
         signal: ctx.signal,
         defaultLang,
+        onRedditWithdrawal: id => withdrawn.add(id),
         recovery: owner ? {
           previous,
           save: snapshot => {
@@ -141,7 +144,7 @@ const webSearch = defineTool<WebSearchArgs>({
         } : undefined,
       },
     )
-    return { content: found.content, tainted: true, ...(found.urls.length ? { searchUrls: found.urls } : {}) }
+    return { content: found.content, tainted: true, redditComments: commentsFromHits(found.hits, found.urls, found.content), redditWithdrawals: [...withdrawn], ...(found.urls.length ? { searchUrls: found.urls } : {}) }
   },
 })
 
@@ -223,7 +226,9 @@ const webReddit = defineTool<WebRedditArgs>({
     const sort: RedditSort | undefined = REDDIT_SORTS.includes(a.sort as RedditSort) ? (a.sort as RedditSort) : undefined
     const time: RedditTime | undefined = REDDIT_TIMES.includes(a.time as RedditTime) ? (a.time as RedditTime) : undefined
     const privateMode = Boolean(ctx.incognito || staysOnMac(ctx.app, { agentId: ctx.agent.id, conversationId: ctx.conversationId }))
+    const withdrawn = new Set<string>()
     const res = await runRedditResearch({
+      onWithdrawal: id => withdrawn.add(id),
       action,
       archiveKeywordSearch: !privateMode,
       query: a.query,
@@ -245,7 +250,7 @@ const webReddit = defineTool<WebRedditArgs>({
       }),
     })
     const urls = searchUrlsOf(res.urls)
-    return { content: res.markdown, tainted: true, ...(urls.length ? { searchUrls: urls } : {}) }
+    return { content: res.markdown, tainted: true, redditComments: commentsFromThread(res), redditWithdrawals: [...withdrawn], ...(urls.length ? { searchUrls: urls } : {}) }
   },
 })
 

@@ -44,6 +44,7 @@ export default {
   archivoYaNoEsta: 'Ese archivo ya no está.',
   senaladoNoEsta: 'Algo de lo que señalaste ya no está en esta conversación.',
   demasiadoSenalado: 'Puedes señalar hasta {n} cosas en un mensaje.',
+  comentarioDeReddit: 'Comentario de Reddit',
   articuloYaNoEsta: 'Ese artículo ya no está en la conversación.',
   noPudeElArticulo: 'No pude traer el artículo ahora.',
   esperaAQueTermine: 'Espera a que termine',

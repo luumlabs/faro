@@ -57,6 +57,12 @@ export default {
   // The reader.
   lector: 'Reader',
   cerrarLector: 'Close the reader',
+  comentarioReddit: 'Reddit comment',
+  archivoReddit: 'Passage saved from Arctic Shift. Its current status on Reddit may have changed.',
+  comentarioRetirado: 'The archive reports that this comment was removed.',
+  sinCopiaComentario: 'Faro saved the link, but has no copy of this comment.',
+  masFuentes: 'Show {n} more sources',
+  menosFuentes: 'Show fewer sources',
   fuenteTrasladada: 'This link now leads to a different page on {site}.',
   abrirEnLaWeb: 'Open on the web',
   abrirEnNavegador: 'Open in browser',

@@ -1,3 +1,4 @@
+import { redditCommentIdentity } from '../../../shared/reddit-comment.ts'
 import { articleDates } from '../../../shared/article-dates.ts'
 import { useArticleMeta } from './article-meta.ts'
 import { memo, useEffect, useId, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
@@ -226,7 +227,7 @@ function peekFor(s: Source): Promise<Peek | undefined> {
       .get<unknown>(`/api/reader/peek/${encodeURIComponent(s.from)}?u=${encodeURIComponent(s.url)}`)
       .then(peekOf, () => undefined)
     // A slip that could not come is asked again next time.
-    asked.then((p) => { if ((!p || p.movedToSite) && peeks.get(key) === asked) peeks.delete(key) })
+    asked.then((p) => { if ((!p || p.movedToSite || redditCommentIdentity(s.url)) && peeks.get(key) === asked) peeks.delete(key) })
     peeks.set(key, asked)
     while (peeks.size > 40) peeks.delete(peeks.keys().next().value!)
   }
@@ -244,9 +245,9 @@ function SlipWords({ s, peek, titleId }: { s: Source; peek?: Peek; titleId?: str
         <span>{meta.join(' · ')}</span>
       </p>
       <p className="src-title" id={titleId}>
-        {peek?.title ?? s.title ?? s.site}
+        {peek?.commentUnavailable ? t('articulos.comentarioReddit') : peek?.title ?? s.title ?? s.site}
       </p>
-      {peek?.movedToSite ? <p className="src-line">{t('articulos.fuenteTrasladada', { site: peek.movedToSite })}</p> :
+      {peek?.commentUnavailable ? <p className="src-line">{t(peek.commentUnavailable === 'withdrawn' ? 'articulos.comentarioRetirado' : 'articulos.sinCopiaComentario')}</p> : peek?.movedToSite ? <p className="src-line">{t('articulos.fuenteTrasladada', { site: peek.movedToSite })}</p> :
         peek?.description && <p className="src-line">{peek.description}</p>}
     </>
   )
@@ -310,6 +311,7 @@ function SourceSheet({ s, peek, from, onClose }: { s: Source; peek?: Peek; from:
  */
 export function Sources({ sources }: { sources: Source[] }) {
   const reader = useReader()
+  const [expanded, setExpanded] = useState(false)
   const slipId = useId()
   const [slip, setSlip] = useState<{ i: number; key: string; peek?: Peek; at: { left: number; top: number; bottom: number } } | null>(null)
   const [sheet, setSheet] = useState<{ s: Source; peek?: Peek; from: HTMLElement } | null>(null)
@@ -382,7 +384,7 @@ export function Sources({ sources }: { sources: Source[] }) {
     <div className="sources src-row">
       <span className="src-label">{t('chat.fuentes')}</span>
       <ul className={sources.some(s => s.section) ? 'src-list src-sections' : 'src-list'}>
-        {sources.map((s, i) => {
+        {(expanded ? sources : sources.slice(0, 5)).map((s, i) => {
           const brand = brandOfAddress(s.url)
           const key = sourceKey(s)
           return (
@@ -422,6 +424,9 @@ export function Sources({ sources }: { sources: Source[] }) {
           )
         })}
       </ul>
+      {sources.length > 5 && <button type="button" className="link" aria-expanded={expanded} onClick={() => { hide(); setExpanded(!expanded) }}>
+        {expanded ? t('articulos.menosFuentes') : t('articulos.masFuentes', { n: sources.length - 5 })}
+      </button>}
       {shown &&
         place &&
         createPortal(
@@ -443,9 +448,23 @@ const AgentTurn = memo(
     const draft = useStore((s) => (live ? s.drafts[conversationId] : undefined))
     const last = stretches.length - 1
     // Where the turn's answer came from: what all its stretches read, under its last one (once it is done).
-    const sources = useMemo(() => (live ? [] : sourcesOf(stretches.flatMap((s) => s.messages as Message[]))), [stretches, live])
+    const reader = useReader()
+    const sources = useMemo(() => {
+      if (live) return []
+      const messages = stretches.flatMap(s => s.messages as Message[])
+      return sourcesOf(messages, messages.some(m => m.sourceComments?.length) ? Infinity : 5)
+    }, [stretches, live])
     return (
-      <div className={`row his${live ? ' live' : ''}`}>
+      <div className={`row his${live ? ' live' : ''}`} onClick={event => {
+        if (!reader || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
+        const anchor = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('.prose a[href]') : null
+        if (!anchor || !redditCommentIdentity(anchor.href)) return
+        const source = sources.find(s => s.url === anchor.href)
+        if (!source?.from) return
+        event.preventDefault()
+        event.stopPropagation()
+        reader.open({ message: source.from, ref: -1, source: source.url, card: { url: source.url, site: source.site, title: source.title ?? source.site }, from: anchor })
+      }}>
         {stretches.map((s, i) => (
           <StretchBlock key={i} stretch={s} conversationId={conversationId} live={live && i === last} isLast={isLast && i === last} draft={i === last ? draft : undefined} waiting={waiting && i === last} names={names} sources={i === last ? sources : undefined} />
         ))}

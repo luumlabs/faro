@@ -66,6 +66,7 @@ export interface Usage {
 
 export interface Message {
   /** Section addresses and headings verified by the base on this search receipt. */
+  sourceComments?: import('../../../shared/reddit-comment.ts').RedditCommentCitation[]
   sourceSections?: SourceSection[]
   /** Optional server-observed result; old messages/clients may omit it. */
   outcome?: import('../../../shared/tool-outcome.ts').ToolOutcome

@@ -10,6 +10,9 @@ import { linkByRef, webAddress, type LinkCard } from '../tools/visual-schema.ts'
 import { VISUAL_MAX_PIXELS } from '../tools/visual-media.ts'
 import { say } from '../i18n/index.ts'
 import { sha256, UserError } from '../util.ts'
+import { redditCommentIdentity } from '../../../shared/reddit-comment.ts'
+import { commentCitations } from '../tools/reddit-citations.ts'
+import { redditWithdrawn } from '../services/reddit-withdrawals.ts'
 import { localSwiftCitations, localSwiftReaderPage } from '../tools/swift-local.ts'
 
 /*
@@ -56,6 +59,7 @@ const bringing = new Map<string, Promise<string[]>>()
 
 /** What the slip over a source says (GET /api/reader/peek/…): words only, never a picture. */
 export interface SourcePeek extends ArticleDates {
+  commentUnavailable?: 'withdrawn' | 'missing'
   movedToSite?: string
   v: 1
   url: string
@@ -205,6 +209,14 @@ function sourceOf(app: App, messageId: string, written: string) {
     throw gone()
   }
   const section = localSwiftCitations(m).some(s => s.url === url) ? localSwiftReaderPage(url) : undefined
+  const identity = redditCommentIdentity(url)
+  if (identity && (m.toolName === 'web_search' || m.toolName === 'web_reddit')) {
+    const citation = commentCitations(m).find(c => c.url === url)
+    if (!citation) throw gone()
+    const unavailable = redditWithdrawn(app.db, m.conversationId, identity)
+      ? 'withdrawn' as const : !citation.passage ? 'missing' as const : undefined
+    return { m, url, keep: !incognito, comment: { ...citation, unavailable, community: identity.community } }
+  }
   return { m, url, keep: !incognito, section }
 }
 
@@ -216,7 +228,14 @@ export const sourceKey = (url: string) => 100 + (Number.parseInt(sha256(`fuente:
 
 /** A source under an answer, for her reader: the page as plain blocks, with no quote to light. */
 export async function readSource(app: App, messageId: string, written: string, signal?: AbortSignal): Promise<ReaderAnswer> {
-  const { m, url, keep, section } = sourceOf(app, messageId, written)
+  const { m, url, keep, section, comment } = sourceOf(app, messageId, written)
+  if (comment) {
+    if (comment.unavailable || !comment.passage) return { v: 1, readable: false, url, commentUnavailable: comment.unavailable ?? 'missing' }
+    const { published, author, body } = comment.passage
+    return { v: 1, readable: true, url, site: siteOf(url), title: say('http.comentarioDeReddit') + (comment.community ? ' · r/' + comment.community : ''),
+      archive: 'arctic-shift', ...(author ? { byline: 'u/' + author } : {}), datesVerified: true, ...(published ? { published } : {}),
+      blocks: body.split(/\n\s*\n/).map(s => ({ t: 'p', runs: Array.from(s.matchAll(/[\s\S]{1,1800}/gu), part => ({ s: part[0] })) })), toc: [] }
+  }
   if (section) return {
     v: 1, readable: true, url, site: siteOf(url), title: section.title, byline: section.edition, lang: 'en',
     blocks: section.text.split('\n\n').map(s => ({ t: 'p', runs: [{ s }] })), toc: [],
@@ -233,7 +252,13 @@ export async function readSource(app: App, messageId: string, written: string, s
 
 /** What the slip over a source says: its words, its site and date, and whether it reads here; never a picture. */
 export async function peekSource(app: App, messageId: string, written: string, signal?: AbortSignal): Promise<SourcePeek> {
-  const { url, keep, section } = sourceOf(app, messageId, written)
+  const { url, keep, section, comment } = sourceOf(app, messageId, written)
+  if (comment) {
+    const base = { v: 1 as const, url, site: siteOf(url), title: say('http.comentarioDeReddit') }
+    if (comment.unavailable || !comment.passage) return { ...base, readable: false, commentUnavailable: comment.unavailable ?? 'missing' }
+    const { published, body, author } = comment.passage
+    return { ...base, title: author ? 'u/' + author : base.title, description: body.slice(0, 400), readable: true, datesVerified: true, ...(published ? { published } : {}) }
+  }
   if (section) return { v: 1, url, site: siteOf(url), title: section.title, description: section.edition, readable: true }
   const page = await app.previews.page(url, { signal, keep })
   if (!page.ok) throw new UserError(say('http.noPudeElArticulo'), 502)

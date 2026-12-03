@@ -72,11 +72,13 @@ export interface OutsideArticle {
   v: 1
   readable: false
   url: string
+  commentUnavailable?: 'missing' | 'withdrawn'
   movedToSite?: string
 }
 
 /** An article she can read in Faro (GET /api/reader/:messageId/:ref): what the card is, and its body. */
 export interface ReaderView extends ArticleDates {
+  archive?: 'arctic-shift'
   v: 1
   readable: true
   url: string

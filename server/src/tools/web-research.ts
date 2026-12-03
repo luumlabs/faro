@@ -1778,7 +1778,7 @@ function formatHit(h: SearchHit, readingStatus?: string): string {
 
 export async function runWebResearch(
   req: WebSearchRequest,
-  ctx: { app?: App; agentId?: string; conversationId?: string; alone?: boolean; incognito?: boolean; signal?: AbortSignal; defaultLang?: 'es' | 'en'; recovery?: ResearchRecovery } = {},
+  ctx: { app?: App; agentId?: string; conversationId?: string; alone?: boolean; incognito?: boolean; signal?: AbortSignal; defaultLang?: 'es' | 'en'; recovery?: ResearchRecovery; onRedditWithdrawal?: (id: string) => void } = {},
 ): Promise<SearchOutcome> {
   const scale: SearchScale = req.scale ?? 'standard'
   const focus: SearchFocus = req.focus ?? 'general'
@@ -1881,6 +1881,7 @@ export async function runWebResearch(
     query: redditQueries[0] ?? scope.topic,
     archiveKeywordSearch: !privateMode,
     withdrawnIds,
+    onWithdrawal: ctx.onRedditWithdrawal,
     onArchivedPost: (post, matchesTopic) => {
       if (post.removed && withdrawnIds !== 'all') withdrawnIds.add(post.id)
       redditArchive.set(post.id, {

@@ -11,6 +11,8 @@ import { say } from '../i18n/index.ts'
 import { FILE_TEXT_PER_WINDOW, filesBlock, filesStub, type StoredFile } from '../services/attachments.ts'
 import { toolEffect, toolNext, toolOutcome, type ToolEffect, type ToolNext, type ToolOutcome } from '../../../shared/tool-outcome.ts'
 import { plainTitle } from '../../../shared/plain-title.ts'
+import { commentCitations } from '../tools/reddit-citations.ts'
+import type { RedditCommentCitation } from '../../../shared/reddit-comment.ts'
 import { localSwiftCitations } from '../tools/swift-local.ts'
 import { foldText } from '../db.ts'
 import { forModel, rasterKind } from '../services/model-images.ts'
@@ -166,9 +168,11 @@ export function publicMessage(m: Message) {
   if (effect) out.effect = effect
   const next = m.role === 'tool' ? toolNext(meta?.next) : undefined
   if (next) out.next = next
+  const comments = commentCitations(m)
+  if (comments.length) out.sourceComments = comments.map(({ url, passage }) => ({ url, ...(passage?.author ? { author: passage.author } : {}) }))
   const sections = localSwiftCitations(m)
   if (sections.length) out.sourceSections = sections
-  return out as Omit<Message, 'meta' | 'context'> & { visual?: unknown; sourceSections?: SourceSection[]; queued?: boolean; delivery?: 'queue'; steering?: 'available' | 'requested' | 'incorporated' | 'too_late'; readAfter?: number; requestId?: string; refs?: StoredRef[]; codePlace?: string; outcome?: ToolOutcome; effect?: ToolEffect; next?: ToolNext }
+  return out as Omit<Message, 'meta' | 'context'> & { visual?: unknown; sourceSections?: SourceSection[]; sourceComments?: RedditCommentCitation[]; queued?: boolean; delivery?: 'queue'; steering?: 'available' | 'requested' | 'incorporated' | 'too_late'; readAfter?: number; requestId?: string; refs?: StoredRef[]; codePlace?: string; outcome?: ToolOutcome; effect?: ToolEffect; next?: ToolNext }
 }
 
 /**
