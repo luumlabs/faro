@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import WebSocket from 'ws'
 
 /*
@@ -1138,6 +1139,7 @@ test('recovering after a promoted correction was read keeps the original authori
     script = () => ({ text: 'Resultado', hold: observing.p })
     app.runtime.send(room.id, { text: 'Dibuja una mesa', source: 'mac', delivery: 'queue' })
     await until(() => requests.length === 1)
+    app.runtime.send(room.id, { text: 'Cuenta los lápices', source: 'iphone', delivery: 'queue' })
     const sent = app.runtime.send(room.id, { text: 'Usa una mesa azul', source: 'iphone', delivery: 'queue' })
     assert.equal(app.runtime.steer(room.id, sent.messageId!).status, 'requested')
     await until(() => requests.length === 2)
@@ -1146,13 +1148,37 @@ test('recovering after a promoted correction was read keeps the original authori
     observing.open()
     await until(() => !app.runtime.isRunning(room.id))
     restored = new App({ dataDir: checkpoint, realMac: false })
-    script = () => links.length ? { text: 'Mapa corregido' } : { calls: [{ name: 'task_list', args: {} }] }
-    restored.runtime.recover()
+    const reads: boolean[] = []
+    script = request => {
+      const sawLaterJob = request.messages.some(m => m.role === 'user' && m.content.startsWith('Cuenta los lápices'))
+      reads.push(sawLaterJob)
+      if (sawLaterJob) return { text: 'Conteo completo' }
+      return links.length ? { text: 'Mapa corregido' } : { calls: [{ name: 'task_list', args: {} }] }
+    }
+    // An independent SQLite reader sees the last committed state if the process dies while recovering.
+    const reader = new DatabaseSync(join(checkpoint, 'faro.db'), { readOnly: true })
+    const oldRowsAtHandoff: number[] = []
+    const unsubscribe = bus.subscribe(e => {
+      if (e.type !== 'message.created') return
+      const message = e.message as { conversationId: string; source: string }
+      if (message.conversationId === room.id && message.source === 'note') {
+        const count = reader.prepare('SELECT COUNT(*) AS n FROM run_queue WHERE conversation_id=?').get(room.id)
+        oldRowsAtHandoff.push(Number(count?.n))
+      }
+    })
+    try {
+      restored.runtime.recover()
+    } finally {
+      unsubscribe()
+      reader.close()
+    }
     await until(() => links.length > 0 && !restored!.runtime.isRunning(room.id))
+    assert.deepEqual(oldRowsAtHandoff, [2], 'the interrupted job and the next queued message remain recoverable until their replacements commit')
     assert.deepEqual(links, [{ human: undefined, payment: undefined }])
     const visible = restored.conversations.messages(room.id)
     assert.equal(visible.filter(m => m.content === 'Usa una mesa azul').length, 1)
-    assert.equal(visible.at(-1)?.content, 'Mapa corregido')
+    assert.deepEqual(reads, [false, false, true], 'the unfinished job and its tool result never see the queued job')
+    assert.deepEqual(visible.filter(m => m.source === 'agent').map(m => m.content).filter(Boolean), ['Mapa corregido', 'Conteo completo'])
   } finally {
     observing.open()
     restoreTool()

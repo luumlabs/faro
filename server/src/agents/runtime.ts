@@ -283,6 +283,8 @@ export interface Input {
   delivery?: 'queue'
   /** Unique durable id of the specific queue item that was active at acceptance. Never supplied by clients. */
   steerTarget?: string
+  /** This continuation resumes the turn that was already executing when Faro stopped. Server-authored only. */
+  resumingInterrupted?: true
   /**
    * Kept with the stored message: what Faro knows of its words (the agent's words it quotes: services/vigia.ts
    * `quotedWords`; an order an agent wrote after reading outside content: `taintedOrder`), read by tools/provenance.ts.
@@ -1050,8 +1052,10 @@ export class Runtime {
     }
     item.rowId ??= this.store.add(conversationId, item)
     if (current) {
-      const approved = lastIndex(current.queue, (q) => q.kind === 'approved')
-      const resume = item.kind === 'person' ? current.queue.findIndex((q, i) => i > approved && q.kind === 'resume') : -1
+      // A queue-only send waits for the interrupted work to finish, just as it would without a restart.
+      // Other returned results keep their usual priority, and a person's decision always keeps its place.
+      const barrier = lastIndex(current.queue, q => q.kind === 'approved' || (item.input.delivery === 'queue' && q.input.resumingInterrupted === true))
+      const resume = item.kind === 'person' ? current.queue.findIndex((q, i) => i > barrier && q.kind === 'resume') : -1
       if (resume >= 0) current.queue.splice(resume, 0, item)
       else current.queue.push(item)
       current.burstWake?.()
@@ -3858,6 +3862,12 @@ export class Runtime {
    * has not passed; queued messages and results get their turn.
    */
   recover(left: Leftover = this.leftover()) {
+    // A second crash can happen during startup. Commit the replacement queue together with the read receipts
+    // and restart notes, so either the previous generation or the complete next generation can be recovered.
+    this.app.db.tx(() => this.restoreQueue(left))
+  }
+
+  private restoreQueue(left: Leftover) {
     for (const row of left.rows) {
       if (row.kind !== 'person' || row.input.delivery !== 'queue' || !row.input.messageId || !row.input.steerTarget) continue
       const stored = this.app.conversations.message(row.input.messageId)
@@ -3922,7 +3932,7 @@ export class Runtime {
         // A round before the step ceiling, or an agent it delegated to, may have acted: then it is told so, never that
         // nothing changed outside Faro.
         const before = r.opts.actedBefore ? ' Antes de este turno ya habías cambiado cosas fuera de Faro:' : delegated ? ' Un agente al que delegaste algo en este turno ya actuó fuera de Faro:' : ' No habías cambiado nada fuera de Faro:'
-        const goOn: Input = { text: `(Faro se reinició mientras trabajabas en esto.${before} sigue donde lo dejaste, sin repetir lo que ya está hecho.)`, source: 'continue', hidden: true }
+        const goOn: Input = { text: `(Faro se reinició mientras trabajabas en esto.${before} sigue donde lo dejaste, sin repetir lo que ya está hecho.)`, source: 'continue', hidden: true, resumingInterrupted: true }
         if (r.kind === 'scheduled') {
           // Cut in its first round after a delegate acted: run again from the start, it would ask for the same again.
           // It is reported as one that acted itself.
