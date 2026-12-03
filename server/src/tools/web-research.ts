@@ -22,7 +22,7 @@ import { rssItems } from './rss.ts'
 import { publisherNews } from './publisher-news.ts'
 import { safeFetch } from './netguard.ts'
 import { faroPorts, sandboxAvailable, sandboxed } from './seatbelt.ts'
-import { extractRedditPostId, redditPostStats, runRedditResearch, type RedditPost, type RedditTime } from './reddit.ts'
+import { extractRedditPostId, extractSubredditsFromQuery, redditEvidence, redditPostStats, runRedditResearch, type RedditPost, type RedditTime } from './reddit.ts'
 
 /*
  * Multi-scale, multi-source web research engine for Faro.
@@ -60,6 +60,8 @@ export interface SearchHit {
   published?: string
   meta?: string
   weight?: number
+  redditEvidence?: RedditPost['evidence']
+  evidenceProvider?: string
 }
 
 export interface WebSearchRequest {
@@ -1148,9 +1150,31 @@ async function polymarketSearch(query: string, limit: number, signal?: AbortSign
 
 // ── Reciprocal Rank Fusion + Deduplication + Domain Diversity ───────────────────────────────────────────────
 
+interface ArchivedThread {
+  hit: SearchHit
+  community: string
+  eligible: boolean
+}
+
+// Reddit has several URLs for a post. Individual comments still have their own identity.
+function threadIdentity(url: URL): string | undefined {
+  if (url.hostname === 'redd.it') return /^\/([a-z0-9]{5,10})\/?$/i.exec(url.pathname)?.[1]?.toLowerCase()
+  if (!/(^|\.)reddit\.com$/i.test(url.hostname)) return undefined
+  return /^\/(?:r\/[a-z0-9_]+\/)?comments\/([a-z0-9]{5,10})(?:\/[^/]+)?\/?$/i.exec(url.pathname)?.[1]?.toLowerCase()
+}
+
 export function fuseAndRank(
   lists: SearchHit[][],
-  opts: { query: string; domains?: string[]; excludeDomains?: string[]; maxResults: number; perDomainCap?: number; recency?: SearchRecency },
+  opts: {
+    query: string
+    domains?: string[]
+    excludeDomains?: string[]
+    maxResults: number
+    perDomainCap?: number
+    recency?: SearchRecency
+    redditCommunities?: string[]
+    archive?: ReadonlyMap<string, ArchivedThread>
+  },
 ): SearchHit[] {
   const queryTokens = opts.query
     .toLowerCase()
@@ -1162,22 +1186,55 @@ export function fuseAndRank(
   const days = recencyToDays(opts.recency ?? 'any')
   const nowMs = Date.now()
   const since = days ? nowMs - days * 86_400_000 : undefined
+  const archive = new Map(opts.archive)
+  for (const list of lists) {
+    for (const hit of list) {
+      if (hit.redditEvidence !== 'archive' || !URL.canParse(hit.url)) continue
+      const url = new URL(hit.url)
+      const id = threadIdentity(url)
+      if (id && archive.get(id)?.eligible !== false) {
+        const community = /^\/r\/([\w]+)\//i.exec(url.pathname)?.[1]?.toLowerCase() ?? ''
+        archive.set(id, { hit, community, eligible: true })
+      }
+    }
+  }
   const bucket = new Map<string, { hit: SearchHit; contributions: Map<string, number> }>()
   for (const list of lists) {
     for (let rank = 0; rank < list.length; rank++) {
-      const h = list[rank]!
+      let h = list[rank]!
       if (!searchUrlsOf([h.url]).length || !matchesDomains(h.url, opts.domains, opts.excludeDomains)) continue
+      const url = new URL(h.url)
+      const redditUrl = /(^|\.)reddit\.com$/i.test(url.hostname) || url.hostname === 'redd.it'
+      const id = redditUrl ? threadIdentity(url) : undefined
+      const known = id ? archive.get(id) : undefined
+      if (redditUrl && opts.redditCommunities?.length) {
+        const named = /^\/r\/([\w]+)(?:\/|$)/i.exec(url.pathname)?.[1]?.toLowerCase()
+        const community = known?.community || named
+        if ((named && known && named !== known.community) || !community || !opts.redditCommunities.includes(community)) continue
+      }
+      if (known) {
+        if (!known.eligible || !matchesDomains(known.hit.url, opts.domains, opts.excludeDomains)) continue
+        // The archive provides the post's date. Apply date filters after reconciling index and archive.
+        h = known.hit
+      } else if (redditUrl && extractRedditPostId(h.url) && !h.redditEvidence) {
+        h = { ...h, redditEvidence: 'index', evidenceProvider: h.source, meta: `Enlace indexado por ${h.source}` }
+      }
+      if (h.redditEvidence && h.published && Date.parse(h.published) > nowMs) continue
       if (since) {
         const stamp = h.published ? Date.parse(h.published) : NaN
         if (!Number.isFinite(stamp) || stamp < since || stamp > nowMs) continue
       }
-      const key = canonicalUrlKey(h.url)
+      const key = id ? `reddit-thread:${id}` : canonicalUrlKey(h.url)
       const weight = h.weight ?? 1.0
       const rrf = weight / (60 + rank + 1)
       const existing = bucket.get(key)
       if (existing) {
         // A feed can repeat one URL across query variants or tracking links. Keep its best rank once.
-        existing.contributions.set(h.source, Math.max(rrf, existing.contributions.get(h.source) ?? 0))
+        // Several indexes can surface one Reddit post. Credit the thread once and keep its evidence together.
+        const sameThread = h.redditEvidence && existing.hit.redditEvidence
+        const source = sameThread ? existing.hit.source : h.source
+        existing.contributions.set(source, Math.max(rrf, existing.contributions.get(source) ?? 0))
+        if (sameThread) continue
         // Prefer richer snippet / metadata when fusing duplicates
         if (h.snippet.length > existing.hit.snippet.length) existing.hit.snippet = h.snippet
         if (!existing.hit.published && h.published) existing.hit.published = h.published
@@ -1406,13 +1463,16 @@ export function makeRedditDiscoverer(app: App | undefined, gctx: Partial<General
 
 function redditHit(post: RedditPost): SearchHit {
   const comment = post.topComments?.[0]
+  const date = new Date(post.createdUtc * 1_000)
   return {
     title: `[r/${post.subreddit}] ${post.title}`,
     url: post.url,
     snippet: comment ? `${post.selftext.slice(0, 140)} | u/${comment.author}: ${comment.body.slice(0, 140)}` : post.selftext.slice(0, 240),
     source: 'reddit',
-    meta: redditPostStats(post).join(' · ') || undefined,
-    published: post.createdUtc ? new Date(post.createdUtc * 1_000).toISOString() : undefined,
+    redditEvidence: post.evidence,
+    evidenceProvider: post.evidence === 'archive' ? 'Arctic Shift' : post.indexProvider,
+    meta: [redditEvidence(post), ...redditPostStats(post)].join(' · '),
+    published: post.createdUtc > 0 && Number.isFinite(date.getTime()) ? date.toISOString() : undefined,
   }
 }
 
@@ -1447,6 +1507,7 @@ export async function runWebResearch(
   const collectMs = scale === 'quick' ? 5_500 : scale === 'standard' ? 9_000 : preset.deadlineMs - (extractTop ? 6_000 : 0)
   const deadlineSignal = AbortSignal.any([combinedSignal(totalSignal, collectMs), collecting.signal])
   const acceptUrl = scope.accept
+  const redditCommunities = extractSubredditsFromQuery(scope.topic).map(s => s.toLowerCase())
   const allowReddit = acceptUrl('https://www.reddit.com') ||
     (domains.includes('redd.it') && acceptUrl('https://redd.it') && !excludeDomains.includes('reddit.com'))
   const gctx: GeneralWebContext = {
@@ -1459,9 +1520,19 @@ export async function runWebResearch(
     signal: deadlineSignal,
   }
 
+  const redditArchive = new Map<string, ArchivedThread>()
+  const rankScope = { domains, excludeDomains, recency, redditCommunities, archive: redditArchive }
   const getReddit = (signal: AbortSignal, limit: number, supplemental: boolean) => runRedditResearch({
     action: 'search',
     query: scope.topic,
+    archiveKeywordSearch: !privateMode,
+    onArchivedPost: (post, matchesTopic) => {
+      redditArchive.set(post.id, {
+        hit: redditHit(post),
+        community: post.subreddit.toLowerCase(),
+        eligible: matchesTopic && post.createdUtc <= Date.now() / 1_000,
+      })
+    },
     queries: (req.queries ?? []).slice(0,preset.maxQueries-1),
     time: recency === 'any' ? 'all' : recency,
     includeComments: (focus === 'reddit' || focus === 'community') && (scale === 'deep' || scale === 'exhaustive'),
@@ -1612,7 +1683,7 @@ export async function runWebResearch(
   if (allQueries.length && (scale === 'quick' || scale === 'standard') && ['academic', 'code', 'community'].includes(focus)) {
     const specialist = withinBudget(Promise.all(jobs).then(() => undefined), combinedSignal(deadlineSignal, scale === 'quick' ? 1_400 : 2_500), undefined)
     jobs.push(specialist.then(async () => {
-      if (deadlineSignal.aborted || fuseAndRank(lists, { query: req.query, domains, excludeDomains, maxResults: 1, recency }).length) return
+      if (deadlineSignal.aborted || fuseAndRank(lists, { ...rankScope, query: req.query, maxResults: 1 }).length) return
       const fallback = await runGeneralWebQuery(scope.topic, { scale, focus, recency, lang, domains, excludeDomains, limit: maxResults }, gctx)
       if (fallback.hits.length) lists.push(fallback.hits)
       if (fallback.limited) duckWasLimited = true
@@ -1621,12 +1692,15 @@ export async function runWebResearch(
   }
 
   let redditStatus: SearchOutcome['redditStatus'] = allowReddit ? 'unavailable' : 'excluded'
+  let redditNote = ''
+  const namedCommunity = focus === 'community' && redditCommunities.length > 0
   if (allowReddit && allQueries.length) {
     const redditMs = scale === 'quick' ? 1_800 : scale === 'standard' ? 3_000 : 6_000
-    const signal = combinedSignal(deadlineSignal, redditMs)
+    const signal = combinedSignal(deadlineSignal, namedCommunity ? Math.max(redditMs, collectMs - 500) : redditMs)
     jobs.push(getReddit(signal, focus === 'community' ? 8 : 4, true).then((result) => {
       redditStatus = result.posts.length ? 'matched' : result.limited ? 'unavailable' : 'empty'
       if (result.posts.length) lists.push(result.posts.map(redditHit))
+      else redditNote = result.markdown
     }))
   }
 
@@ -1635,7 +1709,8 @@ export async function runWebResearch(
   const fast = scale === 'quick' || scale === 'standard'
   const observe = () => {
     if (!fast || grace || deadlineSignal.aborted) return
-    const coverage = fuseAndRank(lists, { query: req.query, domains, excludeDomains, maxResults, recency })
+    if (namedCommunity && !redditNote && redditStatus === 'unavailable') return
+    const coverage = fuseAndRank(lists, { ...rankScope, query: req.query, maxResults })
     if (coverage.length < (scale === 'quick' ? 3 : 6)) return
     if (new Set(coverage.map((h) => new URL(h.url).hostname)).size < (scale === 'quick' ? 2 : 3)) return
     grace = setTimeout(() => collecting.abort(), scale === 'quick' ? 400 : 900)
@@ -1648,33 +1723,34 @@ export async function runWebResearch(
   }
   ctx.signal?.throwIfAborted()
   const ranked = fuseAndRank(lists, {
+    ...rankScope,
     query: allQueries.join(' '),
-    domains: domains.length ? domains : undefined,
-    excludeDomains: excludeDomains.length ? excludeDomains : undefined,
     maxResults,
-    recency,
     perDomainCap: focus === 'academic' || focus === 'code' ? 6 : 3,
   })
 
-  const sourcesUsed = new Set(ranked.map((h) => h.source))
+  if (ranked.some(h => h.redditEvidence)) redditStatus = 'matched'
+  const sourcesUsed = new Set(ranked.map(h => h.source))
+  const evidenceProviders = new Set(ranked.map(h => h.evidenceProvider ?? h.source))
   const synthesis = !domains.length && !excludeDomains.length && recency === 'any'
     ? syntheses.find((s) => sourcesUsed.has(s.source))?.text
     : undefined
 
   if (!ranked.length) {
+    const communityNote = redditCommunities.length && redditNote ? '\n' + redditNote : ''
     if (duckWasLimited) {
-      return { content: DUCK_RESTS, urls: [], hits: [], sourcesUsed: [], redditStatus, scale, focus, limited: true, failure: 'rate-limit' }
+      return { content: DUCK_RESTS + communityNote, urls: [], hits: [], sourcesUsed: [], redditStatus, scale, focus, limited: true, failure: 'rate-limit' }
     }
     if (deadlineSignal.reason?.name === 'TimeoutError') {
-      return { content: 'La búsqueda agotó su plazo sin obtener fuentes verificables.', urls: [], hits: [], sourcesUsed: [], redditStatus, scale, focus, limited: true, failure: 'timeout' }
+      return { content: 'La búsqueda agotó su plazo sin obtener fuentes verificables.' + communityNote, urls: [], hits: [], sourcesUsed: [], redditStatus, scale, focus, limited: true, failure: 'timeout' }
     }
     if (networkErrors.length) {
       const failure = networkErrors.some((e) => e instanceof SearchHttpError) ? 'http' : networkErrors.some((e) => e instanceof SyntaxError) ? 'invalid-response' : 'network'
       const reason = failure === 'http' ? 'Las fuentes devolvieron errores HTTP.' : failure === 'invalid-response' ? 'Las fuentes devolvieron respuestas inválidas.' : 'No se pudo conectar con las fuentes.'
-      return { content: `${reason} No se obtuvieron resultados verificables.`, urls: [], hits: [], sourcesUsed: [], redditStatus, scale, focus, limited: true, failure }
+      return { content: `${reason} No se obtuvieron resultados verificables.` + communityNote, urls: [], hits: [], sourcesUsed: [], redditStatus, scale, focus, limited: true, failure }
 
     }
-    return { content: 'Sin resultados.', urls: [], hits: [], sourcesUsed: [], redditStatus, scale, focus }
+    return { content: communityNote.trim() || 'Sin resultados.', urls: [], hits: [], sourcesUsed: [], redditStatus, scale, focus }
   }
 
   // Deep / Exhaustive parallel page extraction via `safeFetch`
@@ -1682,7 +1758,7 @@ export async function runWebResearch(
   ctx.signal?.throwIfAborted()
 
   const sections: string[] = []
-  const metaHeader = `[escala: ${scale} · foco: ${focus}${recency !== 'any' ? ` · ventana: ${recency}` : ''} · fuentes: ${[...sourcesUsed].join(', ') || 'web'} · ${ranked.length} resultados]`
+  const metaHeader = `[escala: ${scale} · foco: ${focus}${recency !== 'any' ? ` · ventana: ${recency}` : ''} · fuentes: ${[...evidenceProviders].join(', ') || 'web'} · ${ranked.length} resultados]`
   sections.push(metaHeader)
   if (redditStatus === 'unavailable') sections.push('La consulta complementaria a Reddit no produjo evidencia antes del cierre.')
 

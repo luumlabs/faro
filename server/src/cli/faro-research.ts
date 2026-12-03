@@ -92,6 +92,7 @@ async function main(): Promise<number> {
     }
     const res = await runRedditResearch({
       action,
+      archiveKeywordSearch: true,
       query: action === 'subreddit' || action === 'thread' ? undefined : rest,
       subreddit: action === 'subreddit' ? rest || strFlag(flags, 'sub') : strFlag(flags, 'sub') ?? strFlag(flags, 'subreddit'),
       thread: action === 'thread' ? rest : strFlag(flags, 'thread'),
