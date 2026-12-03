@@ -6,7 +6,7 @@
 
 ## Seguimiento paso a paso
 
-**Paso actual B3.** Repetir desde el chat la búsqueda en español que devolvió cero hilos de una comunidad. Comprobar qué fuente respondió, si Faro leyó la conversación y cómo explica un bloqueo o una búsqueda sin coincidencias. La prueba usa consultas públicas reproducibles.
+**Paso actual B4.** Seguir una investigación con varias preguntas desde la petición del usuario hasta los pasajes que recibe el modelo. El primer caso compara la cobertura de cada pregunta con lo que afirman las fuentes originales.
 
 Una casilla marcada significa que existe la prueba indicada. Para cada cambio, reproducir el fallo, corregirlo y pedir a un juez independiente que repita el caso. Si el juez encuentra un contraejemplo, reabrir ese mismo paso. Las áreas de la tabla posterior conservan sus números para poder consultar el alcance original.
 
@@ -24,12 +24,16 @@ Una casilla marcada significa que existe la prueba indicada. Para cada cambio, r
 - [x] B0. Guardar una primera medición repetible. En veinte consultas públicas, el resultado previsto pasó de ocupar el primer puesto en cuatro a ocuparlo en quince. En seis consultas de lectura profunda, cuatro devolvieron pasajes de la fuente esperada.
 - [x] B1. En la base Mac 2612030404, dos consultas públicas pasaron por el chat con un modelo sintético que solicitó `web_search`. La consulta de experiencias de sincronización en una comunidad obtuvo cero hilos en 1,24 s. La de aislamiento de actores en Swift obtuvo tres páginas de Wikipedia y leyó dos, sin llegar a la documentación oficial, en 3,52 s. Ambas respuestas quedaron guardadas. Una repetición independiente con la herramienta distribuida confirmó los dos resultados. Se observaron respuestas HTTP 202 del buscador y 422 del archivo de Reddit. La prueba usó transporte público real.
 - [x] B2. El chat ordinario encontró en primer lugar el manual de Swift y leyó el pasaje que responde a cada pregunta. La primera fuente útil llegó en 3,36 s en inglés para aislamiento de actores y en 3,10 s en español para tipos asociados. El juez comprobó también una exclusión de dominio y una consulta sobre aves. Se usó un modelo sintético con acceso real a las fuentes. Los chats con modelo local o en incógnito conservan su política de privacidad y omiten este catálogo. La base Mac 2612030454 está instalada. [Cambio integrado](https://github.com/luumlabs/faro/pull/8) · [Cinco comprobaciones aprobadas](https://github.com/luumlabs/faro/actions/runs/47038488587)
-- [ ] B3. Recuperar resultados de Reddit y explicar qué pudo leer Faro.
+- [x] B3. Recuperar resultados de Reddit y explicar qué pudo leer Faro. La corrección está en la base Mac 2612030530. [PR integrado](https://github.com/luumlabs/faro/pull/9) · [Pruebas de integración](https://github.com/luumlabs/faro/actions/runs/47043063637)
   - [x] B3.1. Conservar la reproducción de B1. La consulta en español pidió experiencias de sincronización de iPhone en una comunidad concreta y obtuvo cero hilos. El juez la repitió con la herramienta distribuida.
   - [x] B3.2. El juez repitió el fallo en el chat de la base 2612030454, incluso con una respuesta HTTP 200 del archivo. Una primera corrección recuperó desde la CLI un hilo sobre sincronizar dos ordenadores y un iPhone en la comunidad solicitada. El archivo aportó título y fecha. En otra ejecución pública respondió con sobrecarga (HTTP 422).
   - [x] B3.3. Las pruebas distinguen una consulta vacía, una cuota agotada y una lectura parcial. Cada resultado indica si contiene un enlace indexado, una ficha, texto o comentarios del archivo. El juez verificó los casos con dos fuentes en distinto orden, un hilo duplicado, una fecha de índice engañosa y un comentario de otra comunidad.
-  - [ ] B3.4. Pedir a un juez que repita el recorrido desde el chat y la herramienta distribuida. Registrar resultados, procedencia, restricciones y latencia. Integrar después de la auditoría de publicación y las pruebas.
-- [ ] B4. En una investigación de varias preguntas, comprobar qué pasajes llegan al modelo para cada una. Corregir las pérdidas reproducidas y verificar que cada conclusión tiene una fuente leída o se identifica qué evidencia falta.
+  - [x] B3.4. Un juez repitió la consulta en el chat ordinario con un modelo sintético y fuentes públicas reales. Recibió una ficha de la comunidad en 3,50 s de herramienta. La búsqueda conservó el título y la fecha y avisó al modelo cuando el archivo limitó la segunda petición. En los casos controlados se recuperaron también texto y comentarios, y se distinguieron los enlaces indexados. Se comprobó la herramienta distribuida y la migración de la base.
+- [ ] B4. Comprobar que la investigación entrega al modelo los pasajes necesarios para cada pregunta.
+  - [ ] B4.1. Preparar un caso con dos preguntas distintas y dos documentos públicos. Registrar las fuentes esperadas y comprobar si la búsqueda actual encuentra un pasaje para cada pregunta.
+  - [ ] B4.2. Reproducir las pérdidas al elegir páginas, seleccionar pasajes y recortar la salida. Corregir únicamente las pérdidas demostradas y repetir con los filtros de dominio y fecha originales.
+  - [ ] B4.3. Ensayar fuentes que discrepan y una página que no se puede leer. Verificar que el texto recibido identifica la procedencia y qué pregunta quedó sin resolver.
+  - [ ] B4.4. Un juez repetirá el caso desde el chat y cotejará los pasajes entregados con los documentos. Registrar las demoras y la diferencia frente a B4.1.
 - [ ] B5. Contrastar en Hermes Agent y Panel/Artex un método concreto de recuperación o verificación para investigación de fuentes públicas. Ensayarlo en Faro con una interrupción, una fuente contradictoria y una ruta alternativa. Adoptarlo si el juez confirma una mejora sobre la misma entrada.
 - [ ] B6. Repetir la muestra pública y las consultas de B1 desde el chat. Registrar aciertos, latencia, lecturas fallidas y uso del navegador. Comparar con B0 y publicar el resultado agregado.
 
@@ -106,7 +110,7 @@ El lector también reconoció como producto una lámpara de prueba, pero omitió
 
 ## Últimas verificaciones del ciclo
 
-**Entrega Apple.** La base Mac pasó de 2612030404 a 2612030454, compilada desde `a06b2cf`. Se verificaron la firma, el servidor, la herramienta de línea de comandos y SQLite después de instalar. El iPhone físico abrió Faro 2612030354. El iPad físico sigue pendiente de desbloqueo para instalar esa versión. Los recursos de interfaz del cliente `3d5333a` coinciden con los de la base.
+**Entrega Apple.** La base Mac pasó de 2612030454 a 2612030530, compilada desde `a456e56`. Se verificaron la firma, el servidor, el ejecutable de investigación y SQLite después de instalar. El iPhone físico abrió Faro 2612030354. El iPad físico sigue pendiente de desbloqueo para instalar esa versión. Los recursos de interfaz del cliente `3d5333a` coinciden con los de la base.
 
 **Navegación del Mac con el teclado.** Una página que cambiaba de sitio 400 ms después de pulsar Escape podía devolver el texto de la página anterior. En Electron se comprobó el destino entre sitios, dentro de un marco, en un enlace a una sección y en una web que cambia de ruta antes de terminar de pintar. Si el contenido todavía no se puede atribuir a la ruta nueva, Faro muestra que sigue cargando. El ensayo de una vista que tardaba ocho segundos devolvió ese estado en 1,96 s. Las pruebas comprobaron una única pulsación y la devolución del control a la persona.
 
