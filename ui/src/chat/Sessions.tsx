@@ -24,6 +24,8 @@ import { asleepIn, sheetSections } from './sheet-sections.ts'
  */
 
 export interface Conversation {
+  /** Present on a direct room lookup from a server that knows the canonical trunk. */
+  isTrunk?: boolean
   id: string
   agentId: string
   title: string

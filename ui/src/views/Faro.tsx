@@ -243,8 +243,9 @@ export function Faro({ selected = true, reconnecting = false }: { selected?: boo
             if (e instanceof ApiError && e.status === 404) return undefined
             throw e
           })
-      const keepFocus = focus && !!found
-      if (!found && getState().agents.some(a => a.id === toAgent && a.role === 'main')) {
+      let keepFocus = focus && !!found && !found.isTrunk
+      const olderChat = found?.kind === 'chat' && found.isTrunk === undefined && keepFocus
+      if ((!found || olderChat) && getState().agents.some(a => a.id === toAgent && a.role === 'main')) {
         const client = api()
         const cached = knownTrunk.current
         let trunkId = cached?.agent === toAgent && cached.client === client ? cached.id : undefined
@@ -256,7 +257,11 @@ export function Faro({ selected = true, reconnecting = false }: { selected?: boo
           }
         }
         if (mine !== attempt.current) return
-        if (trunkId) found = await client.get<Conversation>(`/api/conversations/${trunkId}`)
+        if (trunkId) {
+          knownTrunk.current = { agent: toAgent, id: trunkId, client }
+          if (!found) found = await client.get<Conversation>(`/api/conversations/${trunkId}`)
+          if (found.id === trunkId) keepFocus = false
+        }
       }
       found ??= await api().get<Conversation>(`/api/agents/${toAgent}/current`)
       if (mine !== attempt.current) return

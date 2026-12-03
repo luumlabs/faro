@@ -1,7 +1,7 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { sendsOnKey } from '../components/chat/composer-keys.ts'
-import { clearDraft, migrateTrunkDraft, readDraft, writeDraft } from '../api/drafts.ts'
+import { clearDraft, migrateTrunkDraft, readDraft, readDraftEntry, selectDraft, writeDraft, type DraftSelection } from '../api/drafts.ts'
 import { ownWords } from '../api/failed.ts'
 import { haptic, mobileLayout, platform } from '../api/platform.ts'
 import { Recorder, stopSpeaking, transcribe } from '../api/voice.ts'
@@ -160,6 +160,7 @@ export const Composer = forwardRef<
   const hidden = useRef(incognito)
   hidden.current = incognito
 
+  const selectionToRestore = useRef<{ view: string; range: DraftSelection } | undefined>(undefined)
   // Each conversation keeps what she was writing in it.
   useLayoutEffect(() => {
     if (!conversationId && previousView.current === viewKey) return
@@ -167,8 +168,10 @@ export const Composer = forwardRef<
     previousView.current = conversationId ? viewKey : undefined
     // A route can change underneath the same editor while a send is in flight.
     // Keep its selection and attachments; the real recipient still controls draft privacy.
-    const restored = conversationId ? readDraft(viewKey, incognito, conversationId) : ''
     if (sameView && !incognito && !locked) return
+    const draft = conversationId ? readDraftEntry(viewKey, incognito, conversationId) : undefined
+    const restored = draft?.t ?? ''
+    selectionToRestore.current = viewKey && draft?.selection && !locked ? { view: viewKey, range: draft.selection } : undefined
     spoken.current = []
     setText(restored)
     setImages([])
@@ -176,6 +179,16 @@ export const Composer = forwardRef<
     setPointed([])
     setNote('')
   }, [conversationId, viewKey, incognito, locked])
+
+  useLayoutEffect(() => {
+    const restore = selectionToRestore.current
+    const el = field.current
+    if (!restore || restore.view !== viewKey || !el || el.value !== text || !text) return
+    const draft = readDraftEntry(viewKey, incognito, conversationId)
+    if (draft?.t !== text) return
+    el.setSelectionRange(restore.range.start, restore.range.end, restore.range.direction)
+    selectionToRestore.current = undefined
+  }, [text, viewKey, conversationId, incognito])
 
   useEffect(() => {
     if (legacyTrunkId && viewKey && conversationId && !incognito && !locked &&
@@ -604,6 +617,11 @@ export const Composer = forwardRef<
               enterKeyHint={mobileLayout ? 'enter' : 'send'}
               autoCapitalize="sentences"
               onChange={(e) => change(e.target.value)}
+              onSelect={(e) => {
+                if (locked || selectionToRestore.current) return
+                const el = e.currentTarget
+                selectDraft(viewKey, incognito, conversationId, el.value, { start: el.selectionStart, end: el.selectionEnd, direction: el.selectionDirection })
+              }}
               onKeyDown={(e) => {
                 // On the phone the return key writes a new line and the button sends; Cmd or Ctrl+Return sends there too.
                 if (!sendsOnKey({ key: e.key, shiftKey: e.shiftKey, metaKey: e.metaKey, ctrlKey: e.ctrlKey, isComposing: e.nativeEvent.isComposing }, mobileLayout)) return

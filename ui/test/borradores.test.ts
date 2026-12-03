@@ -285,3 +285,34 @@ test('the canonical legacy draft migrates once and acknowledgements belong to th
   d.releaseUnsent('branch', 'same text', 'one')
   assert.equal(d.readDraft('trunk:main'), 'same text')
 })
+
+test('returning to a draft restores the selected UTF-16 range and direction only for those same words', () => {
+  const { s, d } = setup()
+  const text = 'Dos líneas\nVioletas 🌱.'
+  const mark = { start: text.indexOf('Violetas'), end: text.length, direction: 'backward' } as const
+  d.writeDraft('trunk', false, text, 'origin')
+  d.selectDraft('trunk', false, 'origin', text, mark)
+  assert.deepEqual(d.readEntry('trunk', false, 'origin')?.selection, mark)
+  d.flushDrafts()
+  const next = createDrafts({ storage: () => s, now: () => Date.UTC(2026, 10, 4, 9) })
+  assert.deepEqual(next.readEntry('trunk', false, 'origin')?.selection, mark)
+  next.selectDraft('trunk', false, 'origin', 'other text', { start: 0, end: 0, direction: 'none' })
+  assert.deepEqual(next.readEntry('trunk', false, 'origin')?.selection, mark)
+  assert.equal(next.readEntry('trunk', true, 'origin'), undefined)
+  next.writeDraft('trunk', false, 'Edited words', 'origin')
+  assert.equal(next.readEntry('trunk', false, 'origin')?.selection, undefined)
+  next.forgetConversationDrafts('origin')
+  assert.equal(next.readEntry('trunk', false, 'origin'), undefined)
+})
+
+test('selecting an unsent draft preserves its delivery receipt and rejects broken ranges', () => {
+  const { d } = setup()
+  const words = 'Ficha para el taller'
+  d.keepUnsent('trunk', false, words, 'owner', 'retry')
+  d.selectDraft('trunk', false, 'owner', words, { start: 3, end: 238, direction: 'forward' })
+  assert.equal(d.readEntry('trunk', false, 'owner')?.selection, undefined)
+  d.selectDraft('trunk', false, 'owner', words, { start: 0, end: 5, direction: 'forward' })
+  assert.equal(d.readEntry('trunk', false, 'owner')?.unsent, 'retry')
+  d.releaseUnsent('owner', words, 'retry')
+  assert.equal(d.readEntry('trunk', false, 'owner'), undefined)
+})
