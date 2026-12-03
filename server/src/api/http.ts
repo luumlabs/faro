@@ -566,7 +566,11 @@ export function createApi(app: App, auth: Auth, network: { get(): unknown; set(v
     if (agent.role === 'main') app.branches.setActiveBranch(conversation.id)
     return conversation
   })
-  on('GET', '/api/conversations/:id', ({ params }) => ({ ...app.conversations.get(params.id!), running: app.runtime.isRunning(params.id!) }))
+  on('GET', '/api/conversations/:id', ({ params }) => {
+    const room = app.conversations.get(params.id!)
+    const isTrunk = room.kind === 'chat' && !room.incognito && !!app.db.get("SELECT 1 FROM branch_meta WHERE conversation_id=? AND role='trunk'", room.id)
+    return { ...room, isTrunk, running: app.runtime.isRunning(room.id) }
+  })
   // Her name for a session, from the Mac or a paired phone: every screen hears it, and Faro never renames it again.
   on('PATCH', '/api/conversations/:id', ({ params, body }) => app.titles.rename(params.id!, body?.title))
   on('DELETE', '/api/conversations/:id', ({ params }) => {

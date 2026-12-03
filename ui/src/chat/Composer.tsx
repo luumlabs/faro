@@ -1,7 +1,7 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { sendsOnKey } from '../components/chat/composer-keys.ts'
-import { clearDraft, migrateTrunkDraft, readDraft, writeDraft } from '../api/drafts.ts'
+import { clearDraft, migrateTrunkDraft, readDraft, readDraftEntry, selectDraft, writeDraft, type DraftSelection } from '../api/drafts.ts'
 import { ownWords } from '../api/failed.ts'
 import { haptic, mobileLayout, platform } from '../api/platform.ts'
 import { Recorder, stopSpeaking, transcribe } from '../api/voice.ts'
@@ -160,6 +160,12 @@ export const Composer = forwardRef<
   const hidden = useRef(incognito)
   hidden.current = incognito
 
+  const selectionToRestore = useRef<{ view: string; range: DraftSelection } | undefined>(undefined)
+  // On iOS, entering an unfocused editor with a tap also moves the caret. The first tap after
+  // returning to a selection resumes editing it. Later taps and deliberate drags work normally.
+  const mobileSelection = useRef<{ view: string; range: DraftSelection } | undefined>(undefined)
+  const touchStart = useRef<{ x: number; y: number; at: number } | undefined>(undefined)
+
   // Each conversation keeps what she was writing in it.
   useLayoutEffect(() => {
     if (!conversationId && previousView.current === viewKey) return
@@ -167,8 +173,12 @@ export const Composer = forwardRef<
     previousView.current = conversationId ? viewKey : undefined
     // A route can change underneath the same editor while a send is in flight.
     // Keep its selection and attachments; the real recipient still controls draft privacy.
-    const restored = conversationId ? readDraft(viewKey, incognito, conversationId) : ''
     if (sameView && !incognito && !locked) return
+    mobileSelection.current = undefined
+    touchStart.current = undefined
+    const draft = conversationId ? readDraftEntry(viewKey, incognito, conversationId) : undefined
+    const restored = draft?.t ?? ''
+    selectionToRestore.current = viewKey && draft?.selection && !locked ? { view: viewKey, range: draft.selection } : undefined
     spoken.current = []
     setText(restored)
     setImages([])
@@ -176,6 +186,17 @@ export const Composer = forwardRef<
     setPointed([])
     setNote('')
   }, [conversationId, viewKey, incognito, locked])
+
+  useLayoutEffect(() => {
+    const restore = selectionToRestore.current
+    const el = field.current
+    if (!restore || restore.view !== viewKey || !el || el.value !== text || !text) return
+    const draft = readDraftEntry(viewKey, incognito, conversationId)
+    if (draft?.t !== text) return
+    el.setSelectionRange(restore.range.start, restore.range.end, restore.range.direction)
+    if (mobileLayout && document.activeElement !== el && restore.range.start !== restore.range.end) mobileSelection.current = restore
+    selectionToRestore.current = undefined
+  }, [text, viewKey, conversationId, incognito])
 
   useEffect(() => {
     if (legacyTrunkId && viewKey && conversationId && !incognito && !locked &&
@@ -237,6 +258,7 @@ export const Composer = forwardRef<
   }, [voice, viewKey])
 
   const change = (value: string) => {
+    mobileSelection.current = undefined
     spoken.current = editedDictation(draftText.current, value, spoken.current)
     draftText.current = value
     setText(value)
@@ -604,6 +626,32 @@ export const Composer = forwardRef<
               enterKeyHint={mobileLayout ? 'enter' : 'send'}
               autoCapitalize="sentences"
               onChange={(e) => change(e.target.value)}
+              onPointerDown={(e) => {
+                if (!mobileSelection.current) return
+                if (e.isPrimary && (e.pointerType === 'touch' || e.pointerType === 'pen')) {
+                  touchStart.current = { x: e.clientX, y: e.clientY, at: performance.now() }
+                } else mobileSelection.current = undefined
+              }}
+              onPointerUp={(e) => {
+                const start = touchStart.current
+                if (start && (performance.now() - start.at > 550 || Math.hypot(e.clientX - start.x, e.clientY - start.y) > 10)) mobileSelection.current = undefined
+                touchStart.current = undefined
+              }}
+              onPointerCancel={() => { mobileSelection.current = undefined; touchStart.current = undefined }}
+              onContextMenu={() => { mobileSelection.current = undefined }}
+              onClick={(e) => {
+                const restore = mobileSelection.current
+                mobileSelection.current = undefined
+                const el = e.currentTarget
+                if (!restore || restore.view !== viewKey || locked || el.value !== readDraft(viewKey, incognito, conversationId)) return
+                el.focus({ preventScroll: true })
+                el.setSelectionRange(restore.range.start, restore.range.end, restore.range.direction)
+              }}
+              onSelect={(e) => {
+                if (locked || selectionToRestore.current || mobileSelection.current) return
+                const el = e.currentTarget
+                selectDraft(viewKey, incognito, conversationId, el.value, { start: el.selectionStart, end: el.selectionEnd, direction: el.selectionDirection })
+              }}
               onKeyDown={(e) => {
                 // On the phone the return key writes a new line and the button sends; Cmd or Ctrl+Return sends there too.
                 if (!sendsOnKey({ key: e.key, shiftKey: e.shiftKey, metaKey: e.metaKey, ctrlKey: e.ctrlKey, isComposing: e.nativeEvent.isComposing }, mobileLayout)) return

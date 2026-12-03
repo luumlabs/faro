@@ -28,7 +28,20 @@ export const DRAFT_LIMIT = 50
 export const DRAFT_TTL_MS = 30 * 24 * 60 * 60 * 1000
 export const DRAFT_DEBOUNCE_MS = 300
 
+export interface DraftSelection {
+  start: number
+  end: number
+  direction: 'forward' | 'backward' | 'none'
+}
+
+function validSelection(range: DraftSelection | undefined, length: number): range is DraftSelection {
+  return !!range && Number.isInteger(range.start) && Number.isInteger(range.end) &&
+    range.start >= 0 && range.start <= range.end && range.end <= length &&
+    ['forward', 'backward', 'none'].includes(range.direction)
+}
+
 interface Stored {
+  selection?: DraftSelection
   /** Actual conversation that owns the text when a unified editor stores it under a separate key. */
   owner?: string
   unsent?: string | true
@@ -42,7 +55,10 @@ function parse(raw: string | null): Stored | null {
   if (!raw) return null
   try {
     const v = JSON.parse(raw) as Partial<Stored>
-    return typeof v?.t === 'string' && typeof v.at === 'number' ? { t: v.t, at: v.at, owner: typeof v.owner === 'string' ? v.owner : undefined, unsent: typeof v.unsent === 'string' || v.unsent === true ? v.unsent : undefined } : null
+    if (typeof v?.t !== 'string' || typeof v.at !== 'number') return null
+    return { t: v.t, at: v.at, owner: typeof v.owner === 'string' ? v.owner : undefined,
+      unsent: typeof v.unsent === 'string' || v.unsent === true ? v.unsent : undefined,
+      selection: validSelection(v.selection, v.t.length) ? v.selection : undefined }
   } catch {
     return null
   }
@@ -61,7 +77,7 @@ export function createDrafts(opts: {
   const now = opts.now ?? Date.now
   const debounceMs = opts.debounceMs ?? DRAFT_DEBOUNCE_MS
   /** Words not yet on the disk, by key: what a read sees first. */
-  const pending = new Map<string, { text: string; owner: string; timer: ReturnType<typeof setTimeout> }>()
+  const pending = new Map<string, { text: string; owner: string; selection?: DraftSelection; timer: ReturnType<typeof setTimeout> }>()
   /** The memory copy, for a session with no usable storage. */
   const memory = new Map<string, Stored>()
   let swept = false
@@ -123,7 +139,7 @@ export function createDrafts(opts: {
     }
   }
 
-  function persist(id: string, text: string, owner = id, unsent?: string | true) {
+  function persist(id: string, text: string, owner = id, unsent?: string | true, selection?: DraftSelection, at = now()) {
     if (isDraftBlocked(owner) || isDraftBlocked(id) || isVaultSecretText(text)) text = ''
     const s = store()
     if (!text.trim()) {
@@ -133,10 +149,16 @@ export function createDrafts(opts: {
       } catch {}
       return
     }
-    const v: Stored = { t: text, at: now(), ...(owner !== id && { owner }), ...(unsent && { unsent }) }
+    const v: Stored = { t: text, at, ...(selection && { selection }), ...(owner !== id && { owner }), ...(unsent && { unsent }) }
+    storeEntry(id, v, true)
+  }
+
+  function storeEntry(id: string, v: Stored, prune: boolean) {
+    const s = store()
     if (!s) {
       memory.set(id, v)
-      return sweep(null)
+      if (prune) sweep(null)
+      return
     }
     try {
       s.setItem(PREFIX + id, JSON.stringify(v))
@@ -151,16 +173,16 @@ export function createDrafts(opts: {
         memory.set(id, v)
       }
     }
-    try {
-      sweep(s)
-    } catch {}
+    if (prune) {
+      try { sweep(s) } catch {}
+    }
   }
 
-  function readDraft(id: string | null | undefined, incognito = false, owner = id): string {
-    if (!id || incognito) return ''
-    if (isDraftBlocked(owner) || isDraftBlocked(id)) { clearDraft(id); return '' }
+  function readEntry(id: string | null | undefined, incognito = false, owner = id): Stored | undefined {
+    if (!id || incognito) return undefined
+    if (isDraftBlocked(owner) || isDraftBlocked(id)) { clearDraft(id); return undefined }
     const p = pending.get(id)
-    if (p) return p.text
+    if (p) return { t: p.text, owner: p.owner, selection: p.selection, at: now() }
     const s = store()
     if (!swept) {
       swept = true
@@ -172,16 +194,32 @@ export function createDrafts(opts: {
     try {
       if (!v && s) v = parse(s.getItem(PREFIX + id))
     } catch {}
-    if (!v) return ''
+    if (!v) return undefined
     if (now() - v.at > DRAFT_TTL_MS) {
       memory.delete(id)
       try {
         s?.removeItem(PREFIX + id)
       } catch {}
-      return ''
+      return undefined
     }
-    if (isDraftBlocked(v.owner) || isVaultSecretText(v.t)) { clearDraft(id); return '' }
-    return v.t
+    if (isDraftBlocked(v.owner) || isVaultSecretText(v.t)) { clearDraft(id); return undefined }
+    return v
+  }
+
+  function readDraft(id: string | null | undefined, incognito = false, owner = id): string {
+    return readEntry(id, incognito, owner)?.t ?? ''
+  }
+
+  function selectDraft(id: string | undefined, incognito: boolean, owner: string | undefined, text: string, selection: DraftSelection) {
+    if (!id || !owner || !text || !validSelection(selection, text.length)) return
+    const entry = readEntry(id, incognito, owner)
+    if (!entry || entry.t !== text) return
+    const old = entry.selection
+    if (old?.start === selection.start && old.end === selection.end && old.direction === selection.direction) return
+    const edit = pending.get(id)
+    if (edit) edit.selection = selection
+    // A range changes no text, age or membership. Moving the caret never scans other drafts.
+    else storeEntry(id, { ...entry, selection }, false)
   }
 
   function writeDraft(id: string | null | undefined, incognito: boolean, text: string, owner = id) {
@@ -191,8 +229,9 @@ export function createDrafts(opts: {
     const p = pending.get(id)
     if (p) clearTimeout(p.timer)
     const timer = setTimeout(() => {
+      const selection = pending.get(id)?.selection
       pending.delete(id)
-      persist(id, text, owner)
+      persist(id, text, owner, undefined, selection)
     }, debounceMs)
     pending.set(id, { text, owner, timer })
   }
@@ -230,10 +269,9 @@ export function createDrafts(opts: {
   /** Older clients saved an unscoped draft. Only the known trunk can donate its old draft to the unified view. */
   function migrateTrunkDraft(trunk: string, view: string, owner: string) {
     if (trunk === view || isDraftBlocked(owner) || readDraft(view)) return false
-    const text = readDraft(trunk)
-    if (!text) return false
-    const failed = pending.has(trunk) ? undefined : storedEntries().get(trunk)?.unsent
-    persist(view, text, owner, failed)
+    const entry = readEntry(trunk)
+    if (!entry?.t) return false
+    persist(view, entry.t, owner, entry.unsent, entry.selection, entry.at)
     clearDraft(trunk)
     return true
   }
@@ -275,11 +313,11 @@ export function createDrafts(opts: {
     for (const [id, p] of [...pending]) {
       clearTimeout(p.timer)
       pending.delete(id)
-      persist(id, p.text, p.owner)
+      persist(id, p.text, p.owner, undefined, p.selection)
     }
   }
 
-  return { readDraft, writeDraft, clearDraft, migrateTrunkDraft, forgetConversationDrafts, clearAllDrafts, keepUnsent, releaseUnsent, flushDrafts, isDraftBlocked, setBlockedConversations, blockedConversations: () => [...blocked] }
+  return { readDraft, readEntry, selectDraft, writeDraft, clearDraft, migrateTrunkDraft, forgetConversationDrafts, clearAllDrafts, keepUnsent, releaseUnsent, flushDrafts, isDraftBlocked, setBlockedConversations, blockedConversations: () => [...blocked] }
 }
 
 const drafts = createDrafts({
@@ -287,6 +325,8 @@ const drafts = createDrafts({
 })
 
 /** Her half-written words in this conversation ('' if none, or if it is incognito). */
+export const readDraftEntry = drafts.readEntry
+export const selectDraft = drafts.selectDraft
 export const readDraft = drafts.readDraft
 /** Keeps her words (debounced 300 ms); empty words delete the draft. Incognito keeps nothing. */
 export const writeDraft = drafts.writeDraft
