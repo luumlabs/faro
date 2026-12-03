@@ -165,13 +165,13 @@ function cleanSnippet(raw: unknown, maxLen = 280): string {
 function canonicalUrlKey(raw: string): string {
   try {
     const u = new URL(raw)
-    const host = u.hostname.toLowerCase().replace(/^(www|m|amp|old)\./, '')
+    const host = u.hostname.toLowerCase().replace(/^www\./, '')
     for (const k of [...u.searchParams.keys()]) {
-      if (/^(utm_|fbclid|gclid|msclkid|mc_cid|mc_eid|ref|ref_src|si|feature)$/i.test(k)) u.searchParams.delete(k)
+      if (/^(?:utm_.+|fbclid|gclid|msclkid|mc_cid|mc_eid)$/i.test(k)) u.searchParams.delete(k)
     }
     const path = u.pathname.replace(/\/+$/, '') || '/'
     const qs = u.searchParams.toString()
-    return `${host}${path}${qs ? `?${qs}` : ''}`
+    return `${u.protocol}//${host}${u.port ? `:${u.port}` : ''}${path}${qs ? `?${qs}` : ''}`
   } catch {
     return raw.trim().toLowerCase()
   }
@@ -1190,7 +1190,7 @@ export function fuseAndRank(
   const days = recencyToDays(opts.recency ?? 'any')
   const nowMs = Date.now()
   const since = days ? nowMs - days * 86_400_000 : undefined
-  const bucket = new Map<string, { hit: SearchHit; score: number; sources: Set<string> }>()
+  const bucket = new Map<string, { hit: SearchHit; contributions: Map<string, number> }>()
   for (const list of lists) {
     for (let rank = 0; rank < list.length; rank++) {
       const h = list[rank]!
@@ -1204,15 +1204,15 @@ export function fuseAndRank(
       const rrf = weight / (60 + rank + 1)
       const existing = bucket.get(key)
       if (existing) {
-        existing.score += rrf
-        existing.sources.add(h.source)
+        // A feed can repeat one URL across query variants or tracking links. Keep its best rank once.
+        existing.contributions.set(h.source, Math.max(rrf, existing.contributions.get(h.source) ?? 0))
         // Prefer richer snippet / metadata when fusing duplicates
         if (h.snippet.length > existing.hit.snippet.length) existing.hit.snippet = h.snippet
         if (!existing.hit.published && h.published) existing.hit.published = h.published
         if (!existing.hit.meta && h.meta) existing.hit.meta = h.meta
         if (existing.hit.url.includes('news.google.com/rss/') && !h.url.includes('news.google.com/rss/')) existing.hit.url = h.url
       } else {
-        bucket.set(key, { hit: { ...h }, score: rrf, sources: new Set([h.source]) })
+        bucket.set(key, { hit: { ...h }, contributions: new Map([[h.source, rrf]]) })
       }
     }
   }
@@ -1220,8 +1220,9 @@ export function fuseAndRank(
   const scored = [...bucket.values()].map((entry) => {
     const hay = `${entry.hit.title} ${entry.hit.snippet}`.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     const matches = queryTokens.length ? queryTokens.filter((t) => hay.includes(t)).length / queryTokens.length : 0
-    const corroboration = (entry.sources.size - 1) * 0.012
-    return { ...entry, total: entry.score + corroboration + matches * 0.008 }
+    const votes = [...entry.contributions.values()].reduce((sum, vote) => sum + vote, 0)
+    const corroboration = (entry.contributions.size - 1) * 0.012
+    return { hit: entry.hit, total: votes + corroboration + matches * 0.008 }
   })
 
   scored.sort((a, b) => b.total - a.total)

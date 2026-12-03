@@ -52,6 +52,24 @@ test('helpers: cleanDomainFilter, detectLang, Reddit ID and subreddit parsing', 
   assert.equal(extractRedditPostId('https://example.com/not-reddit'), undefined)
 })
 
+test('repeated listings and tracked copies from one feed cannot outweigh two independent indexes', () => {
+  const hit = { title: 'Workshop notes', snippet: 'Workshop notes', url: 'https://one.example/note', source: 'one-feed' }
+  const corroborated = { ...hit, title: 'Workshop guide', url: 'https://two.example/guide', source: 'first-index' }
+  const repeated = Array.from({ length: 8 }, (_, n) => [hit, { ...hit, url: hit.url + '?utm_source=feed' + n + '&UTM_medium=rss' }])
+  const ranked = fuseAndRank([...repeated, [corroborated], [{ ...corroborated, source: 'second-index' }]], { query: 'workshop', maxResults: 10 })
+  assert.deepEqual(ranked.map(h => h.url), [corroborated.url, hit.url])
+  const pages = fuseAndRank([[hit, { ...hit, url: hit.url + '?page=2' }]], { query: 'workshop', maxResults: 4 })
+  assert.equal(pages.length, 2)
+})
+
+test('document versions, modes, and non-default ports remain distinct results', () => {
+  const base = 'https://docs.example/guide'
+  const urls = [base, base + '?ref=stable', base + '?ref=next', base + '?si=es', base + '?feature=voice',
+    'https://docs.example:8443/guide', 'https://old.docs.example/guide', 'http://docs.example/guide']
+  const hits = urls.map(url => ({ title: 'Documentation', snippet: '', source: 'index', url }))
+  assert.deepEqual(fuseAndRank([hits], { query: 'documentation', maxResults: 12, perDomainCap: 12 }).map(h => h.url), urls)
+})
+
 test('fuseAndRank: RRF corroboration boosts multi-source URLs, strips tracking params and caps per-domain spam', () => {
   const listA = [
     { title: 'Spam 1', url: 'https://spam.example/1', snippet: 'rust async', source: 'a' },
