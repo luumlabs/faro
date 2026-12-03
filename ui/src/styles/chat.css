@@ -401,7 +401,7 @@
     color: var(--ink-soft);
     font-size: .85em;
   }
-  .prose-table-scroll .table-pairs thead {
+  .prose-table-scroll .table-pairs thead:not(:has(a)) {
     position: absolute;
     width: 1px;
     height: 1px;

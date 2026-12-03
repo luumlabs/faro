@@ -26,7 +26,7 @@ const Part = memo(function Part({ text }: { text: string }) {
       const labels = rows.map((r) => r.cells[0]?.textContent?.trim() ?? '')
       const first = headings[0]?.textContent ?? ''
       const namesRows = firstColumnNamesRows(first, labels)
-      const pairs = namesRows && headings.length > 2 && !headings.some((heading) => heading.querySelector('a')) && headings.slice(1).every((heading) => heading.textContent?.trim())
+      const pairs = namesRows && headings.length > 2 && headings.slice(1).every((heading) => heading.textContent?.trim())
       if (pairs) {
         table.classList.add('table-pairs')
         table.setAttribute('role', 'table')
