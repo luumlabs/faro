@@ -1808,6 +1808,9 @@ export async function runWebResearch(
   if (ctx.recovery?.previous && (!previous || previous.requestKey !== requestKey || privacy === 'incognito')) {
     return {content:'La evidencia guardada no corresponde al ámbito actual de esta búsqueda.', urls:[], hits:[], sourcesUsed:[], limited:true, scale, focus}
   }
+  // A recovered run may finish without another archive request. Carry forward only
+  // the individual withdrawals verified by the matching, non-private checkpoint.
+  if (Array.isArray(previous?.withdrawnReddit)) for (const id of previous.withdrawnReddit) ctx.onRedditWithdrawal?.(id)
   const communities = extractSubredditsFromQuery(scope.topic).map(sub=>sub.toLowerCase())
   const restoreHit = (hit: SearchHit) => fuseAndRank([[hit]], {query:'',maxResults:1,domains,excludeDomains,recency,redditCommunities:communities}).length > 0
   const inRestoreScope = (row: {hit: SearchHit; questions: number[]}) => restoreHit(row.hit) && (

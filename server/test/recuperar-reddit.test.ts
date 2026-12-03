@@ -307,7 +307,9 @@ for (const focus of ['reddit', 'community'] as const) {
     assert.deepEqual(afterRemoval.withdrawnReddit, ['fired1/stale42'])
     assert.ok(!JSON.stringify(afterRemoval).includes(oldBody))
     assert.ok(afterRemoval.hits.some(row => row.hit.url.endsWith(live.permalink)))
-    const partial = await runWebResearch(query, {recovery:{previous:afterRemoval, save}})
+    const withdrawals: string[] = []
+    const partial = await runWebResearch(query, {recovery:{previous:afterRemoval, save}, onRedditWithdrawal: id => withdrawals.push(id)})
+    assert.deepEqual(withdrawals, ['fired1/stale42'])
     assert.ok(partial.urls.includes('https://www.reddit.com' + live.permalink))
     assert.ok(partial.urls.includes(href(parent)))
     assert.ok(!partial.content.includes(oldBody))
