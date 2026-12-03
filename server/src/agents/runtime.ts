@@ -1,3 +1,4 @@
+import { snapshotForSoftwareRelease } from '../tools/research-snapshot.ts'
 import type { App } from '../app.ts'
 import { assertSafeAskChatReply } from '../services/attention.ts'
 import { resolveEffort, type ModelPolicyInfo } from '../../../shared/model-policy.ts'
@@ -3844,7 +3845,8 @@ export class Runtime {
       ? args.query : undefined
     const comparison = query && (!args?.recency || args.recency === 'any')
       ? revisionComparison(query) : undefined
-    const partial = snapshotForNewsEditions(saved, query && !comparison ? explicitNewsDay(query) : undefined, comparison?.editions.map(e => e.month))
+    const topics = [args?.query, ...(Array.isArray(args?.queries) ? args.queries : [])].filter((q): q is string => typeof q === 'string')
+    const partial = snapshotForSoftwareRelease(snapshotForNewsEditions(saved, query && !comparison ? explicitNewsDay(query) : undefined, comparison?.editions.map(e => e.month)), topics)
     return { content: partialResearchContent(partial), searchUrls: partialResearchUrls(partial), tainted: true }
   }
 

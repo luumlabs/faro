@@ -1,3 +1,4 @@
+import { releaseCards, releaseKey, requestedRelease, validReleaseKey } from './software-release.ts'
 import { newsAgencies, newsAttribution, type NewsAgency } from './news-attribution.ts'
 import { newsCardsForMonths, revisionCoverage } from './news-revisions.ts'
 import { newsCardsForDay } from './news-editions.ts'
@@ -24,7 +25,7 @@ export interface ResearchSnapshot {
   redditStatus?: 'matched' | 'empty' | 'unavailable' | 'excluded'
   hits: { hit: SearchHit; questions: number[] }[]
   attempts: { url: string; status: 'started' | 'missed'; detail?: string }[]
-  readings: { requestedUrl: string; url: string; title: string; excerpt: string; question: number; verifiedForDay?: string; newsAgency?: NewsAgency }[]
+  readings: { requestedUrl: string; url: string; title: string; excerpt: string; question: number; verifiedRelease?: string; verifiedForDay?: string; newsAgency?: NewsAgency }[]
 }
 export interface ResearchRecovery {
   previous?: ResearchSnapshot
@@ -196,14 +197,15 @@ export function parseResearchSnapshot(input: unknown): ResearchSnapshot | undefi
         object(row, ['url', 'status', 'detail']) &&
         safeUrl(row.url) &&
         (row.status === 'started' || row.status === 'missed') &&
-        (row.detail === undefined || (safeText(row.detail, 80) && /^lectura sin pasaje(?: · (?:HTTP [1-5]\d\d|acceso limitado por el editor|artículo sin confirmar|edición del archivo sin confirmar|no se pudo confirmar la fecha solicitada))?$/.test(row.detail))),
+        (row.detail === undefined || (safeText(row.detail, 80) && /^lectura sin pasaje(?: · (?:HTTP [1-5]\d\d|acceso limitado por el editor|artículo sin confirmar|edición del archivo sin confirmar|edición de software sin confirmar|no se pudo confirmar la fecha solicitada))?$/.test(row.detail))),
     )
   )
     return
   if (
     !input.readings.every(
       (row) =>
-        object(row, ['requestedUrl', 'url', 'title', 'excerpt', 'question', 'verifiedForDay', 'newsAgency']) &&
+        object(row, ['requestedUrl', 'url', 'title', 'excerpt', 'question', 'verifiedForDay', 'newsAgency', 'verifiedRelease']) &&
+        (row.verifiedRelease === undefined || validReleaseKey(row.verifiedRelease)) &&
         (row.newsAgency === undefined || newsAgencies.some(agency => agency === row.newsAgency)) &&
         (row.verifiedForDay === undefined || (typeof row.verifiedForDay === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(row.verifiedForDay))) &&
         safeUrl(row.requestedUrl) &&
@@ -369,7 +371,7 @@ export class ResearchJournal {
       this.publish()
     }
   }
-  read(requestedUrl: string, page: { url: string; title: string; excerpt: string; verifiedForDay?: string; newsAgency?: NewsAgency }, question: number) {
+  read(requestedUrl: string, page: { url: string; title: string; excerpt: string; verifiedRelease?: string; verifiedForDay?: string; newsAgency?: NewsAgency }, question: number) {
     if (
       !this.state.attempts.some((row) => row.url === requestedUrl) ||
       !safeUrl(page.url) || withdrawnRedditUrl(this.state.withdrawnReddit, page.url) ||
@@ -378,12 +380,28 @@ export class ResearchJournal {
       !safeText(page.title.slice(0, 240), 240)
     )
       return
-    const row = { requestedUrl, url: page.url, title: page.title.slice(0, 240), excerpt: page.excerpt, question, ...(page.newsAgency ? {newsAgency: page.newsAgency} : {}), ...(page.verifiedForDay ? { verifiedForDay: page.verifiedForDay } : {}) }
+    const row = { requestedUrl, url: page.url, title: page.title.slice(0, 240), excerpt: page.excerpt, question, ...(page.verifiedRelease ? {verifiedRelease: page.verifiedRelease} : {}), ...(page.newsAgency ? {newsAgency: page.newsAgency} : {}), ...(page.verifiedForDay ? { verifiedForDay: page.verifiedForDay } : {}) }
     if (this.state.readings.length >= maxReads || this.state.readings.some((r) => r.url === page.url)) return
     this.state.readings.push(row)
     if (Buffer.byteLength(JSON.stringify(this.state)) > MAX_RESEARCH_SNAPSHOT_BYTES - 1024) this.state.readings.pop()
     else this.publish()
   }
+}
+
+/** A previous Faro may have recorded a different release as a deep reading. Revalidate before resuming or showing an interrupted search. */
+export function snapshotForSoftwareRelease(snapshot: ResearchSnapshot, topics: string[]): ResearchSnapshot {
+  const releases = topics.map(requestedRelease)
+  if (!releases.some(Boolean)) return snapshot
+  const readings = snapshot.readings.filter(r => !releases[r.question] || r.verifiedRelease === releaseKey(releases[r.question]!))
+  const missed = new Map(snapshot.attempts.flatMap(a => a.detail ? [[a.url, a.detail] as const] : []))
+  const hits = snapshot.hits.flatMap(row => {
+    const indices = row.questions.length ? row.questions : topics.map((_, i) => i)
+    const choices = indices.flatMap(i => releases[i] ? releaseCards([row.hit], readings.filter(r => r.question === i), releases[i]!, missed) : [row.hit])
+    return choices.length ? [{ ...row, hit: { ...choices[0]!, url: row.hit.url } }] : []
+  })
+  const kept = new Set(hits.map(r => r.hit.url))
+  const stale = new Set(snapshot.readings.filter(r => !readings.includes(r)).map(r => r.requestedUrl))
+  return { ...snapshot, hits, readings, attempts: snapshot.attempts.filter(a => kept.has(a.url) && !stale.has(a.url)) }
 }
 
 /** Old entries have no record of an edition check. Keep their cards available and read again when time allows. */

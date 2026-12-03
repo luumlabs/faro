@@ -1,3 +1,4 @@
+import { indexRelease, releaseCards, releaseKey, releaseMiss, releaseName, releasePassage, requestedRelease } from './software-release.ts'
 import { execFile } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
@@ -29,7 +30,7 @@ import { publisherNews, requestedPublisher } from './publisher-news.ts'
 import { articleHeaders, safeFetch } from './netguard.ts'
 import { faroPorts, sandboxAvailable, sandboxed } from './seatbelt.ts'
 import { passageMentionsQuestion, readingScore, readingTerms, type ReadingQuestion } from './research-readings.ts'
-import { parseResearchSnapshot, partialResearchContent, partialResearchUrls, ResearchJournal, snapshotForNewsEditions, withdrawnRedditUrl, type RecoverySource, type ResearchRecovery, type ResearchSnapshot } from './research-snapshot.ts'
+import { parseResearchSnapshot, partialResearchContent, partialResearchUrls, ResearchJournal, snapshotForNewsEditions, snapshotForSoftwareRelease, withdrawnRedditUrl, type RecoverySource, type ResearchRecovery, type ResearchSnapshot } from './research-snapshot.ts'
 export { parseResearchSnapshot, partialResearchContent, partialResearchUrls, type ResearchSnapshot } from './research-snapshot.ts'
 import { htmlFragmentPassage } from './html-fragment-passage.ts'
 import { extractRedditPostId, extractSubredditsFromQuery, redditCommentKey, redditEvidence, redditPostStats, runRedditResearch, type RedditComment, type RedditPost, type RedditTime } from './reddit.ts'
@@ -1302,13 +1303,16 @@ export function fuseAndRank(
 
   const newsDay = opts.preferNewsPublisher && explicitNewsDay(opts.query)
   const editionRank = newsDay ? newsEditionRank(opts.query, newsDay) : undefined
+  const release = requestedRelease(opts.query)
   const scored = [...bucket.values()].map((entry) => {
     const hay = `${entry.hit.title} ${entry.hit.snippet}`.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     const matches = queryTokens.length ? queryTokens.filter((t) => hay.includes(t)).length / queryTokens.length : 0
     const votes = [...entry.contributions.values()].reduce((sum, vote) => sum + vote, 0)
     const corroboration = (entry.contributions.size - 1) * 0.012
     const edition = editionRank?.(entry.hit.title, entry.hit.snippet, entry.hit.published) ?? 0
-    return { hit: entry.hit, total: votes + corroboration + matches * 0.008 + edition * 0.035 }
+    const relevance = release && indexRelease(entry.hit, release)
+    const releaseScore = relevance === 'match' || relevance === 'mixed' ? 0.08 : relevance === 'other' ? -0.08 : 0
+    return { hit: entry.hit, total: releaseScore + votes + corroboration + matches * 0.008 + edition * 0.035 }
   })
 
   scored.sort((a, b) => {
@@ -1353,7 +1357,7 @@ export function fuseAndRank(
 
 const SKIP_DEEP_FETCH = /\.(pdf|zip|dmg|pkg|exe|mp4|mp3|mov|png|jpg|jpeg|webp|gif)(?:[?#]|$)|news\.google\.com\/rss\/articles\/|youtube\.com\/watch|youtu\.be\/|reddit\.com\/r\/[^/]+\/comments\//i
 
-interface ReadPage { url: string; title: string; excerpt: string; question?: number; requestedUrl?: string; verifiedForDay?: string; newsAgency?: NewsAgency }
+interface ReadPage { verifiedRelease?: string; url: string; title: string; excerpt: string; question?: number; requestedUrl?: string; verifiedForDay?: string; newsAgency?: NewsAgency }
 interface PageReadings {
   pages: ReadPage[]
   missed: Map<string, string>
@@ -1409,13 +1413,16 @@ async function readSearchPage(hit: SearchHit, query: string, chars: number, acce
     requireSearchResponse(res)
     const type = (res.headers.get('content-type') ?? '').toLowerCase()
     if (!type.includes('html') && !type.includes('text/') && !type.includes('json')) return
+    const release = requestedRelease(query)
     if (target || isAppleGuide(url)) {
       if (datedNews) return
       const finalTarget = target ?? appleGuideTarget(url, query, 'redirect')
-      return finalTarget && type.includes('html') ? appleGuidePassage(body, url, finalTarget, query, chars) : undefined
+      const page = finalTarget && type.includes('html') ? appleGuidePassage(body, url, finalTarget, query, chars) : undefined
+      if (!page || !release) return page
+      return indexRelease({ url: page.url, title: page.title }, release) === 'match' ? { ...page, verifiedRelease: releaseKey(release) } : { missed: releaseMiss }
     }
     const fragment = type.includes('html') && new URL(hit.url).hash ? htmlFragmentPassage(body, hit.url, url, query, chars) : undefined
-    if (fragment && !news && !datedNews) return { ...fragment, title: hit.title }
+    if (fragment && !news && !datedNews && !release) return { ...fragment, title: hit.title }
     // Article extraction may select one unrelated subsection of a reference manual.
     const mode = hit.source.startsWith('official-docs:') ? 'full' : news ? 'news' : 'article'
     const parsed = type.includes('html') ? extractPageMarkdown(body, url, mode, Boolean(newsDay || revision)) : undefined
@@ -1426,9 +1433,11 @@ async function readSearchPage(hit: SearchHit, query: string, chars: number, acce
     if (type.includes('json') && /^(?:null|\{\s*\}|\[\s*\]|"")$/.test(text)) return
     const citation = new URL(url)
     citation.hash = ''
-    const excerpt = fragment?.excerpt ?? searchPassage(text, query, chars)
+    const excerpt = release ? releasePassage(release, query, parsed?.title ?? '', citation.href, fragment?.excerpt ?? text, chars) :
+      fragment?.excerpt ?? searchPassage(text, query, chars)
+    if (!excerpt) return { missed: releaseMiss }
     const credit = news && parsed ? articleAgency(parsed.facts?.byline, text) : undefined
-    const attribution = credit ? {newsAgency: credit} : {}
+    const attribution = { ...(credit ? { newsAgency: credit } : {}), ...(release ? { verifiedRelease: releaseKey(release) } : {}) }
     if (revision) {
       const day = verifiedRevisionDay(revision, query, hit, parsed?.edition?.published, excerpt)
       if (!day) return { missed: 'lectura sin pasaje · edición del archivo sin confirmar' }
@@ -1491,7 +1500,7 @@ async function extractTopPages(hits: SearchHit[], count: number, questions: Read
     if (rank < 0 || !question || !question.accept(reading.requestedUrl) || !question.accept(reading.url) ||
       (multiple && hits[rank]?.source === localSwiftSource && !question.discovered.has(canonicalUrlKey(reading.requestedUrl))) ||
       (multiple && !passageMentionsQuestion(reading.excerpt, question))) continue
-    const page = {url:reading.url, title:reading.title, excerpt:reading.excerpt, question:reading.question, requestedUrl:reading.requestedUrl, verifiedForDay:reading.verifiedForDay, newsAgency:reading.newsAgency}
+    const page = {url:reading.url, title:reading.title, excerpt:reading.excerpt, question:reading.question, requestedUrl:reading.requestedUrl, verifiedForDay:reading.verifiedForDay, newsAgency:reading.newsAgency, verifiedRelease:reading.verifiedRelease}
     pages.set(canonicalUrlKey(page.url), {rank, page})
     finished.add(reading.requestedUrl)
     covered.add(reading.question)
@@ -1791,8 +1800,11 @@ export async function runWebResearch(
   const dateHint = !revision && focus === 'news' && localScopes.length === 1 ? explicitNewsDay(localScopes[0].topic) : undefined
   const months = revision?.editions.map(e => e.month)
   const requestedAgencies = focus === 'news' ? agenciesInQuery(allQueries.join(' ')) : []
+  // A new unrelated question in a multi-query research request keeps its own scope.
+  const release = requestedRelease(localScopes.map(s => s.topic).join(' '))
+  const commonRelease = release && localScopes.every(s => requestedRelease(s.topic)?.product === release.product) ? release : undefined
   const restored = ctx.recovery?.previous && parseResearchSnapshot(ctx.recovery.previous)
-  const previous = restored && snapshotForNewsEditions(restored, dateHint, months)
+  const previous = restored && snapshotForSoftwareRelease(snapshotForNewsEditions(restored, dateHint, months), localScopes.map(s => s.topic))
   if (ctx.recovery?.previous && (!previous || previous.requestKey !== requestKey || privacy === 'incognito')) {
     return {content:'La evidencia guardada no corresponde al ámbito actual de esta búsqueda.', urls:[], hits:[], sourcesUsed:[], limited:true, scale, focus}
   }
@@ -2337,16 +2349,20 @@ export async function runWebResearch(
     : { pages: [], missed: new Map<string, string>() }
   ctx.signal?.throwIfAborted()
 
-  const results = newsCardsForMonths(newsCardsForDay(verifiedGuideHits(ranked, readings), readings, dateHint), readings, months)
+  const cards = newsCardsForMonths(newsCardsForDay(verifiedGuideHits(ranked, readings), readings, dateHint), readings, months)
+  const results = commonRelease ? releaseCards(cards, readings, commonRelease, missed) : cards
   const sourcesUsed = new Set(results.map(h => h.source))
   const evidenceProviders = new Set(results.map(h => h.evidenceProvider ?? h.source))
-  const synthesis = withdrawnIds !== 'all' && !withdrawnIds.size && !domains.length && !excludeDomains.length && recency === 'any'
+  const synthesis = !localScopes.some(q => requestedRelease(q.topic)) && withdrawnIds !== 'all' && !withdrawnIds.size && !domains.length && !excludeDomains.length && recency === 'any'
     ? syntheses.find((s) => sourcesUsed.has(s.source))
     : undefined
 
   const sections: string[] = []
   const metaHeader = `[escala: ${scale} · foco: ${focus}${recency !== 'any' ? ` · ventana: ${recency}` : ''} · fuentes: ${[...evidenceProviders].join(', ') || 'web'} · ${results.length} ${results.length === 1 ? 'resultado' : 'resultados'}]`
   sections.push(metaHeader)
+  if (commonRelease && !readings.some(r => r.verifiedRelease === releaseKey(commonRelease))) {
+    sections.push('Sin pasaje comprobado para ' + releaseName(commonRelease) + '. Las fichas sin confirmar son pistas del índice.')
+  }
   if (revision && months) {
     const stages = revisionCoverage(months, results, readings)
     if (revision.references.length) stages.push('Periodo al que se refiere la comparación · ' + revision.references.join(', '))
@@ -2444,7 +2460,7 @@ export async function runWebResearch(
     urls: allUrls,
     hits: results,
     sourcesUsed: [...sourcesUsed],
-    ...(incompleteDiscovery || partialBookNotes.length ? {limited: true} : {}),
+    ...(incompleteDiscovery || partialBookNotes.length || (commonRelease && !readings.length) ? {limited: true} : {}),
     redditStatus,
     scale,
     focus,
