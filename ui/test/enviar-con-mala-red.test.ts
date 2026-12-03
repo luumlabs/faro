@@ -123,3 +123,48 @@ test('a message that did reach the Mac (its answer lost) leaves no copy of its w
   assert.equal(S().messages.cnv_k?.filter((m: any) => m.content === words).length ?? 1, 1)
   assert.equal(readDraft('trunk:agt_faro'), '', 'the field does not offer words that already went (sent again, Faro would get them twice)')
 })
+
+test('Read now retries the stored message by id and an older acknowledgement cannot undo incorporation', async () => {
+  const { client, calls } = slowClient()
+  const paths: { method: string; path: string; body: unknown }[] = []
+  let attempt = 0
+  const message = { id: 'msg_a', seq: 12, conversationId: 'room_a', role: 'user', content: 'Only use the two sources.', source: 'iphone', createdAt: new Date().toISOString(), queued: true, steering: 'available' }
+  client.request = async (method: string, path: string, body: unknown) => {
+    paths.push({ method, path, body })
+    if (++attempt === 1) throw new TypeError('receipt lost')
+    store.setState({ messages: { room_a: [{ ...message, queued: undefined, steering: 'incorporated', readAfter: 16 }] } })
+    return { status: 'requested' }
+  }
+  try {
+    store.attachClient(client)
+    store.setState({ messages: { room_a: [message] } })
+    await store.steerQueuedMessage('room_a', 'msg_a')
+    assert.equal(calls.length, 0)
+    assert.deepEqual(paths, Array.from({ length: 2 }, () => ({ method: 'POST', path: '/api/conversations/room_a/queue/msg_a/steer', body: {} })))
+    assert.equal(S().messages.room_a.length, 1)
+    assert.equal(S().messages.room_a[0].steering, 'incorporated')
+    assert.equal(S().messages.room_a[0].readAfter, 16)
+  } finally {
+    store.detachClient()
+  }
+})
+
+test('ordinary chat and trunk sends explicitly request the queue and reuse the original request id', async () => {
+  const { client } = slowClient()
+  const sent: { path: string; body: any }[] = []
+  client.request = async (_method: string, path: string, body: any) => {
+    sent.push({ path, body })
+    return { messageId: 'm' + sent.length, conversationId: 'room', queued: true }
+  }
+  try {
+    store.attachClient(client)
+    assert.equal(await store.sendMessage('room', { text: 'For later', images: [], requestId: 'direct' }), true)
+    assert.equal((await store.sendRoutedMessage('room', { text: 'Another note', images: [], requestId: 'trunk' }, { trunk: true })).ok, true)
+    assert.deepEqual(sent.map(({ path, body }) => [path, body.delivery, body.requestId]), [
+      ['/api/conversations/room/messages', 'queue', 'direct'],
+      ['/api/faro/messages', 'queue', 'trunk'],
+    ])
+  } finally {
+    store.detachClient()
+  }
+})

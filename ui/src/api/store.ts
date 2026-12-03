@@ -91,6 +91,8 @@ export interface Message {
   createdAt: string
   /** Hers, written while the agent worked: stored, and waiting for the agent to take it in. */
   queued?: boolean
+  delivery?: 'queue'
+  steering?: 'available' | 'requested' | 'incorporated' | 'too_late'
   /** Hers, taken in later than written: where the agent read it (a seq), and where the chat shows it. */
   readAfter?: number
   /** A permission's mark (hidden): how she decided. */
@@ -748,6 +750,24 @@ async function postMessageWithRetry(c: FaroClient, path: string, body: Record<st
   }
 }
 
+/** Promote the stored message in place. A lost acknowledgement can retry the same resource. */
+export async function steerQueuedMessage(conversationId: string, messageId: string): Promise<void> {
+  const c = await readyToSend(client)
+  const path = `/api/conversations/${encodeURIComponent(conversationId)}/queue/${encodeURIComponent(messageId)}/steer`
+  const reply = await postMessageWithRetry(c, path, {})
+  sendingClient(c)
+  const status = reply?.status
+  if (status !== 'requested' && status !== 'incorporated' && status !== 'too_late' && status !== 'withdrawn') {
+    throw new Error(tx('chat.colaSinConfirmar'))
+  }
+  const current = state.messages[conversationId]?.find(m => m.id === messageId)
+  // A newer event may already have reordered the message, withdrawn it, or finished the task.
+  if (current?.queued && status !== 'withdrawn' && (current.steering === 'available' || current.steering === 'requested')) {
+    replaceMessage({ ...current, steering: status })
+  }
+  if (status !== 'requested') void loadMessages(conversationId).catch(() => undefined)
+}
+
 export async function sendCode(conversationId: string, code: string, wait: string): Promise<{ id: string; kind: 'field' | 'handoff'; surface: 'browser' | 'mac'; place: string; web: boolean }> {
   const c = await readyToSend(client)
   const result = await sendingClient(c).post(`/api/conversations/${encodeURIComponent(conversationId)}/code`, { code, wait })
@@ -804,6 +824,7 @@ export async function sendMessage(conversationId: string, payload: { text: strin
   try {
     const c = await readyToSend(sender)
     const r = await postMessageWithRetry(c, `/api/conversations/${conversationId}/messages`, {
+      delivery: 'queue',
       text: payload.text,
       images: payload.images.map(({ mime, data }) => ({ mime, data })),
       ...(plain ? { plain: true } : {}),
@@ -913,6 +934,7 @@ export async function sendRoutedMessage(
     sent: previous ? st.sent : { ...st.sent, [localId]: { at: Date.now(), midTurn } },
   }))
   const body = {
+    delivery: 'queue',
     text: payload.text,
     images: payload.images.map(({ mime, data }) => ({ mime, data })),
     ...(plain ? { plain: true } : {}),

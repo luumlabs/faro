@@ -453,3 +453,48 @@ test('why something did not go is read from the status code, never from the serv
   const secret = chat.slice(chat.indexOf('if (isVaultSecretText(payload.text))'), chat.indexOf('follow.toEnd()\n      void haptic'))
   assert.ok(secret.length > 100 && !/\.message/.test(secret) && secret.includes('saveProblem('))
 })
+
+test('the quick panel offers the queued question belonging to its send when a second device adds a message', () => {
+  const { list, after } = earlier()
+  const panel = hers('Add a table', { queued: true, requestId: 'quick-request' })
+  const phone = hers('Another question', { queued: true, requestId: 'phone-request' })
+  const view = turnOf([...list, panel, phone], after, { running: true, requestId: 'quick-request' })
+  assert.equal(view.queued, true)
+  assert.equal(view.question, panel.content)
+})
+
+test('the quick panel keeps its answer after two devices steer and then start a separate job', () => {
+  const { list, after } = earlier()
+  const panel = hers('Research Spain', { requestId: 'panel' })
+  const phone = hers('Include regional libraries', { requestId: 'phone', steering: 'incorporated' })
+  const answer = said('Here are the libraries in Spain.')
+  const other = hers('Another job', { requestId: 'other' })
+  const unrelated = said('Reply to the other job.')
+  const view = turnOf([...list, panel, phone, answer, other, unrelated], after, { running: true, requestId: 'panel' })
+  assert.equal(view.question, panel.content)
+  assert.deepEqual(view.answers, [answer.content])
+  assert.equal(view.working, false)
+})
+
+test('a panel awaiting its routed message does not borrow another device’s error or open need', () => {
+  const { list, after } = earlier()
+  const other = hers('Another job', { requestId: 'other' })
+  const view = turnOf([...list, other], after, { running: false, requestId: 'missing', asks: 1, error: 'Another device’s error' })
+  assert.equal(view.failed, undefined)
+  assert.equal(view.needs, undefined)
+  assert.equal(view.question, '')
+  assert.deepEqual(view.answers, [])
+})
+
+test('a late queued row hides the next job’s live draft and error during reconnection', () => {
+  const { list, after } = earlier()
+  const panel = hers('Panel question', { requestId: 'panel' })
+  const answer = said('Panel answer.')
+  const phone = hers('Phone question', { queued: true, requestId: 'phone' })
+  const messages = [...list, panel, answer, phone]
+  const live = turnOf(messages, after, { running: true, requestId: 'panel', draft: { text: 'Phone draft.', reasoning: '', tools: [] } })
+  assert.deepEqual(live.answers, [answer.content])
+  assert.equal(live.writing, false)
+  const stopped = turnOf(messages, after, { running: false, requestId: 'panel', error: 'Phone error' })
+  assert.equal(stopped.failed, undefined)
+})

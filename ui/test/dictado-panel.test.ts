@@ -36,7 +36,7 @@ test('explicit cancellation restores the Quick field and Escape rejects a pendin
         const unused = () => { throw Error('Unexpected connection during local dictation') }
         export const api = () => ({ get: async () => ({ id: 'test-chat' }) })
         export { unused as attachClient, unused as dropLocal, unused as loadMessages,
-          unused as needsLoad, unused as sendRoutedMessage, unused as setState }
+          unused as needsLoad, unused as sendRoutedMessage, unused as steerQueuedMessage, unused as setState }
       `,
       'api/voice.ts': `
         export class Recorder {

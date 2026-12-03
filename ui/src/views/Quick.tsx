@@ -6,6 +6,7 @@ import { loadAsks, pendingNow } from '../api/asks.ts'
 import { FaroClient } from '../api/client.ts'
 import { resolveConnection } from '../api/platform.ts'
 import { api, attachClient, dropLocal, getState, hasClient, loadMessages, needsLoad, sendRoutedMessage, setState, useStore } from '../api/store.ts'
+import { QueueSteering } from '../chat/QueueSteering.tsx'
 import { useDictationButton } from '../components/useDictationButton.ts'
 import { Recorder, transcribe } from '../api/voice.ts'
 import { Lighthouse } from '../art/Lighthouse.tsx'
@@ -45,6 +46,7 @@ import '../styles/quick.css'
  */
 
 interface Turn {
+  requestId: string
   agentId: string
   conversationId: string
   /** El último mensaje antes de su pregunta: la respuesta es lo que viene después. */
@@ -331,14 +333,15 @@ export function Quick() {
       const list = getState().messages[c.id] ?? []
       quiet.current = Date.now()
       const after = list[list.length - 1]?.seq ?? 0
-      setTurn({ agentId: main.id, conversationId: c.id, after, at: Date.now() })
+      const requestId = crypto.randomUUID()
+      setTurn({ requestId, agentId: main.id, conversationId: c.id, after, at: Date.now() })
       // Routed as words written in the trunk are: to the topic they belong to, not to whatever branch was last open
       // on another screen. The panel follows the answer there (seq is one count for every conversation).
-      const routed = await sendRoutedMessage(c.id, { text: words, images: [] }, { trunk: true })
+      const routed = await sendRoutedMessage(c.id, { text: words, images: [], requestId }, { trunk: true })
       if (routed.ok) {
         if (routed.conversationId !== c.id) {
           if (needsLoad(routed.conversationId)) await loadMessages(routed.conversationId).catch(() => undefined)
-          setTurn({ agentId: main.id, conversationId: routed.conversationId, after, at: Date.now() })
+          setTurn({ requestId, agentId: main.id, conversationId: routed.conversationId, after, at: Date.now() })
         }
         return
       }
@@ -610,9 +613,10 @@ const Answer = memo(function Answer({
   const long = running && lastAt > 0 && now - lastAt > 20_000
 
   const view = useMemo(
-    () => quickTurn({ conversationId: cid, messages: (messages ?? []) as ChatMessage[], after: turn.after, running, draft, error, approvals, asks, handoff, long, midTurn: (m) => !!sent[m.id]?.midTurn, names }),
-    [cid, messages, turn.after, running, draft, error, approvals, asks, handoff, long, sent, names],
+    () => quickTurn({ conversationId: cid, messages: (messages ?? []) as ChatMessage[], after: turn.after, requestId: turn.requestId, running, draft, error, approvals, asks, handoff, long, midTurn: (m) => !!sent[m.id]?.midTurn, names }),
+    [cid, messages, turn.after, turn.requestId, running, draft, error, approvals, asks, handoff, long, sent, names],
   )
+  const sentHere = messages?.find(m => m.requestId === turn.requestId)
   const line = useSteady(view.line ?? NO_LINE, view.working ? 700 : 0)
 
   const scroller = useRef<HTMLDivElement>(null)
@@ -632,7 +636,8 @@ const Answer = memo(function Answer({
       >
         <div ref={content} className="quick-turn-in" aria-live="polite" aria-busy={running}>
           {view.question && <p className="quick-asked">{view.question}</p>}
-          {view.queued && <p className="quick-line">{t('quick.enCola')}</p>}
+          {view.queued && <p className="quick-line">{t(sentHere?.pending ? 'chat.enviando' : 'quick.enCola')}</p>}
+          {sentHere?.steering && (sentHere.queued || sentHere.steering === 'incorporated') && <p className="quick-line"><QueueSteering key={sentHere.id} message={sentHere} /></p>}
           {line.text && (
             <p key={line.key} className="quick-line">
               {line.text}

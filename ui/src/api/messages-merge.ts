@@ -122,8 +122,8 @@ export function overPage<M extends { id: string }>(loaded: readonly M[], got: Re
  * page it pictured), so those fields are taken from the change, never kept from the old copy: a screen that is open
  * stops showing the picture then, not at its next reload.
  */
-export function withChange<M extends { queued?: boolean; readAfter?: number; visual?: unknown }>(old: M | undefined, m: M): M {
-  return { ...old, ...m, queued: m.queued, readAfter: m.readAfter, visual: m.visual }
+export function withChange<M extends { queued?: boolean; steering?: string; readAfter?: number; visual?: unknown }>(old: M | undefined, m: M): M {
+  return { ...old, ...m, queued: m.queued, steering: m.steering, readAfter: m.readAfter, visual: m.visual }
 }
 
 /** How many messages a conversation shows at first, and how many more each «Mensajes anteriores» brings. */

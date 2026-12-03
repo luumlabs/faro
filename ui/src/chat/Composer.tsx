@@ -267,7 +267,7 @@ export const Composer = forwardRef<
   // Messages queued during a burst while Faro is still working on the current turn.
   const queuedCount = useStore((s) =>
     conversationId && running
-      ? (s.messages?.[conversationId] ?? []).filter((m) => m.role === 'user' && !m.failed && (m.queued || m.pending)).length
+      ? (s.messages?.[conversationId] ?? []).filter((m) => m.role === 'user' && m.queued && !m.failed && !m.pending).length
       : 0,
   )
   const online = useStore((s) => s.conn === 'online')

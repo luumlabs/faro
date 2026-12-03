@@ -16,7 +16,7 @@ export default {
   noSeEnvioYNoQueda: 'The last thing you wrote wasn’t sent, and I don’t keep it here. Write it again.',
   secreto: 'This looks like a password, a key or a card. I don’t send it or keep it from here: that goes in Faro.',
   bloqueada: 'I have an open question for you first: it is answered with its buttons.',
-  enCola: 'I’ll read it as soon as I finish what I’m doing.',
+  enCola: 'Message queued.',
   necesitoPermiso: 'I need your permission to go on.',
   necesitoRespuesta: 'I need you to answer one thing.',
   teToca: 'Your turn: I’ve handed you the controls.',

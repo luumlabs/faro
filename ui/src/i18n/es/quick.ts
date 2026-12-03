@@ -16,7 +16,7 @@ export default {
   noSeEnvioYNoQueda: 'Lo último que escribiste no llegó a enviarse, y aquí no lo guardo. Escríbelo otra vez.',
   secreto: 'Parece una contraseña, una clave o una tarjeta. Desde aquí no la envío ni la guardo: eso va en Faro.',
   bloqueada: 'Antes tengo una pregunta abierta para ti: se responde con sus botones.',
-  enCola: 'Lo leo en cuanto termine lo que estoy haciendo.',
+  enCola: 'Mensaje en cola.',
   necesitoPermiso: 'Necesito tu permiso para seguir.',
   necesitoRespuesta: 'Necesito que me respondas una cosa.',
   teToca: 'Te toca: te he dejado el control.',

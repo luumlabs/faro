@@ -184,6 +184,7 @@
 }
 .hers-note {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: 12px;
   font: var(--t-small);
@@ -197,6 +198,16 @@
 .oops .link,
 .sheet .link {
   margin-top: 0;
+}
+
+@media (pointer: coarse) {
+  .link.queue-action {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .link.queue-action::before {
+    inset: 0;
+  }
 }
 
 /* Lo de Faro: texto sobre el papel. */

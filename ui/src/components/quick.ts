@@ -61,6 +61,7 @@ export function quickNote({ guard, said, paused }: { guard: Guard | null; said: 
 // ── One turn, as the panel shows it ──────────────────────────────────────────────────────────────────────
 
 export interface QuickTurnInput {
+  requestId?: string
   conversationId: string
   /** The conversation's messages, as the store holds them. */
   messages: ChatMessage[]
@@ -118,30 +119,41 @@ export function asksInTurn(open: { conversationId: string | null; createdAt: str
   return open.filter((a) => a.conversationId === conversationId && !(Date.parse(a.createdAt) < from)).length
 }
 
-export function quickTurn({ conversationId, messages, after, running, draft, error = '', approvals = [], asks = 0, handoff = false, long = false, midTurn, names = new Map() }: QuickTurnInput): QuickTurn {
+export function quickTurn({ conversationId, messages, after, requestId, running, draft, error = '', approvals = [], asks = 0, handoff = false, long = false, midTurn, names = new Map() }: QuickTurnInput): QuickTurn {
   // Hers sent from here has no place of its own until the Mac stores it (`local:…`): it belongs to this turn.
   const since = messages.filter((m) => m.seq > after || m.id.startsWith('local:'))
   const view = threadRows(since, { running, midTurn })
-  const needs = approvals.length ? 'permission' : asks > 0 ? 'question' : handoff ? 'handoff' : undefined
-  const waiting = view.waiting[view.waiting.length - 1]
-  if (waiting) return { question: waiting.content, queued: true, answers: [], writing: false, working: false, needs, more: false }
+  const openNeed = approvals.length ? 'permission' : asks > 0 ? 'question' : handoff ? 'handoff' : undefined
+  const waiting = requestId ? view.waiting.find(m => m.requestId === requestId) : view.waiting.at(-1)
+  if (waiting) return { question: waiting.content, queued: true, answers: [], writing: false, working: false, needs: requestId ? undefined : openNeed, more: false }
 
-  const hersAt = view.rows.findLastIndex((r) => r.kind === 'hers')
-  const agentAt = view.rows.findLastIndex((r) => r.kind === 'agent')
-  const errorAt = view.rows.findLastIndex((r) => r.kind === 'error')
+  const hersAt = requestId
+    ? view.rows.findIndex(r => r.kind === 'hers' && r.message.requestId === requestId)
+    : view.rows.findLastIndex(r => r.kind === 'hers')
+  if (requestId && hersAt < 0) return { question: '', queued: false, answers: [], writing: false, working: false, more: false }
   const asked = view.rows[hersAt]
+  // Keep this panel on its own answer after another device starts a separate task.
+  const following = view.rows.slice(hersAt + 1)
+  const nextQuestion = following.findIndex(r => r.kind === 'hers' && r.message.steering !== 'incorporated')
+  const ownRows = nextQuestion < 0 ? following : following.slice(0, nextQuestion)
+  const turn = ownRows.findLast(r => r.kind === 'agent') as AgentRow | undefined
+  // A reconnect can deliver the next job's live events before its queued row settles.
+  const foreignWaiting = requestId && asked?.kind === 'hers' && view.waiting.some(m => m.requestId !== requestId && (m.pending || m.seq > asked.message.seq))
+  const lastStretch = turn?.stretches.at(-1)
+  const savedAnswer = foreignWaiting && lastStretch && readStretch(lastStretch, conversationId).reading.answer.trim()
+  const ownsLive = nextQuestion < 0 && !savedAnswer
+  const needs = ownsLive ? openNeed : undefined
   const question = asked?.kind === 'hers' ? asked.message.content : ''
-  const wrong = errorAt > hersAt ? view.rows[errorAt] : undefined
-  const failed = (wrong?.kind === 'error' ? wrong.message.content : '') || (!running && !view.savedError ? error : '') || undefined
-  // A turn of Faro's before her question is not its answer.
-  const turn = agentAt > hersAt ? (view.rows[agentAt] as AgentRow) : undefined
+  const wrong = ownRows.findLast(r => r.kind === 'error')
+  const failed = (wrong?.kind === 'error' ? wrong.message.content : '') || (ownsLive && !running && !view.savedError ? error : '') || undefined
   if (!turn) return { question, queued: false, answers: [], writing: false, working: false, needs, more: false, failed }
 
+  const live = ownsLive && turn.live
   const last = turn.stretches.length - 1
-  const stretches = turn.stretches.map((s, i) => readStretch(s, conversationId, { live: turn.live && i === last, draft: i === last ? draft : undefined }))
+  const stretches = turn.stretches.map((s, i) => readStretch(s, conversationId, { live: live && i === last, draft: live && i === last ? draft : undefined }))
   const now = stretches[last]!
-  const rows = stepRows({ conversationId, messages: now.messages, live: turn.live, waiting: turn.live && approvals.length > 0, asked: approvals, names })
-  const working = turn.live && (approvals.length > 0 || rows.some((r) => r.state === 'running' || r.state === 'waiting') || !now.reading.answer.trim())
+  const rows = stepRows({ conversationId, messages: now.messages, live: live, waiting: live && approvals.length > 0, asked: approvals, names })
+  const working = live && (approvals.length > 0 || rows.some((r) => r.state === 'running' || r.state === 'waiting') || !now.reading.answer.trim())
 
   let line: LineNow | undefined
   // While it waits on her the sentence that says so is the line: «Espera tu permiso» is not said twice.
@@ -149,7 +161,7 @@ export function quickTurn({ conversationId, messages, after, running, draft, err
   else if (stretches.some((s) => s.stopped)) line = { key: 'stopped', text: tx('chat.lineStopped'), state: 'stopped' }
   else {
     // Each stretch says what it did by itself (a call left open before a permission was not finished by the next).
-    const did = stretches.map((s, i) => workSummary(s.messages, { live: turn.live && i === last }).text).filter(Boolean)
+    const did = stretches.map((s, i) => workSummary(s.messages, { live: live && i === last }).text).filter(Boolean)
     if (did.length) line = { key: 'sum', text: did.join(' · '), state: 'done' }
   }
   return {

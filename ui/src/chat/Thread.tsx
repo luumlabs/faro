@@ -19,6 +19,7 @@ import { AskCard } from '../ui/AskCard.tsx'
 import { SafePermission } from '../ui/SafePermission.tsx'
 import { Safe } from '../ui/Safe.tsx'
 import { Handoff } from './Handoff.tsx'
+import { QueueSteering, queuedActionLabel } from './QueueSteering.tsx'
 import { useConnectorNames } from './hooks.ts'
 import { Docs, Pictures, type PictureRef } from './Media.tsx'
 import { AccountRequests, ChatLogin, ProtonKey, ProviderKey, TakenWhole } from './Private.tsx'
@@ -88,6 +89,7 @@ const HerBubble = memo(function HerBubble({ m, waits, conversationId, onRetry }:
       </div>
       {/* A code she gave for a page or an app: masked, and where it went. */}
       {m.codePlace && <p className="hers-note">{t('chat.codigoPuestoEn', { place: m.codePlace })}</p>}
+      {m.steering === 'incorporated' && !m.queued && <p className="hers-note"><QueueSteering message={m} /></p>}
       {(m.failed || m.queued) && (
         <p className="hers-note" role={m.failed ? 'alert' : undefined}>
           {m.failed && t('chat.noSeEnvio')}
@@ -96,9 +98,10 @@ const HerBubble = memo(function HerBubble({ m, waits, conversationId, onRetry }:
               {t('ui.reintentar')}
             </button>
           )}
-          <button type="button" className="link" disabled={busy} onClick={() => void remove()}>
+          {m.queued && <QueueSteering message={m} disabled={busy} onBusy={setBusy} />}
+          {m.steering !== 'incorporated' && <button type="button" className="link queue-action" aria-label={queuedActionLabel(t('chat.quitar'), m)} disabled={busy} onClick={() => void remove()}>
             {t('chat.quitar')}
-          </button>
+          </button>}
         </p>
       )}
     </div>
