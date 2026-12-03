@@ -1,9 +1,10 @@
+import { newsCardsForDay } from './news-editions.ts'
 import { isIP } from 'node:net'
 import { isPrivateAddress } from './netguard.ts'
 import { extractRedditPostId, redditCommentKey } from './reddit.ts'
 import type { SearchHit } from './web-research.ts'
 
-export const recoverySources = ['google-news', 'duckduckgo', 'openalex', 'stackoverflow', 'hackernews', 'wikipedia'] as const
+export const recoverySources = ['publisher-archive', 'google-news', 'duckduckgo', 'openalex', 'stackoverflow', 'hackernews', 'wikipedia'] as const
 export type RecoverySource = (typeof recoverySources)[number]
 
 export interface ResearchSnapshot {
@@ -12,13 +13,14 @@ export interface ResearchSnapshot {
   stage: 'discovery' | 'reading'
   resumed: boolean
   questionCount?: number
+  newsDay?: string
   completed?: { source: RecoverySource; question: number }[]
   elapsedMs?: number
   withdrawnReddit?: string[] | 'all'
   redditStatus?: 'matched' | 'empty' | 'unavailable' | 'excluded'
   hits: { hit: SearchHit; questions: number[] }[]
   attempts: { url: string; status: 'started' | 'missed'; detail?: string }[]
-  readings: { requestedUrl: string; url: string; title: string; excerpt: string; question: number }[]
+  readings: { requestedUrl: string; url: string; title: string; excerpt: string; question: number; verifiedForDay?: string }[]
 }
 export interface ResearchRecovery {
   previous?: ResearchSnapshot
@@ -118,6 +120,7 @@ export function parseResearchSnapshot(input: unknown): ResearchSnapshot | undefi
       'stage',
       'resumed',
       'questionCount',
+      'newsDay',
       'completed',
       'elapsedMs',
       'redditStatus',
@@ -127,6 +130,7 @@ export function parseResearchSnapshot(input: unknown): ResearchSnapshot | undefi
       'readings',
     ]) ||
     input.version !== 1 ||
+    (input.newsDay !== undefined && (typeof input.newsDay !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(input.newsDay) || input.questionCount !== 1)) ||
     !safeText(input.requestKey, 64) ||
     !/^[a-f0-9]{64}$/.test(input.requestKey) ||
     (input.stage !== 'discovery' && input.stage !== 'reading') ||
@@ -181,14 +185,15 @@ export function parseResearchSnapshot(input: unknown): ResearchSnapshot | undefi
         object(row, ['url', 'status', 'detail']) &&
         safeUrl(row.url) &&
         (row.status === 'started' || row.status === 'missed') &&
-        (row.detail === undefined || (safeText(row.detail, 48) && /^lectura sin pasaje(?: · HTTP [1-5]\d\d)?$/.test(row.detail))),
+        (row.detail === undefined || (safeText(row.detail, 80) && /^lectura sin pasaje(?: · (?:HTTP [1-5]\d\d|acceso limitado por el editor|artículo sin confirmar|edición del archivo sin confirmar|no se pudo confirmar la fecha solicitada))?$/.test(row.detail))),
     )
   )
     return
   if (
     !input.readings.every(
       (row) =>
-        object(row, ['requestedUrl', 'url', 'title', 'excerpt', 'question']) &&
+        object(row, ['requestedUrl', 'url', 'title', 'excerpt', 'question', 'verifiedForDay']) &&
+        (row.verifiedForDay === undefined || (typeof row.verifiedForDay === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(row.verifiedForDay))) &&
         safeUrl(row.requestedUrl) &&
         safeUrl(row.url) &&
         safeText(row.title, 240) &&
@@ -215,11 +220,12 @@ export class ResearchJournal {
   private readonly store: ResearchRecovery['save']
   private readonly start = performance.now()
   private readonly priorMs: number
-  constructor(requestKey: string, total: number, store: ResearchRecovery['save'], previous?: ResearchSnapshot) {
+  constructor(requestKey: string, total: number, store: ResearchRecovery['save'], previous?: ResearchSnapshot, newsDay?: string) {
     this.state = previous
       ? structuredClone(previous)
       : { version: 1, requestKey, stage: 'discovery', resumed: false, hits: [], attempts: [], readings: [] }
     this.state.questionCount = Math.max(1, total)
+    if (newsDay && total === 1) this.state.newsDay = newsDay
     if (previous) this.state.resumed = true
     this.store = store
     this.priorMs = previous?.elapsedMs ?? 0
@@ -342,7 +348,7 @@ export class ResearchJournal {
       this.publish()
     }
   }
-  read(requestedUrl: string, page: { url: string; title: string; excerpt: string }, question: number) {
+  read(requestedUrl: string, page: { url: string; title: string; excerpt: string; verifiedForDay?: string }, question: number) {
     if (
       !this.state.attempts.some((row) => row.url === requestedUrl) ||
       !safeUrl(page.url) || withdrawnRedditUrl(this.state.withdrawnReddit, page.url) ||
@@ -351,7 +357,7 @@ export class ResearchJournal {
       !safeText(page.title.slice(0, 240), 240)
     )
       return
-    const row = { requestedUrl, url: page.url, title: page.title.slice(0, 240), excerpt: page.excerpt, question }
+    const row = { requestedUrl, url: page.url, title: page.title.slice(0, 240), excerpt: page.excerpt, question, ...(page.verifiedForDay ? { verifiedForDay: page.verifiedForDay } : {}) }
     if (this.state.readings.length >= maxReads || this.state.readings.some((r) => r.url === page.url)) return
     this.state.readings.push(row)
     if (Buffer.byteLength(JSON.stringify(this.state)) > MAX_RESEARCH_SNAPSHOT_BYTES - 1024) this.state.readings.pop()
@@ -359,11 +365,27 @@ export class ResearchJournal {
   }
 }
 
+/** Old entries have no record of an edition check. Keep their cards available and read again when time allows. */
+export function snapshotForNewsDay(snapshot: ResearchSnapshot, day = snapshot.newsDay): ResearchSnapshot {
+  if (!day || (snapshot.questionCount ?? 1) !== 1) return snapshot
+  const readings = snapshot.readings.filter(r => r.verifiedForDay === day)
+  const selected = newsCardsForDay(snapshot.hits.map(row => row.hit), readings, day)
+  const key = (hit: SearchHit) => hit.source + '\n' + hit.url
+  const cards = new Map(selected.map(hit => [key(hit), hit]))
+  const urls = new Set(selected.map(hit => hit.url))
+  const hits = snapshot.hits.flatMap(row => {
+    const hit = cards.get(key(row.hit))
+    return hit ? [{...row, hit}] : []
+  })
+  return {...snapshot, newsDay: day, hits, readings, attempts: snapshot.attempts.filter(attempt => urls.has(attempt.url))}
+}
+
 /** A stopped/uncertain tool can close its original message with what it actually observed. */
 function renderPartial(snapshot: ResearchSnapshot): { content: string; urls: string[] } {
   const limit = 12_000
   const headings = ['Investigación parcial recuperada.']
-  const verified = parseResearchSnapshot(snapshot)
+  const parsed = parseResearchSnapshot(snapshot)
+  const verified = parsed && snapshotForNewsDay(parsed)
   if (!verified) return { content: headings[0]! + ' Sin evidencia recuperable.', urls: [] }
   const urls = new Set<string>()
   const total = verified.questionCount ?? Math.max(1, ...verified.hits.flatMap((row) => row.questions.map((i) => i + 1)))

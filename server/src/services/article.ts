@@ -907,7 +907,7 @@ function densest(w: Walked): Box | undefined {
  * What a page is and, when it has one, its body. `now` bounds the dates a page may claim. Never throws on what a
  * page sends; the caller runs it in a thread of its own with a time and memory ceiling.
  */
-export function extractArticle(html: string, base: string, now = Date.now()): { facts: ArticleFacts; doc?: ArticleDoc; restricted?: true } {
+export function extractArticle(html: string, base: string, now = Date.now()): { facts: ArticleFacts; doc?: ArticleDoc; restricted?: true; publicationDate?: string } {
   const w = walk(html.length > ARTICLE.htmlChars ? html.slice(0, ARTICLE.htmlChars) : html, base)
   const ld = described(w.ld)
   const meta = (...keys: string[]) => keys.map((k) => w.metas.get(k)).find((v) => v && v.trim())
@@ -973,7 +973,8 @@ export function extractArticle(html: string, base: string, now = Date.now()): { 
   const declared = (w.dir ?? '').toLowerCase()
   const dir = declared === 'rtl' || declared === 'ltr' ? declared : lang && RTL.has(lang.split('-')[0]!) ? 'rtl' : undefined
   const named = (...keys: string[]) => keys.map((k) => w.metas.get(k))
-  const published = [meta('article:published_time'), ld?.published, ...named('datepublished', 'og:published_time', 'publish-date', 'pubdate', 'date', 'dc.date', 'dc.date.issued', 'dcterms.created', 'sailthru.date', 'parsely-pub-date'), w.time, meta('article:modified_time'), ld?.modified, meta('og:updated_time')]
+  const publicationDate = [meta('article:published_time'), ld?.published, ...named('datepublished', 'og:published_time', 'publish-date', 'pubdate', 'date', 'dc.date', 'dc.date.issued', 'dcterms.created', 'sailthru.date', 'parsely-pub-date')].map(d => dateOf(d, now)).find(Boolean)
+  const published = publicationDate ?? [w.time, meta('article:modified_time'), ld?.modified, meta('og:updated_time')]
     .map((d) => dateOf(d, now))
     .find(Boolean)
   const byline = bylineOf(ld?.author, meta('author'), meta('article:author'), meta('dc.creator', 'sailthru.author', 'parsely-author', 'byl'))
@@ -984,7 +985,7 @@ export function extractArticle(html: string, base: string, now = Date.now()): { 
   if (lang) facts.lang = lang
   if (dir) facts.dir = dir
   if (readable) facts.minutes = Math.min(120, Math.max(1, Math.ceil(words / ARTICLE.wordsPerMinute)))
-  return { facts, ...(blocks.length ? { doc: { v: 1 as const, title, blocks, words } } : {}), ...(paywalled ? { restricted: true as const } : {}) }
+  return { facts, ...(publicationDate ? { publicationDate } : {}), ...(blocks.length ? { doc: { v: 1 as const, title, blocks, words } } : {}), ...(paywalled ? { restricted: true as const } : {}) }
 }
 
 /** What a thread or a file says are the facts of a page, checked again as they are read; undefined when they are not. */

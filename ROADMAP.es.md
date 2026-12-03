@@ -6,7 +6,7 @@
 
 ## Seguimiento paso a paso
 
-**Paso actual B7.4.2.** Recuperar el enlace editorial en las noticias. La prueba de Artemis encontró un titular de NASA en el índice. El chat recibió el enlace de Google News y, con dos lecturas, leyó Yahoo y SINC. El comunicado original estaba accesible.
+**Paso actual B7.4.2.** Verificar primero la decisión histórica del BCE y el pasaje que explica cuándo entra en vigor. El comunicado de Artemis ya llega al chat desde su fuente original en la base Mac 2612031357.
 
 Una casilla marcada significa que existe la prueba indicada. Para cada cambio, reproducir el fallo, corregirlo y pedir a un juez independiente que repita el caso. Si el juez encuentra un contraejemplo, reabrir ese mismo paso. Las áreas de la tabla posterior conservan sus números para poder consultar el alcance original.
 
@@ -90,8 +90,9 @@ Una casilla marcada significa que existe la prueba indicada. Para cada cambio, r
     - [ ] B7.4.2. Comprobar en qué momento se pierde la fuente primaria. Repetir con una rectificación, dos medios que reproducen la misma nota y una noticia cuyo editor limita la lectura. Verificar la evidencia que recibe el modelo en cada caso.
       - [x] Reproducir las dos noticias históricas con un modelo de prueba y dos lecturas por consulta. En el caso del BCE, cuatro titulares del día solicitado quedaron fuera de la selección. En el del BLS, las seis fichas trataban revisiones posteriores. El chat guardó en SQLite el mismo resultado que recibió el modelo en ambos casos.
       - [x] Verificar el enlace de un comunicado con su editor. Un juez comprobó el cambio de día entre UTC y hora local, dos artículos homónimos, dos índices con extractos distintos y una suscripción que responde HTTP 200. Las consultas en incógnito hicieron cero peticiones al catálogo del editor.
-      - [ ] Repetir Artemis en el chat de la candidata firmada con cero y dos lecturas. Cotejar el enlace, el pasaje, la edición y el plazo de entrega con la base instalada.
-      - [ ] Seleccionar el periodo solicitado antes de recortar los titulares. Verificar la decisión del BCE y las dos ediciones del BLS. Distinguir un aviso previo, una estimación y una revisión definitiva.
+      - [x] Repetir Artemis con cero y dos lecturas en el chat firmado. En la base 1357 el comunicado de NASA subió al primer puesto y llegó en 1,63 s con cero lecturas. Con dos lecturas se guardó en 5,20 s. La repetición tras corregir el analizador tardó 6,81 s y produjo idéntico resultado. El juez cotejó el pasaje de 2.789 caracteres con el original y el segundo pasaje con Yahoo. Tras instalar la base, otra lectura aislada abrió el mismo artículo. [Cambio y pruebas](https://github.com/luumlabs/faro/pull/16)
+      - [ ] BCE. Recuperar la edición del día solicitado, en el idioma pedido. Cotejar por separado la rebaja, los tres tipos y la fecha de efecto. Repetir con otra reunión y comprobar qué evidencia se entrega si un artículo de otro día menciona el acontecimiento.
+      - [ ] BLS. Buscar las dos publicaciones de la revisión con sus periodos respectivos. Distinguir el aviso previo de la estimación y la edición definitiva. Cotejar la cifra ajustada y la cifra sin ajuste en el texto que llega al modelo.
       - [ ] Comprobar que las republicaciones atribuyen el mismo despacho a su agencia y que una restricción del editor queda visible cuando impide la lectura.
     - [ ] B7.4.3. Pedir a un juez que repita la consulta de Artemis y compruebe el pasaje pertinente de NASA o ESA. Si Faro sigue sin recuperarlo, anotar dónde se perdió y mantener pendiente ese caso. Repetir con otras noticias en español e inglés elegidas antes del cambio y cotejar cada afirmación, fecha y enlace con la fuente primaria correspondiente.
   - [ ] B7.5. Medir por separado la demora de descubrimiento, la primera fuente útil, la lectura y la entrega al chat. En los cinco turnos públicos de B7.1 la mediana de la primera candidata fue 6,19 s y la de la revisión instalada fue 16,87 s. Repetir las mismas preguntas en orden alternado y con fuentes controladas, y comprobar cualquier mejora con el mismo contenido y los mismos filtros.

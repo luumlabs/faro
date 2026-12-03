@@ -17,16 +17,17 @@ import { readSwiftChapter, swiftRenderUrl } from './swift-docc.ts'
 import { coversLocalSwift, isLocalSwiftUrl, localSwiftSource, readLocalSwift, searchLocalSwift } from './swift-local.ts'
 import { officialDocs } from './official-docs.ts'
 import { appleGuidePassage, appleGuideTarget, isAppleGuide } from './apple-guide.ts'
-import { matchesDomains, searchDomainScope } from './search-domains.ts'
+import { withinDomain, matchesDomains, searchDomainScope } from './search-domains.ts'
 export { cleanDomainFilter } from './search-domains.ts'
 import { searchPassage } from './search-passage.ts'
 import { rssItems } from './rss.ts'
+import { explicitNewsDay, mentionedNewsDays, newsCardsForDay, newsEditionRank, requestedEcb, searchEcbDecisions } from './news-editions.ts'
 import { editorialLookup, editorialPageMatches, isPublisherHit, resolveNewsOriginal } from './news-original.ts'
 import { publisherNews, requestedPublisher } from './publisher-news.ts'
 import { safeFetch } from './netguard.ts'
 import { faroPorts, sandboxAvailable, sandboxed } from './seatbelt.ts'
 import { passageMentionsQuestion, readingScore, readingTerms, type ReadingQuestion } from './research-readings.ts'
-import { parseResearchSnapshot, partialResearchContent, partialResearchUrls, ResearchJournal, withdrawnRedditUrl, type RecoverySource, type ResearchRecovery } from './research-snapshot.ts'
+import { parseResearchSnapshot, partialResearchContent, partialResearchUrls, ResearchJournal, snapshotForNewsDay, withdrawnRedditUrl, type RecoverySource, type ResearchRecovery } from './research-snapshot.ts'
 export { parseResearchSnapshot, partialResearchContent, partialResearchUrls, type ResearchSnapshot } from './research-snapshot.ts'
 import { htmlFragmentPassage } from './html-fragment-passage.ts'
 import { extractRedditPostId, extractSubredditsFromQuery, redditCommentKey, redditEvidence, redditPostStats, runRedditResearch, type RedditComment, type RedditPost, type RedditTime } from './reddit.ts'
@@ -795,7 +796,14 @@ async function googleNewsSearch(query: string, recency: SearchRecency, lang: 'es
   const xml = await searchFeed(res, 'rss')
   const hits: Array<Promise<SearchHit> | SearchHit> = []
   let editorialSlots = 2
-  for (const item of rssItems(xml, limit * 2)) {
+  const day = acceptOriginal && explicitNewsDay(query)
+  const candidates = rssItems(xml, day ? 100 : limit * 2)
+  if (day) {
+    const rank = newsEditionRank(query, day)
+    const scored = new Map(candidates.map(item => [item, rank(item.title, cleanSnippet(item.description, 360), item.pubDate)]))
+    candidates.sort((a, b) => scored.get(b)! - scored.get(a)!)
+  }
+  for (const item of candidates) {
     if (hits.length >= limit) break
     const title = cleanSnippet(item.title, 200)
     const link = item.link.trim()
@@ -1272,12 +1280,15 @@ export function fuseAndRank(
     }
   }
 
+  const newsDay = opts.preferNewsPublisher && explicitNewsDay(opts.query)
+  const editionRank = newsDay ? newsEditionRank(opts.query, newsDay) : undefined
   const scored = [...bucket.values()].map((entry) => {
     const hay = `${entry.hit.title} ${entry.hit.snippet}`.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     const matches = queryTokens.length ? queryTokens.filter((t) => hay.includes(t)).length / queryTokens.length : 0
     const votes = [...entry.contributions.values()].reduce((sum, vote) => sum + vote, 0)
     const corroboration = (entry.contributions.size - 1) * 0.012
-    return { hit: entry.hit, total: votes + corroboration + matches * 0.008 }
+    const edition = editionRank?.(entry.hit.title, entry.hit.snippet, entry.hit.published) ?? 0
+    return { hit: entry.hit, total: votes + corroboration + matches * 0.008 + edition * 0.035 }
   })
 
   scored.sort((a, b) => {
@@ -1287,7 +1298,8 @@ export function fuseAndRank(
   })
 
   if (opts.preferNewsPublisher) {
-    const first = scored.findIndex(row => requestedPublisher(row.hit, opts.query))
+    const hasEdition = newsDay && scored.some(row => row.hit.published?.startsWith(newsDay))
+    const first = scored.findIndex(row => (!hasEdition || row.hit.published?.startsWith(newsDay)) && requestedPublisher(row.hit, opts.query))
     if (first > 0) scored.unshift(scored.splice(first, 1)[0]!)
   }
 
@@ -1312,7 +1324,7 @@ export function fuseAndRank(
 
 const SKIP_DEEP_FETCH = /\.(pdf|zip|dmg|pkg|exe|mp4|mp3|mov|png|jpg|jpeg|webp|gif)(?:[?#]|$)|news\.google\.com\/rss\/articles\/|youtube\.com\/watch|youtu\.be\/|reddit\.com\/r\/[^/]+\/comments\//i
 
-interface ReadPage { url: string; title: string; excerpt: string; question?: number; requestedUrl?: string }
+interface ReadPage { url: string; title: string; excerpt: string; question?: number; requestedUrl?: string; verifiedForDay?: string }
 interface PageReadings {
   pages: ReadPage[]
   missed: Map<string, string>
@@ -1338,7 +1350,7 @@ function verifiedGuideHits(hits: SearchHit[], readings: { requestedUrl?: string;
   return [...result.values()]
 }
 
-async function readSearchPage(hit: SearchHit, query: string, chars: number, accept: (url: string) => boolean, signal: AbortSignal): Promise<ReadPage | { missed: string } | undefined> {
+async function readSearchPage(hit: SearchHit, query: string, chars: number, accept: (url: string) => boolean, signal: AbortSignal, newsDay?: string): Promise<ReadPage | { missed: string } | undefined> {
   try {
     if (hit.source === localSwiftSource) return accept(hit.url) ? readLocalSwift(hit.url, query, chars) : undefined
     // The public Swift book's HTML is a JavaScript shell. Its corresponding DocC render node contains the prose.
@@ -1366,7 +1378,7 @@ async function readSearchPage(hit: SearchHit, query: string, chars: number, acce
     }
     // Article extraction may select one unrelated subsection of a reference manual.
     const mode = hit.source.startsWith('official-docs:') ? 'full' : 'article'
-    const parsed = type.includes('html') ? extractPageMarkdown(body, url, mode) : undefined
+    const parsed = type.includes('html') ? extractPageMarkdown(body, url, mode, Boolean(newsDay)) : undefined
     const text = (parsed?.text ?? body).trim()
     if (!text || (parsed && text.length < 120)) return
     if (parsed?.restricted) return { missed: 'lectura sin pasaje · acceso limitado por el editor' }
@@ -1374,14 +1386,25 @@ async function readSearchPage(hit: SearchHit, query: string, chars: number, acce
     if (type.includes('json') && /^(?:null|\{\s*\}|\[\s*\]|"")$/.test(text)) return
     const citation = new URL(url)
     citation.hash = ''
-    return { url: citation.href, title: parsed?.title || hit.title, excerpt: searchPassage(text, query, chars) }
+    const excerpt = searchPassage(text, query, chars)
+    if (hit.source === 'publisher-archive' && newsDay) {
+      const lang = /\.(es|en)\.html$/.exec(new URL(hit.url).pathname)?.[1]
+      if (parsed?.edition?.published?.slice(0, 10) !== newsDay ||
+          (lang && parsed.edition.lang && parsed.edition.lang.split('-')[0] !== lang)) {
+        return { missed: 'lectura sin pasaje · edición del archivo sin confirmar' }
+      }
+    }
+    if (newsDay && !(parsed?.edition?.published ?? hit.published)?.startsWith(newsDay) && !mentionedNewsDays(excerpt).has(newsDay)) {
+      return { missed: 'lectura sin pasaje · no se pudo confirmar la fecha solicitada' }
+    }
+    return { url: citation.href, title: parsed?.title || hit.title, excerpt, ...(newsDay ? { verifiedForDay: newsDay } : {}) }
   } catch (err) {
     if (err instanceof SearchHttpError) return { missed: `lectura sin pasaje · HTTP ${err.status}` }
     return
   }
 }
 
-async function extractTopPages(hits: SearchHit[], count: number, questions: ReadingQuestion[], accept: (url: string) => boolean, signal: AbortSignal, maxChars: number, journal?: ResearchJournal): Promise<PageReadings> {
+async function extractTopPages(hits: SearchHit[], count: number, questions: ReadingQuestion[], accept: (url: string) => boolean, signal: AbortSignal, maxChars: number, journal?: ResearchJournal, news = false): Promise<PageReadings> {
   const missed = new Map<string, string>()
   const multiple = questions.length > 1
   // Ranked inputs are already canonical and unique. Redirects can still converge on one citation.
@@ -1454,7 +1477,7 @@ async function extractTopPages(hits: SearchHit[], count: number, questions: Read
       journal?.attempt(next.hit.url)
       const readSignal = combinedSignal(signal, 8_000)
       pendingQuestions.add(questionIndex)
-      const work = withinBudget(readSearchPage(next.hit, question.topic, chars, question.accept, readSignal), readSignal, undefined)
+      const work = withinBudget(readSearchPage(next.hit, question.topic, chars, question.accept, readSignal, news ? explicitNewsDay(question.topic) : undefined), readSignal, undefined)
         .then(page => {
           if (signal.aborted) return
           if (page && 'missed' in page) {
@@ -1694,7 +1717,9 @@ export async function runWebResearch(
   const localScopes = allQueries.map((query, i) => i === 0 ? scope : searchDomainScope(query, domains, excludeDomains)).filter(s => !s.empty)
   const requestKey = ctx.recovery ? createHash('sha256').update(JSON.stringify([allQueries, domains, excludeDomains,
     scale, focus, recency, lang, maxResults, extractTop, ctx.agentId ?? null, ctx.conversationId ?? null, privacy ?? null, ctx.alone ?? false])).digest('hex') : ''
-  const previous = ctx.recovery?.previous && parseResearchSnapshot(ctx.recovery.previous)
+  const dateHint = focus === 'news' && localScopes.length === 1 ? explicitNewsDay(localScopes[0].topic) : undefined
+  const restored = ctx.recovery?.previous && parseResearchSnapshot(ctx.recovery.previous)
+  const previous = restored && snapshotForNewsDay(restored, dateHint)
   if (ctx.recovery?.previous && (!previous || previous.requestKey !== requestKey || privacy === 'incognito')) {
     return {content:'La evidencia guardada no corresponde al ámbito actual de esta búsqueda.', urls:[], hits:[], sourcesUsed:[], limited:true, scale, focus}
   }
@@ -1713,7 +1738,7 @@ export async function runWebResearch(
       sourcesUsed:[...new Set(results.map(r=>r.source))], limited:true, scale, focus}
   }
   let journal = ctx.recovery && privacy !== 'incognito'
-    ? new ResearchJournal(requestKey, localScopes.length, ctx.recovery.save, previous) : undefined
+    ? new ResearchJournal(requestKey, localScopes.length, ctx.recovery.save, previous, dateHint) : undefined
   if (journal && !journal.opened) {
     if (previous) return {content:'Ya no se puede reanudar esta investigación.', urls:[], hits:[], sourcesUsed:[], limited:true, scale, focus}
     journal = undefined
@@ -1942,6 +1967,10 @@ export async function runWebResearch(
           const qualified = applyDomainOperators(q, local.domains, local.excludeDomains)
           const candidates: [RecoverySource, () => Promise<SearchHit[]>][] = []
           if (!privateMode) {
+            if (focus === 'news' && recency === 'any' && explicitNewsDay(q) &&
+                (requestedEcb(q) || local.domains.some(d => withinDomain('www.ecb.europa.eu', d)))) {
+              candidates.push(['publisher-archive', () => searchEcbDecisions(q, lang, local.domains, local.accept, deadlineSignal)])
+            }
             if (focus === 'academic') candidates.push(['openalex', () => openAlexSearch(q, recency, 8, deadlineSignal)])
             if (focus === 'code') candidates.push(['stackoverflow', () => stackExchangeSearch(q, 6, deadlineSignal)])
             if (focus === 'community') candidates.push(['hackernews', () => hackerNewsSearch(q, recency, 8, deadlineSignal)])
@@ -2008,7 +2037,8 @@ export async function runWebResearch(
         collect(bingNewsSearch(q, 5, deadlineSignal))
       }
     } else if (focus === 'news') {
-      if (primary && !privateMode) collect(publisherNews.search(q, domains, acceptUrl, deadlineSignal))
+      if (primary) collect(publisherNews.search(q, local.domains, local.accept, deadlineSignal))
+      if (recency === 'any') collect(searchEcbDecisions(q, lang, local.domains, local.accept, deadlineSignal), 'publisher-archive')
       collect(googleNewsSearch(q, recency, lang, 8, deadlineSignal, local.accept, local.excludeDomains), 'google-news')
       collect(bingNewsSearch(q, 8, deadlineSignal))
       if (primary) {
@@ -2139,11 +2169,11 @@ export async function runWebResearch(
 
   // Deep / Exhaustive parallel page extraction via `safeFetch`
   const { pages: readings, missed } = extractTop > 0
-    ? await extractTopPages(ranked, extractTop, readingQuestions, acceptUrl, totalSignal, preset.maxChars, journal)
+    ? await extractTopPages(ranked, extractTop, readingQuestions, acceptUrl, totalSignal, preset.maxChars, journal, focus === 'news')
     : { pages: [], missed: new Map<string, string>() }
   ctx.signal?.throwIfAborted()
 
-  const results = verifiedGuideHits(ranked, readings)
+  const results = newsCardsForDay(verifiedGuideHits(ranked, readings), readings, dateHint)
   const sourcesUsed = new Set(results.map(h => h.source))
   const evidenceProviders = new Set(results.map(h => h.evidenceProvider ?? h.source))
   const synthesis = withdrawnIds !== 'all' && !withdrawnIds.size && !domains.length && !excludeDomains.length && recency === 'any'
@@ -2153,6 +2183,7 @@ export async function runWebResearch(
   const sections: string[] = []
   const metaHeader = `[escala: ${scale} · foco: ${focus}${recency !== 'any' ? ` · ventana: ${recency}` : ''} · fuentes: ${[...evidenceProviders].join(', ') || 'web'} · ${results.length} ${results.length === 1 ? 'resultado' : 'resultados'}]`
   sections.push(metaHeader)
+  if (dateHint) sections.push('La consulta menciona el ' + dateHint + '. La fecha de una ficha corresponde al editor o al índice. Comprueba en el texto la fecha del acontecimiento y cuándo entra en vigor.')
   if (incompleteDiscovery) sections.push(recoveryNote)
   const partialBookNotes = localBook.flatMap((book, i) => {
     const hits = results.filter(hit => readingQuestions.length === 1 || readingQuestions[i]?.discovered.has(canonicalUrlKey(hit.url)))

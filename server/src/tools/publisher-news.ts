@@ -4,6 +4,7 @@ import { rssItems } from './rss.ts'
 import { safeFetch } from './netguard.ts'
 import { searchDomainScope, withinDomain } from './search-domains.ts'
 import { withinBudget } from './search-budget.ts'
+import { requestedEcb } from './news-editions.ts'
 import { isPublisherHit } from './news-original.ts'
 import type { SearchHit } from './web-research.ts'
 
@@ -27,6 +28,7 @@ export function requestedPublisher(hit: SearchHit, query: string): boolean {
   if (!isPublisherHit(hit) || !URL.canParse(hit.url)) return false
   const scope = searchDomainScope(query)
   const host = new URL(hit.url).hostname
+  if (hit.source === 'publisher-archive' && host === 'www.ecb.europa.eu') return requestedEcb(query) || scope.domains.some(d => withinDomain(host, d))
   return feeds.some(feed => withinDomain(host, feed.host) &&
     (feed.brand.test(scope.topic) || scope.domains.some(d => withinDomain(host, d))))
 }

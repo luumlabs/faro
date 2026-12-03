@@ -36,7 +36,8 @@ import { bus } from '../bus.ts'
 import { id, log, parseJson, sleep, stableJson, truncate, UserError } from '../util.ts'
 import { INTERRUPTED_UNKNOWN } from './conversations.ts'
 import { clearResearchCheckpoint, readResearchCheckpoint } from '../services/research-checkpoints.ts'
-import { partialResearchContent, partialResearchUrls } from '../tools/research-snapshot.ts'
+import { explicitNewsDay } from '../tools/news-editions.ts'
+import { partialResearchContent, partialResearchUrls, snapshotForNewsDay } from '../tools/research-snapshot.ts'
 import { forModel } from '../services/model-images.ts'
 import type { Picture } from '../services/picture-fit.ts'
 import { QueueStore, STALE_PERSON_MS, type QueueOpts, type QueueRow, type StepRow } from './queue-store.ts'
@@ -3835,8 +3836,13 @@ export class Runtime {
       .find(entry => entry.messageSeq === saved.messageSeq && entry.call.id === saved.callId && entry.call.name === 'web_search')?.call
   }
 
-  private partialResearch(saved: NonNullable<ReturnType<typeof readResearchCheckpoint>>): ToolResult {
-    return { content: partialResearchContent(saved), searchUrls: partialResearchUrls(saved), tainted: true }
+  private partialResearch(saved: NonNullable<ReturnType<typeof readResearchCheckpoint>>, call: ToolCall): ToolResult {
+    const parsed = parseToolArgs(call.arguments)
+    const args = 'args' in parsed ? parsed.args : undefined
+    const day = args?.focus === 'news' && typeof args.query === 'string' && (!Array.isArray(args.queries) || !args.queries.length)
+      ? explicitNewsDay(args.query) : undefined
+    const partial = snapshotForNewsDay(saved, day)
+    return { content: partialResearchContent(partial), searchUrls: partialResearchUrls(partial), tainted: true }
   }
 
   /** A forget, deletion or tool receipt may arrive while the network read is suspended. Commit only to its live owner. */
@@ -3850,7 +3856,7 @@ export class Runtime {
       let result = observed
       if (mode !== 'untracked') {
         const saved = mode === 'tracked' && readResearchCheckpoint(this.app.db, conversationId, owner.messageSeq, owner.callId)
-        result = saved ? observed ?? this.partialResearch(saved) : { content: 'La lectura interrumpida ya no está disponible en este chat.' }
+        result = saved ? observed ?? this.partialResearch(saved, call) : { content: 'La lectura interrumpida ya no está disponible en este chat.' }
       }
       if (!result) return
       if (result.tainted && !this.app.conversations.get(conversationId).tainted) this.app.conversations.update(conversationId, { tainted: true })
