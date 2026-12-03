@@ -97,14 +97,13 @@ test('Esc on a line of the index closes only the index, and the arrows still mov
   assert.deepEqual(scrolled, [300], 'a key reaches the deck: the next slide')
 })
 
-test('G on a line of the index closes it as well, and G elsewhere in the deck opens it without taking the focus', async (t) => {
+test('G opens the index on the current row and G on a row closes it', async (t) => {
   const d = await mount(t, slide('Uno'), slide('Dos'))
   press(d.deck, 'g')
   await settle()
   const items = d.host.querySelectorAll('.deck-index-item')
   assert.equal(items.length, 2, 'G opens the index')
-  assert.ok(dom.document.activeElement !== items[0], 'opening it does not move the focus by itself')
-  items[0]!.focus()
+  assert.ok(dom.document.activeElement === items[0], 'the next Tab moves within the index')
   press(items[0]!, 'G')
   await settle()
   assert.equal(d.q('.deck-index'), null, 'G closes it')

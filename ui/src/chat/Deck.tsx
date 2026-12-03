@@ -197,6 +197,11 @@ function Strip({ slides, label, start, large, fresh: isFresh = false, onIndex, o
   // The presenter's: the speaker notes, the slide overview index, and the whole screen (never Safari on the iPhone).
   const [notes, setNotes] = useState(false)
   const [overview, setOverview] = useState(false)
+  const indexOpener = useRef<HTMLElement | null>(null)
+  const openIndex = (from: HTMLElement) => {
+    indexOpener.current = from
+    setOverview(true)
+  }
   const [full, setFull] = useState(false)
   const canFull = large && typeof document !== 'undefined' && !!document.fullscreenEnabled
   useEffect(() => {
@@ -237,7 +242,7 @@ function Strip({ slides, label, start, large, fresh: isFresh = false, onIndex, o
     }
     if (!inField && count > 1 && overviewKey(e.key)) {
       e.preventDefault()
-      return overview ? closeIndex() : setOverview(true)
+      return overview ? closeIndex() : openIndex(e.target as HTMLElement)
     }
     const presenter = large ? presenterKey(e.key) : undefined
     if (presenter && !inField) {
@@ -253,21 +258,24 @@ function Strip({ slides, label, start, large, fresh: isFresh = false, onIndex, o
   }
 
   /** The index leaves the page; if the keys were in it (or nowhere), they go back to the button that opens it, not to <body>. */
-  const closeIndex = () => {
+  const closeIndex = (picked = false) => {
     setOverview(false)
     const here = document.activeElement
     const list = root.current?.querySelector('.deck-index')
-    if (!here || here === document.body || list?.contains(here)) root.current?.querySelector<HTMLElement>('.deck-act-index')?.focus()
+    if (!here || here === document.body || list?.contains(here)) {
+      const back = !picked && indexOpener.current?.isConnected ? indexOpener.current : root.current?.querySelector<HTMLElement>('.deck-act-index')
+      back?.focus({ preventScroll: true })
+    }
+    indexOpener.current = null
   }
   const jumpFromIndex = (i: number) => {
     if (!strip.current || !strip.current.clientWidth) at(i)
     go(i)
-    closeIndex()
+    closeIndex(true)
   }
   // The index opens on her row: it scrolls itself (never the conversation) until the brush that says where she is is in
   // view. Where there are more rows than it shows, the paper fades over them, as at the foot of a sheet.
   const indexRef = useRef<HTMLElement>(null)
-  const focusIndex = useRef(false)
   const edges = (nav: HTMLElement) => {
     const mark = (name: string, on: boolean) => (on ? nav.setAttribute(name, '') : nav.removeAttribute(name))
     mark('data-above', nav.scrollTop > 2)
@@ -279,8 +287,7 @@ function Strip({ slides, label, start, large, fresh: isFresh = false, onIndex, o
     const selected = nav.querySelector<HTMLElement>('[aria-current="step"]')
     const row = selected?.closest('li')
     if (row && nav.scrollHeight > nav.clientHeight) nav.scrollTop = Math.max(0, Math.min(nav.scrollHeight - nav.clientHeight, row.offsetTop - (nav.clientHeight - row.offsetHeight) / 2))
-    if (focusIndex.current) selected?.focus({ preventScroll: true })
-    focusIndex.current = false
+    selected?.focus({ preventScroll: true })
     edges(nav)
   }, [overview])
 
@@ -369,11 +376,7 @@ function Strip({ slides, label, start, large, fresh: isFresh = false, onIndex, o
               aria-expanded={overview}
               aria-controls={overview ? indexId : undefined}
               aria-description={t('chat.diapositivaDe', { n: index + 1, total: count })}
-              onClick={() => {
-                if (overview) return closeIndex()
-                focusIndex.current = true
-                setOverview(true)
-              }}
+              onClick={(e) => overview ? closeIndex() : openIndex(e.currentTarget)}
             >
               <SlideMark name="index" />
               <span className="deck-index-count" aria-hidden="true">{index + 1} / {count}</span>
