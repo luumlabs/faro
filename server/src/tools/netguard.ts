@@ -151,16 +151,22 @@ export function fetchOnce(url: URL, init: RequestInit, maxBytes: number, lookupF
   })
 }
 
-/** fetch() that re-checks every redirect hop, connects only to checked addresses and caps the body size. */
-export async function safeFetch(raw: string, init: RequestInit = {}, maxBytes = 3_000_000): Promise<{ res: Response; body: string; bytes: Buffer; url: string }> {
-  let url = await assertPublicUrl(raw)
+/** Check caller scope before DNS at every hop, connect only to checked public addresses and cap the body size. */
+export async function safeFetch(raw: string, init: RequestInit = {}, maxBytes = 3_000_000, allowUrl?: (url: string) => boolean): Promise<{ res: Response; body: string; bytes: Buffer; url: string }> {
+  const permitted = (target: string) => {
+    init.signal?.throwIfAborted()
+    if (allowUrl && !allowUrl(target)) throw new ToolError('La URL está fuera de los dominios solicitados')
+    return assertPublicUrl(target)
+  }
+  let url = await permitted(raw)
   let nextInit: RequestInit = init
   const lookupFn = guardedLookup()
   for (let hop = 0; hop < 6; hop++) {
+    init.signal?.throwIfAborted()
     const { res, body, bytes } = await fetchOnce(url, nextInit, maxBytes, lookupFn)
     if (res.status >= 300 && res.status < 400 && res.headers.get('location')) {
       if (nextInit.redirect === 'error') throw new ToolError('La fuente no permite seguir redirecciones')
-      const nextUrl = await assertPublicUrl(new URL(res.headers.get('location')!, url).toString())
+      const nextUrl = await permitted(new URL(res.headers.get('location')!, url).toString())
       const crossOrigin = nextUrl.origin !== url.origin
       const cleanHeaders = new Headers(nextInit.headers)
       if (crossOrigin) {

@@ -1,0 +1,159 @@
+import assert from 'node:assert/strict'
+import dns from 'node:dns/promises'
+import https from 'node:https'
+import { EventEmitter } from 'node:events'
+import { syncBuiltinESMExports } from 'node:module'
+import { Readable } from 'node:stream'
+import { test, type TestContext } from 'node:test'
+import { runWebResearch } from '../src/tools/web-research.ts'
+
+type Reply = { status?: number; body?: string; to?: string; type?: string; delay?: number; stalls?: boolean }
+const manual = 'https://handbook.example'
+const other = 'https://journal.example'
+const article = (label: string) => ({ body: '<html><body><article><h1>' + label + '</h1><p>' +
+  (label + ' documents the operating conditions and observed materials. ').repeat(5) + '</p></article></body></html>' })
+
+function providers(t: TestContext, ranked: string[], fixture: Record<string, Reply>) {
+  const reads: string[] = []
+  const lookups: string[] = []
+  let active = 0
+  let peak = 0
+  t.mock.method(globalThis, 'fetch', async (url: unknown) => String(url).includes('api.openalex.org')
+    ? Response.json({ results: ranked.map(id => ({ id, title: 'Pigments' })) })
+    : new Response('<feed></feed>'))
+  const dnsMock = t.mock.method(dns, 'lookup', async (hostname: string) => {
+    lookups.push(hostname)
+    return [{ address: '203.0.113.1', family: 4 }]
+  })
+  const httpMock = t.mock.method(https, 'request', (url: URL, _opts: unknown, done: (response: Readable) => void) => {
+    const target = url.href
+    reads.push(target)
+    peak = Math.max(peak, ++active)
+    const reply = fixture[target] ?? { status: 404 }
+    const end = () => {
+      const deliver = () => {
+        active--
+        done(Object.assign(Readable.from([Buffer.from(reply.body ?? '')]), {
+          statusCode: reply.status ?? (reply.to ? 302 : 200),
+          headers: { 'content-type': reply.type ?? 'text/html', ...(reply.to && { location: reply.to }) },
+        }))
+      }
+      if (reply.stalls) return
+      if (reply.delay) setTimeout(deliver, reply.delay)
+      else queueMicrotask(deliver)
+    }
+    return Object.assign(new EventEmitter(), { end })
+  })
+  syncBuiltinESMExports()
+  t.after(() => { httpMock.mock.restore(); dnsMock.mock.restore(); syncBuiltinESMExports() })
+  return { reads, lookups, peak: () => peak }
+}
+
+function deepRead(count = 1, domains = ['handbook.example', 'journal.example']) {
+  return runWebResearch({ query: 'pigments', focus: 'academic', scale: 'quick', extractTop: count, domains })
+}
+
+for (const [name, first] of [
+  ['HTTP 503', { status: 503 }],
+  ['empty HTML', { body: '<html><body></body></html>' }],
+  ['blank text', { body: ' \n ', type: 'text/plain' }],
+  ['empty JSON', { body: '[ ]', type: 'application/json' }],
+] as const) {
+  test('deep reading a manual uses the next ranked page after ' + name, async t => {
+    const urls = ['/closed', '/chapter', '/unused'].map(path => manual + path)
+    const { reads } = providers(t, urls, { [urls[0]!]: first, [urls[1]!]: article('Chapter evidence') })
+    const found = await deepRead(1, ['handbook.example'])
+    assert.match(found.content, /Lectura profunda[\s\S]*Chapter evidence/)
+    assert.deepEqual(reads, urls.slice(0, 2))
+    assert(found.urls.includes(urls[1]!))
+  })
+}
+
+test('deep reading tries distinct hosts first and backfills duplicate final citations', async t => {
+  const ranked = manual + '/ranked'
+  const independent = manual + '/independent'
+  const mirror = other + '/mirror'
+  const final = manual + '/record'
+  const { reads } = providers(t, [ranked, independent, mirror], {
+    [ranked]: { to: final },
+    [mirror]: { to: final + '?utm_source=mirror' },
+    [final]: article('First record'),
+    [final + '?utm_source=mirror']: article('Mirrored record'),
+    [independent]: article('Independent record'),
+  })
+  const found = await deepRead(2)
+  assert.deepEqual(reads.slice(0, 2), [ranked, mirror])
+  const section = found.content.split('## Lectura profunda')[1] ?? ''
+  assert.equal(section.match(/^### /gm)?.length, 2)
+  assert.match(section, /Independent record/)
+  assert.equal(section.match(/https:\/\/handbook.example\/record/g)?.length, 1)
+})
+
+test('an out-of-scope redirect makes no DNS lookup or request to the other site, and a later page still works', async t => {
+  const redirect = manual + '/redirect'
+  const chapter = manual + '/chapter'
+  const blocked = 'https://forbidden.example/evidence'
+  const { reads, lookups } = providers(t, [redirect, chapter], {
+    [redirect]: { to: blocked },
+    [blocked]: article('Wrong scope'),
+    [chapter]: article('Scoped evidence'),
+  })
+  const found = await deepRead(1, ['handbook.example'])
+  assert(!lookups.includes('forbidden.example'))
+  assert.deepEqual(reads, [redirect, chapter])
+  assert.match(found.content, /Lectura profunda[\s\S]*Scoped evidence/)
+  assert(!found.urls.includes(blocked))
+})
+
+test('deep reading a persistently unavailable manual has a finite attempt budget and keeps indexed citations', async t => {
+  const urls = Array.from({ length: 6 }, (_, i) => manual + '/page-' + i)
+  const { reads } = providers(t, urls, {})
+  const found = await deepRead(1, ['handbook.example'])
+  assert.deepEqual(reads, urls.slice(0, 3))
+  assert.doesNotMatch(found.content, /Lectura profunda/)
+  assert.deepEqual(found.urls, urls)
+})
+
+test('an unread publisher gets its second page before an already cited publisher gets another excerpt', async t => {
+  const first = manual + '/first'
+  const extra = manual + '/extra'
+  const outage = other + '/outage'
+  const chapter = other + '/chapter'
+  const { reads } = providers(t, [first, extra, outage, chapter], {
+    [first]: article('Initial evidence'),
+    [extra]: article('Additional evidence'),
+    [outage]: { status: 503, delay: 5 },
+    [chapter]: article('Second publisher'),
+  })
+  const found = await deepRead(2)
+  assert.deepEqual(reads, [first, outage, chapter])
+  assert.match(found.content, /Lectura profunda[\s\S]*Second publisher/)
+})
+
+test('deep reading caps concurrent candidates at three even when five excerpts are requested', async t => {
+  const urls = ['one', 'two', 'three', 'four', 'five', 'six'].map(name => 'https://' + name + '.handbook.example/article')
+  const replies = Object.fromEntries(urls.map(url => [url, { ...article('Published findings'), delay: 5 }]))
+  const { reads, peak } = providers(t, urls, replies)
+  const found = await deepRead(5)
+  assert.equal(peak(), 3)
+  assert.deepEqual(reads, urls.slice(0, 5))
+  assert.equal(found.content.split('## Lectura profunda')[1]?.match(/^### /gm)?.length, 5)
+})
+
+test('the original global deadline preserves a completed excerpt and stops the remaining queue', async t => {
+  const verified = manual + '/verified'
+  const stalled = other + '/stalled'
+  const unused = other + '/never-requested'
+  const { reads } = providers(t, [verified, stalled, unused], {
+    [verified]: article('Verified excerpt'), [stalled]: { stalls: true }, [unused]: article('Late excerpt'),
+  })
+  const nativeTimeout = AbortSignal.timeout.bind(AbortSignal)
+  t.mock.method(AbortSignal, 'timeout', (ms: number) => nativeTimeout(ms === 9_000 ? 65 : ms))
+  const keepAlive = setTimeout(() => {}, 500)
+  try {
+    const found = await deepRead(2)
+    assert.deepEqual(reads, [verified, stalled])
+    assert.match(found.content, /Lectura profunda[\s\S]*Verified excerpt/)
+    assert.doesNotMatch(found.content, /Late excerpt/)
+  } finally { clearTimeout(keepAlive) }
+})

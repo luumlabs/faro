@@ -1217,54 +1217,68 @@ export function fuseAndRank(
 
 const SKIP_DEEP_FETCH = /\.(pdf|zip|dmg|pkg|exe|mp4|mp3|mov|png|jpg|jpeg|webp|gif)(?:[?#]|$)|news\.google\.com\/rss\/articles\/|youtube\.com\/watch|youtu\.be\/|reddit\.com\/r\/[^/]+\/comments\//i
 
-async function extractTopPages(hits: SearchHit[], count: number, query: string, signal?: AbortSignal): Promise<{ url: string; title: string; excerpt: string }[]> {
-  if (count <= 0) return []
-  const candidates: SearchHit[] = []
-  const seenHost = new Set<string>()
-  for (const h of hits) {
-    if (SKIP_DEEP_FETCH.test(h.url)) continue
-    let host = ''
-    try {
-      host = new URL(h.url).hostname.toLowerCase().replace(/^www\./, '')
-    } catch {
-      continue
-    }
-    if (seenHost.has(host)) continue
-    seenHost.add(host)
-    candidates.push(h)
-    if (candidates.length >= count) break
+interface ReadPage { url: string; title: string; excerpt: string }
+
+async function readSearchPage(hit: SearchHit, query: string, chars: number, accept: (url: string) => boolean, signal: AbortSignal): Promise<ReadPage | undefined> {
+  try {
+    const { res, body, url } = await safeFetch(hit.url, {
+      headers: { 'user-agent': BROWSER_UA, accept: 'text/html,application/json,text/plain;q=0.9,*/*;q=0.5' },
+      signal,
+    }, 1_500_000, accept)
+    if (!res.ok) return
+    const type = (res.headers.get('content-type') ?? '').toLowerCase()
+    if (!type.includes('html') && !type.includes('text/') && !type.includes('json')) return
+    const parsed = type.includes('html') ? extractPageMarkdown(body, url, 'article') : undefined
+    const text = (parsed?.text ?? body).trim()
+    if (!text || (parsed && text.length < 120)) return
+    if (type.includes('json') && /^(?:null|\{\s*\}|\[\s*\]|"")$/.test(text)) return
+    return { url, title: parsed?.title || hit.title, excerpt: searchPassage(text, query, chars) }
+  } catch {
+    return
   }
-  const perPageChars = count >= 5 ? 2_200 : 2_800
-  const fetched = await Promise.all(
-    candidates.map((c) => {
+}
+
+async function extractTopPages(hits: SearchHit[], count: number, query: string, accept: (url: string) => boolean, signal: AbortSignal): Promise<ReadPage[]> {
+  // Ranked inputs are already canonical and unique. Redirects can still converge on one citation.
+  const candidates = hits.flatMap((hit, rank) => {
+    if (!accept(hit.url) || SKIP_DEEP_FETCH.test(hit.url)) return []
+    return [{ hit, rank, host: new URL(hit.url).hostname.replace(/^www\./, '') }]
+  })
+  const seenHosts = new Set<string>()
+  const representedHosts = new Set<string>()
+  const pending = new Map<string, Promise<void>>()
+  const pages = new Map<string, { rank: number; page: ReadPage }>()
+  const chars = count >= 5 ? 2_200 : 2_800
+  let attemptsLeft = count + 2
+
+  while (true) {
+    while (!signal.aborted && attemptsLeft && pending.size < 3 && pages.size + pending.size < count) {
+      // Prefer a different publisher. Never send concurrent page reads to one candidate host.
+      const available = candidates.filter(c => !pending.has(c.host) && !pages.has(canonicalUrlKey(c.hit.url)))
+      const next = available.find(c => !seenHosts.has(c.host) && !representedHosts.has(c.host))
+        ?? available.find(c => !representedHosts.has(c.host))
+        ?? available[0]
+      if (!next) break
+      candidates.splice(candidates.indexOf(next), 1)
+      seenHosts.add(next.host)
+      attemptsLeft--
       const readSignal = combinedSignal(signal, 8_000)
-      const read = async () => {
-        try {
-          const { res, body, url } = await safeFetch(
-            c.url,
-            {
-              headers: { 'user-agent': BROWSER_UA, accept: 'text/html,application/json,text/plain;q=0.9,*/*;q=0.5' },
-              signal: readSignal,
-            },
-            1_500_000,
-          )
-          if (!res.ok) return null
-          const type = res.headers.get('content-type') ?? ''
-          if (!type.includes('html') && !type.includes('text/') && !type.includes('json')) return null
-          if (type.includes('html')) {
-            const parsed = extractPageMarkdown(body, url, 'article')
-            if (!parsed.text || parsed.text.length < 120) return null
-            return { url, title: parsed.title || c.title, excerpt: searchPassage(parsed.text, query, perPageChars) }
-          }
-          return { url, title: c.title, excerpt: searchPassage(body.trim(), query, perPageChars) }
-        } catch {
-          return null
-        }
-      }
-      return withinBudget(read(), readSignal, null)
-    }),
-  )
-  return fetched.filter((x): x is { url: string; title: string; excerpt: string } => !!x)
+      const work = withinBudget(readSearchPage(next.hit, query, chars, accept, readSignal), readSignal, undefined)
+        .then(page => {
+          if (!page) return
+          representedHosts.add(next.host)
+          representedHosts.add(new URL(page.url).hostname.replace(/^www\./, ''))
+          const key = canonicalUrlKey(page.url)
+          const existing = pages.get(key)
+          if (!existing || next.rank < existing.rank) pages.set(key, { rank: next.rank, page })
+        })
+        .finally(() => { pending.delete(next.host) })
+      pending.set(next.host, work)
+    }
+    if (!pending.size) break
+    await Promise.race(pending.values())
+  }
+  return [...pages.values()].sort((a, b) => a.rank - b.rank).map(row => row.page)
 }
 
 // ── General Web Backend Cascade ─────────────────────────────────────────────────────────────────────────────
@@ -1657,7 +1671,7 @@ export async function runWebResearch(
   }
 
   // Deep / Exhaustive parallel page extraction via `safeFetch`
-  const extracted = extractTop > 0 && ranked.length ? (await extractTopPages(ranked, extractTop, req.query, totalSignal)).filter((p) => acceptUrl(p.url)) : []
+  const extracted = extractTop > 0 && ranked.length ? await extractTopPages(ranked, extractTop, req.query, acceptUrl, totalSignal) : []
   ctx.signal?.throwIfAborted()
 
   const sections: string[] = []
