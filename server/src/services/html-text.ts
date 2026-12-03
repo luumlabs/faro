@@ -85,7 +85,7 @@ function walkTags(html: string, tag: (lt: number, gt: number) => { text: string;
 }
 
 /** Readable text from HTML: drops scripts/styles/nav chrome, keeps headings, list items and link targets. */
-export function htmlToText(html: string, base?: string, onLink?: (label: string, url: string) => void): { title: string; text: string } {
+export function htmlToText(html: string, base?: string, onLink?: (label: string, url: string) => void, navigation: 'skip'|'include' = 'skip'): { title: string; text: string } {
   const lowerAll = lowerAscii(html)
   const titleAt = lowerAll.indexOf('<title')
   const titleOpen = titleAt === -1 ? -1 : lowerAll.indexOf('>', titleAt + 6)
@@ -94,7 +94,7 @@ export function htmlToText(html: string, base?: string, onLink?: (label: string,
   const bodyAt = lowerAll.indexOf('<body')
   const bodyEnd = lowerAll.lastIndexOf('</body>')
   let body = bodyAt !== -1 && bodyEnd >= bodyAt + 5 ? html.slice(bodyAt, bodyEnd + 7) : html
-  body = dropBlocks(dropComments(dropBlocks(body, ['script', 'style', 'noscript', 'svg', 'template', 'iframe', 'head'])), ['nav', 'footer', 'aside'])
+  body = dropBlocks(dropComments(dropBlocks(body, ['script', 'style', 'noscript', 'svg', 'template', 'iframe', 'head'])), navigation === 'include' ? ['footer'] : ['nav', 'footer', 'aside'])
   const lower = lowerAscii(body)
   const lastLinkEnd = lower.lastIndexOf('</a>')
   body = walkTags(body, (lt, gt) => {

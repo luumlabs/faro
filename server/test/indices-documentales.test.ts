@@ -109,3 +109,31 @@ test('cancellation bounds a stuck lookup, does not fill the cache late, and a pa
     await assert.rejects(bad.search('git bisect',pass,[],active()),SyntaxError)
   }
 })
+
+test('Compose directories and Spanish plural terms lead to a real manual page', async () => {
+  const calls: string[] = []
+  const source = new OfficialDocs(async url => {
+    calls.push(url)
+    return response(url, '<body><nav><a href=/compose/how-tos/profiles/>Use service profiles</a><a href="/desktop/setup/profiles/">Profiles</a></nav><footer><a href="/compose/how-tos/old-profiles/">Service profiles</a></footer></body>')
+  })
+  const hits = await source.search('Docker Compose perfiles servicios documentación', pass, [], active(), 'es')
+  assert.deepEqual(hits.map(hit => hit.url), ['https://docs.docker.com/compose/how-tos/profiles/'])
+  assert.deepEqual(await source.search('Docker Compose 1.25 profiles', pass, [], active()), [])
+  assert.deepEqual(calls, ['https://docs.docker.com/compose/'])
+})
+
+test('WCAG documents follow the requested edition and the domain and never silently substitute a different edition', async () => {
+  const calls: string[] = []
+  const source = new OfficialDocs(async url => {
+    calls.push(url)
+    return response(url, '<body><a href="focus-visible">Focus Visible</a><a href="/WAI/WCAG22/Understanding/focus-appearance">Focus Appearance</a></body>')
+  })
+  const chapter = 'https://www.w3.org/WAI/WCAG22/Understanding/focus-appearance'
+  assert.equal((await source.search('WCAG 2.2 focus appearance W3C', pass, [], active()))[0]?.url, chapter)
+  assert.equal((await source.search('WCAG apariencia del foco', pass, [], active(), 'es'))[0]?.url, chapter)
+  assert.equal((await source.search('WCAG 2.1 focus visible', pass, [], active()))[0]?.url, 'https://www.w3.org/WAI/WCAG21/Understanding/focus-visible')
+  for (const query of ['WCAG 2.0 focus appearance', 'WCAG 2.2.1 focus appearance', 'WCAG 3 focus appearance', 'WCAG 2.1 and 2.2 focus changes', 'WCAG 2.2 focus 2017', 'WCAG 2.2 focus site:example.org']) {
+    assert.deepEqual(await source.search(query, pass, [], active()), [])
+  }
+  assert.deepEqual(calls, ['https://www.w3.org/WAI/WCAG22/Understanding/', 'https://www.w3.org/WAI/WCAG21/Understanding/'])
+})

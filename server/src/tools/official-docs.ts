@@ -4,12 +4,18 @@ import { searchDomainScope, withinDomain } from './search-domains.ts'
 import { SearchHttpError, withinBudget } from './search-budget.ts'
 import type { SearchHit } from './web-research.ts'
 
-interface Catalog { name: string; brand: RegExp; index: string; page: RegExp; lang?: 'es'|'en'; bytes?: number }
+interface Catalog { name: string; brand: RegExp; index: string; page: RegExp; lang?: 'es'|'en'; bytes?: number; wcagEdition?: '2.1'|'2.2'; navigation?: 'include' }
 const catalogs: Catalog[] = [
   { name: 'SQLite', brand: /\bsqlite(?:3)?\b/i, index: 'https://www.sqlite.org/keyword_index.html', page: /^\/(?:[a-z\d_]+\/)*[a-z\d_-]+\.html$/i },
   { name: 'Python', brand: /\bpython(?:3)?\b/i, index: 'https://docs.python.org/3/library/index.html', page: /^\/3\/library\/(?!index\.html$)[\w.-]+\.html$/ },
   { name: 'Git', brand: /\bgit\b/i, index: 'https://git-scm.com/docs', page: /^\/docs\/git[\w-]+$/ },
   { name: 'PostgreSQL', brand: /\bpostgres(?:ql)?\b/i, index: 'https://www.postgresql.org/docs/current/bookindex.html', page: /^\/docs\/current\/[\w-]+\.html$/ },
+  { name: 'Docker Compose', brand: /\bdocker\s+compose\b/i, index: 'https://docs.docker.com/compose/', navigation: 'include', page: /^\/compose\/(?:how-tos|intro|features)\/[\w/-]+\/$/ },
+  ...(['2.2', '2.1'] as const).map(wcagEdition => ({
+    name: 'W3C WCAG ' + wcagEdition, brand: /\bwcag\b/i, wcagEdition,
+    index: 'https://www.w3.org/WAI/WCAG' + wcagEdition.replace('.', '') + '/Understanding/',
+    page: new RegExp('^/WAI/WCAG' + wcagEdition.replace('.', '') + '/Understanding/[a-z0-9-]+(?:\\.html)?$'),
+  })),
   ...(['es','en'] as const).flatMap(lang => {
     const base = 'https://support.apple.com' + (lang === 'es' ? '/es-es' : '') + '/guide/'
     return [
@@ -23,14 +29,15 @@ const maximumBytes = 800_000
 const hour = 3_600_000
 const stop = new Set(('a an about and are as at can code command current difference different do doc docs documentation example examples explain find for from guide how i in is it language latest library list manual me most new of official on or page please program programming reference release releases search show software support syntax technical the their this to tutorial use using version what when which with without ' +
   'como cual cuales comando con cual de del desde diferencia documentacion el en entre es esta este explicar guia hacer hay la lenguaje las libreria lista los manual mas me mi oficial o para por que referencia sin sobre su una uno usar uso ultima versiones y ' +
-  'html https sqlite sqlite3 python python3 git postgresql postgres apple safari ipad ipados site www com org index current bookindex').split(/\s+/))
-const equivalent: Record<string,string> = { compatibilidad:'compatibility', compatible:'compatibility', supported:'compatibility', modelo:'model', atajo:'shortcut', teclado:'keyboard', gesto:'gesture', rama:'branch', indice:'index', bloqueo:'lock', concurrencia:'concurrency', transaccion:'transaction', ruta:'path', modulo:'module', archivo:'file', copia:'copy', respaldo:'backup', tabla:'table', funcion:'function', directorio:'directory', registro:'log', ventana:'window' }
+  'html https sqlite sqlite3 python python3 git postgresql postgres apple safari ipad ipados site www com org index current bookindex docker compose wcag w3c').split(/\s+/))
+const equivalent: Record<string,string> = { perfil:'profile', perfiles:'profile', servicio:'service', enfoque:'focus', foco:'focus', apariencia:'appearance', compatibilidad:'compatibility', compatible:'compatibility', supported:'compatibility', modelo:'model', atajo:'shortcut', teclado:'keyboard', gesto:'gesture', rama:'branch', indice:'index', bloqueo:'lock', concurrencia:'concurrency', transaccion:'transaction', ruta:'path', modulo:'module', archivo:'file', copia:'copy', respaldo:'backup', tabla:'table', funcion:'function', directorio:'directory', registro:'log', ventana:'window' }
 
 function terms(text: string): string[] {
   const tokens = text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').match(/[a-z][a-z\d]*/g) ?? []
   const kept = new Set<string>()
   for (let word of tokens) {
     if (word.length < 2 || stop.has(word)) continue
+    word = equivalent[word] ?? word
     if (word.length > 4 && word.endsWith('s') && !word.endsWith('ss')) word = word.slice(0,-1)
     if (!stop.has(word)) kept.add(equivalent[word] ?? word)
   }
@@ -49,8 +56,8 @@ function entries(html: string, catalog: Catalog): Entry[] {
       url.pathname === index.pathname || !catalog.page.test(url.pathname)) return
     const title = raw.replace(/\s+/g,' ').trim()
     const key = url.href + '\n' + title
-    if (title && !unique.has(key)) unique.set(key, { title, url:url.href, label:terms(title), slug:terms(url.pathname.split('/').pop() ?? '') })
-  })
+    if (title && !unique.has(key)) unique.set(key, { title, url:url.href, label:terms(title), slug:terms(url.pathname.split('/').filter(Boolean).at(-1) ?? '') })
+  }, catalog.navigation)
   if (!unique.size) throw new SyntaxError('El índice oficial no contenía entradas de documentación reconocibles.')
   return [...unique.values()]
 }
@@ -134,10 +141,14 @@ export class OfficialDocs {
     const topic = scope.topic
     const words = terms(topic)
     // These catalogs describe today's manuals. A question naming an older release needs a versioned source.
-    const versioned = /\b(?:sqlite|python|git|postgres(?:ql)?|ipados|ipad|ios|macos|safari|version|versi[oó]n|release|edici[oó]n)\s*[:=-]?\s*v?\d+\b|\bv?\d+\.\d+(?:\.\d+)?\b|\b(?:19|20)\d{2}\b/i
-    if (!words.length || versioned.test(topic)) return []
+    const versioned = /\b(?:sqlite|python|git|postgres(?:ql)?|docker(?:\s+compose)?|ipados|ipad|ios|macos|safari|version|versi[oó]n|release|edici[oó]n)\s*[:=-]?\s*v?\d+\b|\bv?\d+\.\d+(?:\.\d+)?\b|\b(?:19|20)\d{2}\b/i
+    const wcagRelease = /\bwcag\s*(2\.[12])(?![\w.])/i.exec(topic)
+    const unversionedTopic = wcagRelease ? topic.replace(wcagRelease[0], 'WCAG') : topic
+    if (!words.length || versioned.test(unversionedTopic) || /\bwcag\s*\d+/i.test(unversionedTopic)) return []
     const selected = catalogs.filter(catalog => {
       const host = new URL(catalog.index).hostname
+      if (wcagRelease && catalog.wcagEdition !== wcagRelease[1]) return false
+      if (catalog.wcagEdition && catalog.wcagEdition !== (wcagRelease?.[1] ?? '2.2')) return false
       return (!catalog.lang || catalog.lang === lang) && scope.accept(catalog.index) && acceptUrl(catalog.index) &&
         (catalog.brand.test(topic) || scope.domains.some(d => withinDomain(host,d)))
     }).slice(0,2)
