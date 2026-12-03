@@ -878,3 +878,132 @@ test('correcting and then cancelling the second immediate job leaves the first j
     await h.cleanup()
   }
 })
+
+test('a short ES or EN format amendment in the trunk reaches the live assignment once, without its title or id', async () => {
+  let h = await boot()
+  const started = Promise.withResolvers<void>()
+  const finish = Promise.withResolvers<void>()
+  const note = 'Añade también una tabla.'
+  const english = 'Please also include an executive summary.'
+  try {
+    R.reply = async request => {
+      const visible = JSON.stringify(request.messages)
+      if (visible.includes(note) && visible.includes(english)) return 'Tabla y resumen preparados.'
+      started.resolve()
+      await finish.promise
+      return 'Borrador inicial.'
+    }
+    const send = (text: string, key = rid()) => h.call('POST', '/api/faro/messages', { trunk: true, useModel: false, text, requestId: key })
+    const trunk = h.app.branches.ensureTrunk(h.main)
+    const task = (await send('Investiga los horarios del Museo del Prado y prepara una comparativa.')).json.task
+    await started.promise
+    const key = rid()
+    const [first, retry] = await Promise.all([send(note, key), send(note, key)])
+    assert.equal(first.json.task?.id, task.id)
+    assert.equal(retry.json.messageId, first.json.messageId)
+    assert.equal((await send(english)).json.task?.id, task.id)
+    assert.equal((await send('Also add a chart.', key)).status, 409)
+    const forged = await h.call('POST', '/api/faro/task-choice', { trunk: true, requestId: key, text: note, taskChoiceId: task.id })
+    assert.equal(forged.status, 409)
+    finish.resolve()
+    await h.idle()
+    assert.equal(h.app.tasks.get(task.id).lastResult, 'Tabla y resumen preparados.')
+    assert.equal(h.app.conversations.messages(trunk).length, 0)
+    assert.deepEqual(h.app.conversations.messages(task.conversationId).filter(m => m.source === 'task-followup').map(m => m.content), [note, english])
+    const dir = h.dir
+    await h.cleanup(true)
+    h = await boot(dir)
+    const late = await send(note, key)
+    assert.equal(late.json.duplicate, true)
+    assert.equal(late.json.messageId, first.json.messageId)
+    assert.equal((await send('Also add a chart.')).json.task, undefined, 'closed work cannot be restarted by an implicit note')
+    assert.equal(h.app.tasks.get(task.id).assignmentState, 'filed')
+  } finally { finish.resolve(); await h.cleanup() }
+})
+
+test('two recently accepted jobs require the existing task chooser for a generic amendment', async t => {
+  const h = await boot()
+  try {
+    t.mock.method(h.app, 'runTaskNow', () => {})
+    const send = (text: string) => h.call('POST', '/api/faro/messages', { trunk: true, text, useModel: false, requestId: rid() })
+    const first = (await send('Prepara en segundo plano el inventario de pigmentos.')).json.task
+    const second = (await send('Prepara en segundo plano el catálogo de pinceles.')).json.task
+    const text = 'Also add a table.'
+    const request = { trunk: true, text, useModel: false, requestId: rid() }
+    const options = (await h.call('POST', '/api/faro/messages', request)).json.taskChoice
+    assert.deepEqual(options?.options.map((row: any) => row.id).sort(), [first.id, second.id].sort())
+    const notes = (id: string) => h.app.conversations.messages(id).filter(m => m.source === 'task-followup').length
+    assert.equal(notes(first.conversationId) + notes(second.conversationId), 0)
+    h.app.db.run("UPDATE messages SET created_at='2000-01-01T00:00:00.000Z' WHERE source='task-assignment'")
+    const choose = () => h.call('POST', '/api/faro/task-choice', { ...request, taskChoiceId: second.id })
+    assert.equal((await choose()).json.task?.id, second.id, 'an explicit choice still has its own lifetime')
+    assert.equal((await choose()).json.duplicate, true)
+    assert.deepEqual([notes(first.conversationId), notes(second.conversationId)], [0, 1])
+    const next = await send('Incluye también un resumen.')
+    assert.equal(next.json.task?.id, second.id, 'the explicit choice resolved which deliverable she is editing')
+    assert.deepEqual([notes(first.conversationId), notes(second.conversationId)], [0, 2])
+  } finally { await h.cleanup() }
+})
+
+test('implicit format changes stop at a new topic, an expired anchor, a protected sibling or pending authority', async t => {
+  const h = await boot()
+  try {
+    t.mock.method(h.app, 'runTaskNow', () => {})
+    const send = (text: string) => h.call('POST', '/api/faro/messages', { trunk: true, text, useModel: false, requestId: rid() })
+    const newJob = () => send('Prepara en segundo plano el inventario de pigmentos.')
+    const regular = async (text: string) => {
+      const response = await send(text)
+      assert.equal(response.json.task, undefined)
+      assert.equal(response.json.taskChoice, undefined)
+      await h.idle()
+    }
+
+    for (const unrelated of ['Añade también una tabla de posiciones para el torneo.', 'Also add a meeting to my calendar.',
+      '¿Incluye una tabla?', 'Aprueba también la tabla.', 'Add a table and send it to the organizer.']) {
+      assert((await newJob()).json.task)
+      await regular(unrelated)
+    }
+    await newJob()
+    await regular('Necesito hablar del riego de los tomates.')
+    await regular('Añade también una tabla.')
+    await newJob()
+    h.app.db.run("UPDATE messages SET created_at='2000-01-01T00:00:00.000Z' WHERE source='task-assignment'")
+    await regular('Also add a table.')
+    await newJob()
+    const restricted = (await send('Prepara en segundo plano el catálogo de pinceles.')).json.task
+    h.app.db.run('UPDATE conversations SET bank=2 WHERE id=?', restricted.conversationId)
+    const concealed = await send('Añade también una tabla.')
+    assert.equal(concealed.json.task, undefined)
+    assert.equal(concealed.json.taskChoice, undefined)
+    assert(!JSON.stringify(concealed.json).includes(restricted.title))
+    await h.idle()
+    const waiting = (await newJob()).json.task
+    const held = h.app.approvals.ask({ agentId: h.main, conversationId: waiting.conversationId,
+      action: { tool: 'browser_verification', tier: 1, category: 'browser', title: 'Synthetic verification', details: {} }, tainted: false })
+    await regular('Also include a summary.')
+    assert.equal(h.app.approvals.get(held.approval.id).status, 'pending')
+    assert.equal(h.app.db.get("SELECT count(*) AS n FROM messages WHERE source='task-followup'")?.n, 0)
+  } finally { await h.cleanup() }
+})
+
+
+test('a cancelled recent sibling or a switch to another branch cannot move an implicit correction to a different task', async t => {
+  const h = await boot()
+  try {
+    t.mock.method(h.app, 'runTaskNow', () => {})
+    const send = (text: string, key = rid()) => h.call('POST', '/api/faro/messages', { trunk: true, text, useModel: false, requestId: key })
+    const first = (await send('Prepara en segundo plano el inventario de pigmentos.')).json.task
+    const request = rid()
+    assert.equal((await send('Also add a table.', request)).json.task?.id, first.id)
+    const second = (await send('Prepara en segundo plano el catálogo de pinceles.')).json.task
+    await h.call('DELETE', '/api/tasks/' + second.id)
+    const uncertain = await send('Also add a chart.')
+    assert.equal(uncertain.json.task, undefined)
+    assert.equal(uncertain.json.taskChoice, undefined)
+    await h.idle()
+    const another = h.app.branches.forkBranch(h.main, { title: 'Semillero de pruebas' }).id
+    h.app.conversations.add(another, { role: 'user', source: 'mac', content: 'Hoy empezamos con las semillas.' })
+    assert.equal((await send('Also add a table.', request)).status, 409, 'an old request cannot reveal the task from a different origin')
+    assert.equal(h.app.conversations.messages(first.conversationId).filter(m => m.source === 'task-followup').length, 1)
+  } finally { await h.cleanup() }
+})

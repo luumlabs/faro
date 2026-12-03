@@ -756,15 +756,16 @@ export function createApi(app: App, auth: Auth, network: { get(): unknown; set(v
     })
     const accept = async (): Promise<Record<string, unknown>> => {
       if (requestId) {
-        const stored = app.db.get<{ conversation_id: string; task_id: string | null; source: string; pickText: string | null; pickOrigin: string | null; pickTaint: number | null; queued: number | null }>(
-          `SELECT m.conversation_id, m.source, json_extract(m.meta,'$.taskChoiceText') AS pickText, json_extract(m.meta,'$.taskChoiceOrigin') AS pickOrigin, json_extract(m.meta,'$.taskChoiceTaint') AS pickTaint, json_extract(m.meta, '$.queued') AS queued, COALESCE(json_extract(m.meta, '$.taskFollowup'), json_extract(m.meta, '$.taskAssignment')) AS task_id FROM messages m JOIN conversations c ON c.id=m.conversation_id
+        const stored = app.db.get<{ conversation_id: string; task_id: string | null; source: string; pickText: string | null; pickOrigin: string | null; pickTaint: number | null; inferred: number | null; queued: number | null }>(
+          `SELECT m.conversation_id, m.source, json_extract(m.meta,'$.taskChoiceText') AS pickText, json_extract(m.meta,'$.taskChoiceOrigin') AS pickOrigin, json_extract(m.meta,'$.taskChoiceTaint') AS pickTaint, json_extract(m.meta,'$.taskImplicit') AS inferred, json_extract(m.meta, '$.queued') AS queued, COALESCE(json_extract(m.meta, '$.taskFollowup'), json_extract(m.meta, '$.taskAssignment')) AS task_id FROM messages m JOIN conversations c ON c.id=m.conversation_id
            WHERE m.role='user' AND m.meta IS NOT NULL AND json_valid(m.meta) AND json_extract(m.meta, '$.requestId')=?
              AND c.agent_id=? AND c.incognito=0 AND (c.kind='chat' OR (c.kind='task' AND ((m.source='task-followup' AND json_type(m.meta, '$.taskFollowup')='text') OR (m.source='task-assignment' AND json_type(m.meta, '$.taskAssignment')='text')))) LIMIT 1`, requestId, main.id)
         if (stored) {
           const cid = stored.conversation_id
           if (stored.task_id) {
-            if ((choosing && (!stored.pickOrigin || chosen !== stored.task_id)) || (stored.pickOrigin && (!fromTrunk || stored.pickText !== sha256(text)))) return unavailableTaskChoice()
+            if ((choosing && (stored.inferred || !stored.pickOrigin || chosen !== stored.task_id)) || (stored.pickOrigin && (!fromTrunk || stored.pickText !== sha256(text)))) return unavailableTaskChoice()
             const current = answering()
+            if (stored.inferred && stored.pickOrigin !== current) return unavailableTaskChoice()
             if (stored.pickOrigin && !sameChoiceScope(app, main.id, stored.pickOrigin, current, stored.pickTaint!)) return unavailableTaskChoice()
             const task = app.db.get<{ title: string; created_at: string }>(`SELECT t.title,t.created_at FROM tasks t JOIN conversations c ON c.id=t.conversation_id
               JOIN conversations origin ON origin.id=? AND origin.agent_id=t.agent_id AND origin.incognito=0
@@ -794,10 +795,12 @@ export function createApi(app: App, auth: Auth, network: { get(): unknown; set(v
           if ('choice' in result) return { taskChoice: result.choice, conversationId: pending?.origin_id ?? sourceBranch, queued: false }
           // A correction updates this job's input without starting it or transferring this chat's approvals.
           const task = result.task
+          const scope = chosen && pending ? { id: pending.origin_id, tainted: pending.origin_tainted } : result.inferredFrom
           const message = app.conversations.add(task.conversationId, { role: 'user', source: 'task-followup', content: text,
-            meta: { taskFollowup: task.id, queued: true, ...(requestId ? { requestId } : {}),
-              ...(chosen && pending ? { taskChoiceOrigin: pending.origin_id, taskChoiceTaint: pending.origin_tainted, taskChoiceText: pending.text_digest } : {}) } })
-          if (chosen) app.db.insert('task_assignment_receipts', { agent_id: main.id, key_digest: sha256(requestId), message_id: message.id })
+            meta: { taskFollowup: task.id, taskTrunkOrigin: pending?.origin_id ?? sourceBranch, queued: true, ...(requestId ? { requestId } : {}),
+              ...(scope ? { taskChoiceOrigin: scope.id, taskChoiceTaint: scope.tainted, taskChoiceText: sha256(text) } : {}),
+              ...(result.inferredFrom ? { taskImplicit: true } : {}) } })
+          if (requestId && scope) app.db.insert('task_assignment_receipts', { agent_id: main.id, key_digest: sha256(requestId), message_id: message.id })
           return { ...taskResult(task), messageId: message.id, queued: true }
         })
         if (adjustment) return adjustment

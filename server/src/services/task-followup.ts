@@ -14,7 +14,7 @@ const authorization = /\b(?:aprueb\w*|aprob\w*|autor[izs]\w*|autoriz\w*|confirm\
 interface ChoiceOption { id: string; title: string; createdAt: string; nextRunAt: string | null }
 interface Candidate extends TaskReference, ChoiceOption { allowed: number; sameScope: number; originTainted: number }
 interface StoredChoice { origin_id: string | null; origin_tainted: number; text_digest: string; offered_ids: string; created_at: string }
-type Adjustment = { task: TaskReference } | { choice: { requestId: string; options: ChoiceOption[] } }
+type Adjustment = { task: TaskReference; inferredFrom?: { id: string; tainted: number } } | { choice: { requestId: string; options: ChoiceOption[] } }
 const choiceLifetime = 86_400_000
 const maximumOptions = 8
 export function unavailableTaskChoice(): never { throw new UserError('La elección de tarea ya no está disponible. Revisa el borrador antes de enviarlo.', 409) }
@@ -34,13 +34,53 @@ export function storedTaskChoice(app: App, agentId: string, requestId: string): 
     agentId, sha256(requestId)) : undefined
 }
 
-function candidatesForAdjustment(app: App, agentId: string, source: string, text: string): Candidate[] {
+// These amendments name only a format. A qualifier introducing a new subject (e.g. “a table for my
+// budget”), a second operation, or an external action needs the ordinary conversation's context.
+const presentationChange = /^(?:(?:por favor|please) )?(?:(?:(?:tambien )?(?:anade|agrega|incluye|incorpora)(?: tambien)? (?:un |una |el |la )?(?:tabla(?: comparativa)?|resumen(?: ejecutivo)?|grafico|lista de fuentes|lista de referencias|conclusion|cronograma)(?: tambien)?)|(?:(?:also )?(?:add|include)(?: also)? (?:a |an |the )?(?:table|comparison table|summary|executive summary|chart|source list|list of sources|references|conclusion|timeline)(?: too| as well)?))$/
+const recentAssignmentMs = 10 * 60_000
+
+/** The accepted instruction in its task room is the durable anchor. A newer visible conversation turn
+ * ends this run of assignments, even when another device wrote it. A finished sibling is ambiguous. */
+function recentAssignments(app: App, agentId: string, origin: string): Set<string> {
+  const cutoff = new Date(Date.now() - recentAssignmentMs).toISOString()
+  const rows = app.db.all<{ id: string; live: number; source: string }>(`
+    SELECT t.id, (t.enabled=1 AND t.assignment_state='pending') AS live, m.source
+    FROM conversations room JOIN messages m ON m.conversation_id=room.id
+    LEFT JOIN tasks t ON t.conversation_id=room.id AND t.id=COALESCE(json_extract(m.meta,'$.taskAssignment'),json_extract(m.meta,'$.taskFollowup'))
+    WHERE room.agent_id=? AND room.kind='task' AND m.role='user' AND m.hidden=0 AND m.created_at>=?
+      AND m.source IN ('task-assignment','task-followup') AND (
+        json_extract(m.meta,'$.taskTrunkOrigin')=? OR
+        (m.source='task-assignment' AND json_type(m.meta,'$.taskTrunkOrigin') IS NULL AND t.origin_conversation_id=?)
+      )
+      AND (t.id IS NULL OR t.assignment_state IS NOT NULL)
+      AND NOT EXISTS (
+        SELECT 1 FROM messages newer JOIN conversations c ON c.id=newer.conversation_id
+        LEFT JOIN branch_meta b ON b.conversation_id=c.id
+        WHERE newer.seq>m.seq AND c.agent_id=room.agent_id AND c.kind='chat' AND c.incognito=0
+          AND COALESCE(b.status,'active')!='archived' AND newer.hidden=0 AND newer.role IN ('user','assistant')
+      )
+    ORDER BY m.seq DESC`, agentId, cutoff, origin, origin)
+  const anchors = new Set<string>()
+  for (const row of rows) {
+    if (!row.live) return new Set()
+    anchors.add(row.id)
+    // An accepted correction picked its own task. Earlier siblings were alternatives to that decision.
+    if (row.source === 'task-followup') break
+  }
+  return anchors
+}
+
+function candidatesForAdjustment(app: App, agentId: string, source: string, text: string, implicit: boolean, pending?: StoredChoice): Candidate[] {
   if (text.length > 900) return []
   const words = normalize(text)
-  if (!adjustment.test(words) || authorization.test(words) || !safeTopicText(text)) return []
+  if ((!implicit && !adjustment.test(words)) || authorization.test(words) || !safeTopicText(text)) return []
   if (/\b(?:tema nuevo|otra cosa|nuevo encargo|otra tarea|new topic|new task|separate task)\b/.test(words) || app.branchRouter.hasPendingInteraction(source)) return []
   const ids = [...new Set(text.match(/\btsk_[a-z0-9]+\b/gi) ?? [])]
   if (ids.length > 1) return []
+  const anchors = implicit
+    ? (pending ? new Set<string>(JSON.parse(pending.offered_ids)) : recentAssignments(app, agentId, source))
+    : undefined
+  if (anchors && !anchors.size) return []
   const q = new Set(topicWords(words))
   const statement = app.db.raw.prepare(`
     SELECT t.id, t.title, c.id AS conversationId, t.created_at AS createdAt, t.next_run_at AS nextRunAt,
@@ -54,8 +94,10 @@ function candidatesForAdjustment(app: App, agentId: string, source: string, text
   const matches: Candidate[] = []
   for (const row of statement.iterate(source, agentId, ids[0] ?? null, ids[0] ?? null)) {
     const t = row as unknown as Candidate
+    if (anchors && !anchors.has(t.id)) continue
+    if (anchors && !t.sameScope) return []
     const title = topicWords(t.title)
-    if (!ids.length && (title.length < 2 || !title.every(word => q.has(word)))) continue
+    if (!anchors && !ids.length && (title.length < 2 || !title.every(word => q.has(word)))) continue
     if (!t.allowed || !visibleTaskTitle(app,t.title,t.createdAt) || app.branchRouter.hasPendingInteraction(t.conversationId)) return []
     if (matches.length && (!t.sameScope || !matches[0]!.sameScope)) return []
     // Limit retained rows, but a private match anywhere in the index must still suppress the public chooser.
@@ -80,9 +122,12 @@ export function resolveTaskAdjustment(app: App, agentId: string, source: string,
   if (chosen && !pending) return unavailableTaskChoice()
   if (pending && (sha256(text) !== pending.text_digest || Date.parse(pending.created_at) < Date.now() - choiceLifetime)) return unavailableTaskChoice()
   if (pending && (!sameChoiceScope(app, agentId, pending.origin_id, source, pending.origin_tainted) || app.branchRouter.hasPendingInteraction(source))) return unavailableTaskChoice()
-  const matches = candidatesForAdjustment(app, agentId, pending?.origin_id ?? source, text)
+  const implicit = presentationChange.test(normalize(text)) && !/[?¿]/.test(text)
+  if (implicit && !requestId) return
+  const matches = candidatesForAdjustment(app, agentId, pending?.origin_id ?? source, text, implicit, pending)
   if (matches.length > maximumOptions) throw new UserError('Abre la tarea desde Tareas o precisa a cuál te refieres. El borrador sigue en el tronco.', 409, 'task_choice_ambiguous')
-  const pick = (t: Candidate) => ({ task: { id: t.id, title: t.title, conversationId: t.conversationId } })
+  const pick = (t: Candidate) => ({ task: { id: t.id, title: t.title, conversationId: t.conversationId },
+    ...(implicit && !pending ? { inferredFrom: { id: source, tainted: t.originTainted } } : {}) })
   if (!pending && matches.length === 1) return pick(matches[0]!)
   const publicSet = matches.length > 0 && matches.every(t => t.sameScope)
   if (!publicSet) { if (pending) return unavailableTaskChoice(); return }
@@ -181,7 +226,7 @@ export function acceptAssignment(app: App, agentId: string, source: string, text
       originConversationId: source, schedule: { type: 'once', at: new Date().toISOString() } })
     const conversationId = task.conversationId!
     const message = app.conversations.add(conversationId, { role: 'user', source: 'task-assignment', content: text,
-      meta: { taskAssignment: task.id, requestId } })
+      meta: { taskAssignment: task.id, taskTrunkOrigin: source, requestId } })
     app.db.insert('task_assignment_receipts', { agent_id: agentId, key_digest: sha256(requestId), message_id: message.id })
     return { task, reference: { id: task.id, title, conversationId }, messageId: message.id }
   })
