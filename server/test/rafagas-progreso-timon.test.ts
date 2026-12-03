@@ -1197,7 +1197,7 @@ test('claiming a correction rolls back its read mark if SQLite cannot remove its
 test('an instruction promoted during the pre-action observation is read before a synthetic effect can begin', async () => {
   const { app, agent } = setup(0)
   const room = app.conversations.create(agent.id)
-  const observing = gate()
+  let observing = false
   const allowObservation = gate()
   const tool = coreTools.find(t => t.name === 'task_cancel')!
   const describe = tool.describe
@@ -1206,16 +1206,16 @@ test('an instruction promoted during the pre-action observation is read before a
   const restore = patchCoreTool('task_cancel', async () => { effects++; return {content:'Contador local'} })
   try {
     // This fake action exercises the existing read-before-write path. It never operates a real browser or account.
-    tool.describe = () => ({tool:'browser_fixture',category:'browser' as const,tier:2 as const,title:'Marca sintética',details:{},domain:'taller.example'})
+    tool.describe = () => ({tool:'browser_fixture',category:'browser' as const,tier:2 as const,effect:'enviar' as const,title:'Marca sintética',details:{},domain:'taller.example'})
     app.bridge.call = (async (cmd: string) => {
       assert.equal(cmd,'text')
-      observing.open()
+      observing = true
       await allowObservation.p
       return {url:'https://taller.example/mesas',text:'Estante de prueba'}
     }) as typeof bridge
     script = (_req, n) => n===1 ? {calls:[{name:'task_cancel',args:{id:'tsk_qa'}}]} : {text:'Leí el cambio.'}
     app.runtime.send(room.id,{text:'Revisa el estante',source:'mac',delivery:'queue'})
-    await observing.p
+    await until(() => observing)
     const change = app.runtime.send(room.id,{text:'Corrige antes de marcar',source:'iphone',delivery:'queue'})
     assert.deepEqual(app.runtime.steer(room.id,change.messageId!),{status:'requested'})
     allowObservation.open()
