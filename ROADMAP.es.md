@@ -6,7 +6,7 @@
 
 ## Seguimiento paso a paso
 
-**Paso actual B2.** Corregir la búsqueda de documentación técnica que devuelve resultados enciclopédicos sin llegar a la fuente oficial. Repetir la misma consulta por el chat y verificar el pasaje recibido. El fallo de Reddit queda registrado para B3. Las pruebas físicas que necesitan un dispositivo desbloqueado quedan registradas aparte.
+**Paso actual B3.** Repetir desde el chat la búsqueda en español que devolvió cero hilos de una comunidad. Comprobar qué fuente respondió, si Faro leyó la conversación y cómo explica un bloqueo o una búsqueda sin coincidencias. La prueba usa consultas públicas reproducibles.
 
 Una casilla marcada significa que existe la prueba indicada. Para cada cambio, reproducir el fallo, corregirlo y pedir a un juez independiente que repita el caso. Si el juez encuentra un contraejemplo, reabrir ese mismo paso. Las áreas de la tabla posterior conservan sus números para poder consultar el alcance original.
 
@@ -23,8 +23,12 @@ Una casilla marcada significa que existe la prueba indicada. Para cada cambio, r
 
 - [x] B0. Guardar una primera medición repetible. En veinte consultas públicas, el resultado previsto pasó de ocupar el primer puesto en cuatro a ocuparlo en quince. En seis consultas de lectura profunda, cuatro devolvieron pasajes de la fuente esperada.
 - [x] B1. En la base Mac 2612030404, dos consultas públicas pasaron por el chat con un modelo sintético que solicitó `web_search`. La consulta de experiencias de sincronización en una comunidad obtuvo cero hilos en 1,24 s. La de aislamiento de actores en Swift obtuvo tres páginas de Wikipedia y leyó dos, sin llegar a la documentación oficial, en 3,52 s. Ambas respuestas quedaron guardadas. Una repetición independiente con la herramienta distribuida confirmó los dos resultados. Se observaron respuestas HTTP 202 del buscador y 422 del archivo de Reddit. La prueba usó transporte público real.
-- [ ] B2. Resolver y verificar un fallo de búsqueda web cada vez, empezando por el de B1. Medir tiempo hasta la primera fuente útil y relevancia. Mantener las restricciones de fecha, idioma y dominio al reformular.
-- [ ] B3. Verificar la ruta de Reddit con y sin coincidencias, con servicio indisponible y con una comunidad concreta. Distinguir lo leído en una conversación, lo indexado por terceros y el número de fuentes realmente consultadas. Comprobar procedencia y fechas.
+- [x] B2. El chat ordinario encontró en primer lugar el manual de Swift y leyó el pasaje que responde a cada pregunta. La primera fuente útil llegó en 3,36 s en inglés para aislamiento de actores y en 3,10 s en español para tipos asociados. El juez comprobó también una exclusión de dominio y una consulta sobre aves. Se usó un modelo sintético con acceso real a las fuentes. Los chats con modelo local o en incógnito conservan su política de privacidad y omiten este catálogo. La base Mac 2612030454 está instalada. [Cambio integrado](https://github.com/luumlabs/faro/pull/8) · [Cinco comprobaciones aprobadas](https://github.com/luumlabs/faro/actions/runs/47038488587)
+- [ ] B3. Recuperar resultados de Reddit y explicar qué pudo leer Faro.
+  - [x] B3.1. Conservar la reproducción de B1. La consulta en español pidió experiencias de sincronización de iPhone en una comunidad concreta y obtuvo cero hilos. El juez la repitió con la herramienta distribuida.
+  - [ ] B3.2. Identificar la petición que falla y ensayar la misma consulta contra una fuente pública compatible. Verificar comunidad, tema y fecha del hilo devuelto.
+  - [ ] B3.3. Probar por separado una búsqueda sin coincidencias, una cuota agotada y una fuente caída. En cada respuesta debe poder distinguirse un enlace descubierto, un texto de archivo y una conversación leída directamente.
+  - [ ] B3.4. Pedir a un juez que repita el recorrido desde el chat y la herramienta distribuida. Registrar resultados, procedencia, restricciones y latencia. Integrar después de la auditoría de publicación y las pruebas.
 - [ ] B4. En una investigación de varias preguntas, comprobar qué pasajes llegan al modelo para cada una. Corregir las pérdidas reproducidas y verificar que cada conclusión tiene una fuente leída o se identifica qué evidencia falta.
 - [ ] B5. Contrastar en Hermes Agent y Panel/Artex un método concreto de recuperación o verificación para investigación de fuentes públicas. Ensayarlo en Faro con una interrupción, una fuente contradictoria y una ruta alternativa. Adoptarlo si el juez confirma una mejora sobre la misma entrada.
 - [ ] B6. Repetir la muestra pública y las consultas de B1 desde el chat. Registrar aciertos, latencia, lecturas fallidas y uso del navegador. Comparar con B0 y publicar el resultado agregado.
@@ -102,7 +106,7 @@ El lector también reconoció como producto una lámpara de prueba, pero omitió
 
 ## Últimas verificaciones del ciclo
 
-**Entrega Apple.** La base Mac pasó de 2612030207 a 2612030404. Se verificaron su firma, el servidor local, la herramienta de línea de comandos y la integridad de SQLite después de instalar. El iPhone físico pasó de 2612030203 a 2612030354 y Faro abrió con esa versión. La instalación en el iPad físico sigue pendiente de desbloqueo. La base corresponde a `dc03011`. El cliente corresponde a `3d5333a` y sus recursos coinciden con los de la base.
+**Entrega Apple.** La base Mac pasó de 2612030404 a 2612030454, compilada desde `a06b2cf`. Se verificaron la firma, el servidor, la herramienta de línea de comandos y SQLite después de instalar. El iPhone físico abrió Faro 2612030354. El iPad físico sigue pendiente de desbloqueo para instalar esa versión. Los recursos de interfaz del cliente `3d5333a` coinciden con los de la base.
 
 **Navegación del Mac con el teclado.** Una página que cambiaba de sitio 400 ms después de pulsar Escape podía devolver el texto de la página anterior. En Electron se comprobó el destino entre sitios, dentro de un marco, en un enlace a una sección y en una web que cambia de ruta antes de terminar de pintar. Si el contenido todavía no se puede atribuir a la ruta nueva, Faro muestra que sigue cargando. El ensayo de una vista que tardaba ocho segundos devolvió ese estado en 1,96 s. Las pruebas comprobaron una única pulsación y la devolución del control a la persona.
 
