@@ -4,7 +4,7 @@
 
 **Current cycle, December 2, 2026.** Development focuses on the Mac base, iPhone and iPad. The detailed working plan tracks task isolation, reconnection, web research and Reddit, memory, tool use, skills and editable voice dictation. [Active roadmap and acceptance criteria in Spanish](ROADMAP.es.md#plan-de-trabajo)
 
-**Current step D2.2a.** Trace a scheduled job that finishes while a response is running in the trunk. Check the destination of its result and which run the stop control targets. Two reviewers verified the previous-instruction correction on signed build 2612032007, including a second device changing a note while the picker was open. [Detailed checklist](ROADMAP.es.md#seguimiento-paso-a-paso) · [Task correction](https://github.com/luumlabs/faro/pull/29)
+**Current step D2.2b.** Verify the unsent draft, focus and pending approval in the trunk when a separate task finishes and the user opens its notice. On signed Mac build 2612032019, two reviewers verified that stopping a turn suppresses its completion notice and the next genuine reply can still notify. [Detailed checklist](ROADMAP.es.md#seguimiento-paso-a-paso) · [Task completion notices](https://github.com/luumlabs/faro/pull/30)
 
 - [x] B7.3.1. On build 2612031040, the public chat searches found archived passages on one of the three topics.
 - [x] B7.3.2. Across 30 chat turns, six of 18 synthetic scenarios met all criteria on the earlier build. The failures included showing archived text after a removal and retrying too soon after a rate limit.

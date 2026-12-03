@@ -6,7 +6,7 @@
 
 ## Seguimiento paso a paso
 
-**Paso actual D2.2a.** Seguir una tarea programada que termina mientras el tronco está trabajando. Identificar la sala que recibe el resultado y la ejecución que controla el botón de parar.
+**Paso actual D2.2b.** Comprobar qué sucede con el borrador, el foco y una aprobación pendiente del tronco cuando otra tarea termina y el usuario abre su aviso.
 
 Una casilla marcada significa que existe la prueba indicada. Para cada cambio, reproducir el fallo, corregirlo y pedir a un juez independiente que repita el caso. Si el juez encuentra un contraejemplo, reabrir ese mismo paso. Las áreas de la tabla posterior conservan sus números para poder consultar el alcance original.
 
@@ -190,10 +190,10 @@ Una casilla marcada significa que existe la prueba indicada. Para cada cambio, r
       - [x] Resolver «me refería al otro» cuando hay un único destino alternativo y pedir una elección si quedan dos. Una conversación nueva, una aprobación o un cambio de privacidad deben interrumpir el traslado.
       - [x] En la compilación firmada 2612032007, el juez del servidor verificó 16 casos. El juez de pantalla probó la nota en cola y ya leída, con y sin reinicio, y una elección desactualizada entre dos clientes. El selector devolvió el foco al borrador y se conservó una sola copia en el nuevo destino. D14 lleva las instalaciones. [Cambio y pruebas](https://github.com/luumlabs/faro/pull/29)
   - [ ] D2.2. Completar una tarea programada mientras el usuario escribe y otra herramienta sigue trabajando. Contrastar borrador, botón de parar, aprobación y destino de la notificación antes y después de reiniciar.
-    - [ ] D2.2a. Programar un encargo de prueba y dejar una respuesta en curso en el tronco. Al completarse el encargo, registrar el identificador de cada ejecución, el destino del resultado y qué ejecución controla el botón de parar.
+    - [x] D2.2a. Programar un encargo de prueba y dejar una respuesta en curso en el tronco. Al completarse el encargo, registrar el identificador de cada ejecución, el destino del resultado y qué ejecución controla el botón de parar.
       - [x] En Faro 2007, la tarea venció durante la respuesta del tronco y durante la lectura de una página. Conservó su sala, resultado y aviso. El botón detuvo únicamente la sala elegida. En los cuatro recorridos de pantalla el aviso omitió el nombre del encargo. En las tres paradas se guardó un aviso de respuesta lista, aunque el turno había quedado interrumpido. Un control con presencia activa confirmó que los turnos cortos podían omitir ese aviso.
-      - [ ] Identificar en el aviso la tarea que terminó y ocultar los títulos protegidos. Detener una tarea o el tronco debe conservar el resultado y el aviso de la otra sala. Un mensaje nuevo que sí termine debe poder notificar.
-      - [ ] Repetir en el paquete firmado la parada durante una respuesta y durante una herramienta, el control con dos salas activas y la redacción de los avisos.
+      - [x] Identificar en el aviso la tarea que terminó y ocultar los títulos protegidos. Detener una tarea o el tronco debe conservar el resultado y el aviso de la otra sala. Un mensaje nuevo que sí termine debe poder notificar.
+      - [x] En el Mac firmado 2612032019, diez casos del servidor y cuatro recorridos de pantalla verificaron el destino. Tras tres paradas el tronco conservó cero avisos falsos. Un nuevo turno de la misma sala generó su propio aviso. El cliente se probó en Electron y la entrega en SQLite y WebSocket. La entrega física por APNs queda pendiente. [Cambio y pruebas](https://github.com/luumlabs/faro/pull/30)
     - [ ] D2.2b. Repetir con un borrador sin enviar y con una aprobación pendiente en la conversación visible. Comprobar el texto, el foco y la asociación de la aprobación cuando llega el resultado de la tarea.
     - [ ] D2.2c. Reiniciar la base entre el último paso y la notificación. Contar resultados y avisos, abrir el aviso, regresar al tronco y comprobar qué conversación y borrador se recuperan.
   - [ ] D2.3. Probar una continuación ambigua, una corrección explícita de rama y un tema sin historial. Comprobar que una decisión interna conserva el chat visible. Verificar que el usuario pueda entrar directamente a una rama y volver al tronco. Usar sólo ejemplos desidentificados en los recibos.
