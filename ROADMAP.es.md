@@ -6,7 +6,7 @@
 
 ## Seguimiento paso a paso
 
-**Paso actual B7.1.** Corregir las dos guías de Apple que la búsqueda coloca en primer lugar pero que el lector recibe con HTTP 404. Verificar que el chat devuelve el procedimiento solicitado.
+**Paso actual B7.2.** Reproducir por qué el chat con modelo local pierde el manual de Swift y verificar qué información sale del Mac durante la búsqueda.
 
 Una casilla marcada significa que existe la prueba indicada. Para cada cambio, reproducir el fallo, corregirlo y pedir a un juez independiente que repita el caso. Si el juez encuentra un contraejemplo, reabrir ese mismo paso. Las áreas de la tabla posterior conservan sus números para poder consultar el alcance original.
 
@@ -55,15 +55,20 @@ Una casilla marcada significa que existe la prueba indicada. Para cada cambio, r
   - [x] B6.4. Un juez revisó los pasajes de las seis preguntas profundas. Cuatro respondieron desde una fuente primaria. La comprobación por ruta acreditó tres, porque PostgreSQL explicó cómo añadir una columna en otro capítulo oficial. Las dos guías de Apple devolvieron 404. En la serie ordinaria de clasificación faltaron una fuente de NASA o ESA para Artemis y los tres hilos esperados de Obsidian, Shortcuts y Selfhosted.
 
 - [ ] B7. Corregir los fallos observados en B6, uno por vez.
-  - [ ] B7.1. Recuperar el procedimiento oficial de Safari y el de ventanas en iPad ante las dos guías fallidas. Probar idioma, edición pedida, URL final y texto leído desde el chat.
+  - [x] B7.1. La base Mac 2612030906 recuperó las guías de Safari e iPad con citas que abren el capítulo y la edición leídos. [Cambio integrado](https://github.com/luumlabs/faro/pull/12) · [Cinco comprobaciones aprobadas](https://github.com/luumlabs/faro/actions/runs/47072804861)
     - [x] Repetir las dos solicitudes y contrastar las direcciones con los documentos publicados por Apple. Las rutas con edición volvieron a responder después de los 404. La lectura del iPad seguía mezclando el índice de más de 100.000 caracteres con el capítulo.
     - [x] Fijar los criterios antes de cambiar la lectura. Cubren historial en Safari, dos ventanas en iPad, atajos para avanzar y retroceder de pestaña, Split View en iPadOS 18 y exclusión completa de Apple.
     - [x] El catálogo sigue el selector oficial de Apple. Un juez verificó en español e inglés que Safari en iPad devuelve el capítulo del iPad, con y sin versión. La misma consulta para Mac conserva el manual de Safari del Mac.
     - [x] El lector recuperó cinco páginas oficiales guardadas. El juez verificó las etiquetas de botones, los atajos, la región y la edición. El motor descartó menús ocultos y capítulos equivocados, incluso tras redirecciones o con enlaces de seguimiento.
-    - [ ] Repetir las cinco consultas desde el chat del servidor firmado, contrastar el recibo con lo que recibe el modelo, revisar la privacidad del cambio e integrar la revisión que pasó las pruebas.
+    - [x] Un juez repitió las cinco consultas desde el chat del servidor firmado, con modelo sintético y red pública. Las cuatro preguntas con Apple devolvieron los pasos pedidos. La ficha y el pasaje coincidieron con la dirección que respondió HTTP 200. La lista y el botón de fuentes que comparten los clientes Apple conservaron esas cuatro direcciones. En WKWebView de los simuladores iPhone 17 Pro e iPad A16, el botón, la vista previa y el lector conservaron la URL actual o histórica en los cuatro recorridos, con recibos públicos capturados y transporte simulado. La exclusión produjo cero peticiones y cero citas de Apple. Los cinco recibos coincidieron con lo que recibió el modelo.
+    - [x] Se verificó también la recuperación al cerrar la base, un segundo corte y dos fichas de proveedores distintos que apuntan a la misma página. La instalación pasó las comprobaciones de firma, arranque y SQLite. Otras dos consultas desde la base instalada recuperaron el procedimiento de Safari en iPad, en español actual y en inglés para iPadOS 18.
   - [ ] B7.2. Encontrar el manual oficial de Swift desde el modo local con los proveedores que admite esa configuración. Comparar la lectura con el chat ordinario y revisar las solicitudes salientes.
+    - [ ] Repetir la consulta fallida con el mismo agente local y compararla con el chat ordinario. Registrar por separado los dominios contactados, los datos enviados y el tiempo hasta el primer pasaje útil.
+    - [ ] Verificar si Faro puede elegir el capítulo dentro del Mac con los datos públicos del editor. Probar una caché vacía, una caché ya disponible, la desconexión y una consulta que excluye el dominio.
+    - [ ] Contrastar la evidencia entregada al modelo con la guardada y pedir a un juez que repita la prueba en la base firmada. Comprobar el comportamiento de incógnito por separado.
   - [ ] B7.3. Mejorar el descubrimiento de hilos en las tres comunidades fallidas. Identificar los resultados de archivo y las publicaciones retiradas, respetar las cuotas y comprobar qué experiencias siguen siendo verificables en su fuente.
   - [ ] B7.4. Comprobar dónde se pierde la fuente primaria de Artemis en la consulta de noticias. Medir fecha, pertinencia y cobertura en otras noticias antes de cerrar la búsqueda avanzada.
+  - [ ] B7.5. Medir por separado la demora de descubrimiento, la primera fuente útil, la lectura y la entrega al chat. En los cinco turnos públicos de B7.1 la mediana de la primera candidata fue 6,19 s y la de la revisión instalada fue 16,87 s. Repetir las mismas preguntas en orden alternado y con fuentes controladas, y comprobar cualquier mejora con el mismo contenido y los mismos filtros.
 
 ### C. Presentación de la información (áreas 11 a 14)
 
