@@ -1842,14 +1842,46 @@
   line-height: 1.4;
   color: var(--ink-soft);
 }
-.voice-meter {
+:is(.voice-meter, .quick-meter) {
   flex: none;
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--lamp);
-  transform: scale(calc(0.8 + var(--level, 0) * 1.1));
-  transition: transform var(--quick) var(--ease);
+  position: relative;
+  width: 3px;
+  height: 14px;
+  margin-inline: 7px;
+  border-radius: 60% 40% 50% 30%;
+  color: var(--lamp-ink);
+  background: currentColor;
+  transform: scaleY(.55);
+}
+:is(.voice-meter, .quick-meter)::before, :is(.voice-meter, .quick-meter)::after {
+  content: '';
+  position: absolute;
+  width: 3px;
+  border-radius: inherit;
+  background: currentColor;
+}
+:is(.voice-meter, .quick-meter)::before { height: 8px; top: 4px; left: -6px; transform: rotate(6deg); }
+:is(.voice-meter, .quick-meter)::after { height: 10px; top: 2px; right: -6px; transform: rotate(-5deg); }
+@media (prefers-reduced-motion: no-preference) {
+  :is(.voice-meter, .quick-meter)[data-recording] {
+    transform: scaleY(calc(.55 + var(--level, 0) * .9));
+    transition: transform var(--quick) ease-out;
+  }
+}
+.composer .dictation-finish, .quick-bar .quick-mic[aria-pressed='true'] {
+  width: auto;
+  min-width: 52px;
+  padding-inline: .65em;
+  border-radius: 48% 53% 46% 51% / 56% 47% 51% 46%;
+  background: var(--wash-sea);
+  color: var(--ink);
+  font: inherit;
+}
+@media (pointer: coarse) {
+  .composer .round {
+    min-width: 44px;
+    min-height: 44px;
+  }
 }
 @media (max-width: 720px) {
   /* La cápsula de los dos lugares vive abajo (54 de alto, a 14 del borde): el campo queda 20 por encima. */

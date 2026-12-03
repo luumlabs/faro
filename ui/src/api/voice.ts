@@ -71,6 +71,8 @@ function toBase64(bytes: Uint8Array): string {
   return btoa(s)
 }
 
+let microphonePreviouslyGranted = false
+
 export class Recorder {
   private ctx?: AudioContext
   private stream?: MediaStream
@@ -79,6 +81,7 @@ export class Recorder {
   private started = 0
   /** Set when the take ends before the microphone finished opening, so it is closed instead of left on. */
   private ended = false
+  awaitingPermission = !microphonePreviouslyGranted
 
   private samples = 0
   private full = false
@@ -87,14 +90,35 @@ export class Recorder {
    * `onFull`: the take reached its longest length (components/take.ts MAX_TAKE_SECONDS): finish it as if she had
    * stopped. Every place that records passes one: a take that grows past it can no longer be uploaded and is lost.
    */
-  async start(onLevel: (level: number) => void, onFull: () => void) {
-    if (platform === 'desktop') await (window.faroDesktop as any)?.askMicrophone?.().catch(() => undefined)
+  async start(onLevel: (level: number) => void, onFull: () => void, onInterrupted?: () => void) {
+    // A previously granted permission may still need a moment to power up the microphone after a short tap.
+    let before: PermissionState | undefined
+    void navigator.permissions?.query?.({ name: 'microphone' as PermissionName }).then(permission => {
+      before = permission.state
+      if (!this.stream && !this.ended) this.awaitingPermission = before !== 'granted'
+      if (before !== 'granted') microphonePreviouslyGranted = false
+    }).catch(() => undefined)
+    const previouslyGranted = microphonePreviouslyGranted
+    if (platform === 'desktop') {
+      const granted = await window.faroDesktop?.askMicrophone?.()
+      if (granted === false) {
+        microphonePreviouslyGranted = false
+        throw new DOMException('', 'NotAllowedError')
+      }
+      if (granted) { microphonePreviouslyGranted = true; this.awaitingPermission = false }
+      if (this.ended) return
+    }
     const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } })
-    if (this.ended) {
+    this.awaitingPermission = false
+    microphonePreviouslyGranted = true
+    if (this.ended || before === 'prompt' || (!before && !previouslyGranted)) {
       stream.getTracks().forEach((t) => t.stop())
-      return
+      return this.ended ? undefined : 'permission-granted'
     }
     this.stream = stream
+    for (const track of stream.getAudioTracks()) {
+      track.addEventListener('ended', () => { if (!this.ended) onInterrupted?.() }, { once: true })
+    }
     this.ctx = new AudioContext()
     // iOS (and Chrome without a fresh gesture) can create the context suspended: nothing would be recorded.
     if (this.ctx.state === 'suspended') await this.ctx.resume().catch(() => undefined)

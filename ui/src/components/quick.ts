@@ -1,4 +1,4 @@
-import { isOneTimeCodeText, isVaultSecretText } from '../../../shared/vault-chat.ts'
+import type { Guard } from './private-input.ts'
 import { t as tx } from '../i18n/index.ts'
 import type { ToolName } from './chat/steps.ts'
 import { readStretch, threadRows, type DraftLike, type Row } from './chat/thread.ts'
@@ -18,38 +18,12 @@ import { lineEvents, liveLine, stepRows, workSummary, type LineNow } from './cha
 
 // ── What does not leave from here ────────────────────────────────────────────────────────────────────────
 
-export type Guard = 'code' | 'secret'
-
-/** Thirteen to nineteen digits, in groups or not, that add up as a card number does (Luhn). */
-export function looksLikeCard(text: string): boolean {
-  for (const m of text.matchAll(/(?<!\d[ -]?)\d(?:[ -]?\d){12,18}(?![ -]?\d)/g)) {
-    const digits = m[0].replace(/\D/g, '')
-    if (/^(\d)\1+$/.test(digits)) continue
-    let sum = 0
-    for (let i = digits.length - 1, double = false; i >= 0; i--, double = !double) {
-      const d = digits.charCodeAt(i) - 48
-      sum += double ? (d * 2 > 9 ? d * 2 - 9 : d * 2) : d
-    }
-    if (sum % 10 === 0) return true
-  }
-  return false
-}
-
-/**
- * Why these words are not sent from the panel, nor kept: the composer's own checks (shared/vault-chat.ts: a
- * one-time code, a password, a key, a whole login) and a card number. In the app each has its private place; the
- * panel has none, so it only says where they go.
- */
-export function guardOf(text: string): Guard | null {
-  if (isOneTimeCodeText(text)) return 'code'
-  if (isVaultSecretText(text) || looksLikeCard(text)) return 'secret'
-  return null
-}
+export { guardOf, looksLikeCard, type Guard } from './private-input.ts'
 
 // ── The one quiet line under the bar ─────────────────────────────────────────────────────────────────────
 
 /** Something the panel has to say about what she just did (never an answer). */
-export type Say = Guard | 'waking' | 'offline' | 'unsent' | 'lost' | 'locked' | 'noResume' | 'noMic' | 'unheard' | 'noWords' | 'voiceFailed'
+export type Say = Guard | 'waking' | 'offline' | 'unsent' | 'lost' | 'locked' | 'noResume' | 'micReady' | 'noMic' | 'unheard' | 'noWords' | 'voiceFailed'
 
 export interface QuickNote {
   say: Say | 'paused'

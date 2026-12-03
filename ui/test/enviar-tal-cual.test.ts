@@ -189,22 +189,24 @@ async function chat(t: TestContext, before: () => void = () => {}) {
   return { host, field, write, form, hers }
 }
 
-test('typing replaces the microphone toggle with a separate submit button for VoiceOver', async t => {
+test('typing keeps dictation available beside a separate submit button for VoiceOver', async t => {
   const { field, host } = await chat(t)
   const control = () => host.querySelector('.composer-go button')!
   const mic = control()
   assert.equal(mic.getAttribute('aria-pressed'), 'false')
   typeInto(field, 'Hola, Faro')
   await settle()
-  const send = control()
+  const send = host.querySelector('.composer-go button[type="submit"]')!
   // WebKit can retain the old accessibility role when React reuses the same DOM button.
   assert.ok(send !== mic)
+  assert.equal(control(), mic)
   assert.equal(send.getAttribute('type'), 'submit')
   assert.equal(send.getAttribute('aria-label'), 'Enviar')
   assert.equal(send.hasAttribute('aria-pressed'), false)
   typeInto(field, '')
   await settle()
-  assert.ok(control() !== send)
+  assert.equal(host.querySelector('.composer-go button[type="submit"]'), null)
+  assert.equal(control(), mic)
   assert.equal(control().getAttribute('aria-pressed'), 'false')
 })
 

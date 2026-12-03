@@ -55,7 +55,7 @@
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Faro se conecta directamente con tu Mac en esta red para ir más rápido y en privado.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Faro escucha tus notas de voz solo mientras mantienes pulsado el micrófono.</string>
+	<string>Faro usa el micrófono para dictar. Toca de nuevo o suelta el botón para terminar y revisar el texto.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

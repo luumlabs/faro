@@ -1,4 +1,5 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import { sendsOnKey } from '../components/chat/composer-keys.ts'
 import { clearDraft, migrateTrunkDraft, readDraft, writeDraft } from '../api/drafts.ts'
 import { ownWords } from '../api/failed.ts'
@@ -6,7 +7,9 @@ import { haptic, mobileLayout, platform } from '../api/platform.ts'
 import { Recorder, stopSpeaking, transcribe } from '../api/voice.ts'
 import { ACCEPT, FILE_LIMIT, FILE_MAX_BYTES, IMAGE_LIMIT, pickAttachments, type DocKind, type Refusal } from '../components/chat/attach.ts'
 import { addPointed, type Pointed } from '../components/chat/refs.ts'
-import { composerFace, type VoicePhase } from '../components/chat/turn.ts'
+import { composerFace, editedDictation, withDictation, type VoicePhase } from '../components/chat/turn.ts'
+import { useDictationButton } from '../components/useDictationButton.ts'
+import { guardOf } from '../components/private-input.ts'
 import { dictate, KeptTake, type Take } from '../components/take.ts'
 import { t } from '../i18n/index.ts'
 import { Icon } from '../ui/Icon.tsx'
@@ -26,7 +29,7 @@ import { codePlace } from '../api/codes.ts'
  *  - «+» attaches pictures (up to six) and documents (up to five: PDF, Word, Excel, text…), also pasted or dropped:
  *    small thumbnails and calm chips until they are sent.
  *  - With nothing written, the round button is the microphone: hold it to talk and let go, or tap it, talk, and tap
- *    again. What she said is written down by the Mac and sent. If the microphone cannot start, one sentence says so.
+ *    again. What she said waits in the draft until she sends it. If the microphone cannot start, one sentence says so.
  *  - While Faro works, «Detener» stands beside it; what she sends meanwhile waits its turn (the thread shows it).
  *  - What she points to (cards she picked, words she selected: chat/Tray.tsx) waits in it as chips, and leaves with
  *    her words; a message of chips alone is a message. They are not kept in her draft: they go with the conversation.
@@ -87,8 +90,6 @@ const REFUSED: Record<Refusal, Parameters<typeof t>[0]> = {
 }
 /** What each refusal's sentence needs to name its limit. */
 const refusalVars = (why: Refusal) => (why === 'count' ? { n: IMAGE_LIMIT } : why === 'docCount' ? { n: FILE_LIMIT } : why === 'docSize' ? { mb: FILE_MAX_BYTES / 1_000_000 } : undefined)
-/** Held this long, the microphone is «hold to talk»; let go sooner and it keeps listening until tapped again. */
-const HOLD_MS = 450
 
 /** A file's bytes as base64. */
 function readBase64(file: File): Promise<string> {
@@ -143,8 +144,12 @@ export const Composer = forwardRef<
   const field = useRef<HTMLTextAreaElement>(null)
   const files = useRef<HTMLInputElement>(null)
   const meter = useRef<HTMLSpanElement>(null)
+  const microphone = useRef<HTMLButtonElement>(null)
   const recorder = useRef<Recorder | null>(null)
-  const downAt = useRef(0)
+  const voiceRequest = useRef(0)
+  const spoken = useRef<[number, number][]>([])
+  const draftText = useRef(text)
+  draftText.current = text
   const conversation = useRef(conversationId)
   conversation.current = conversationId
   const draftView = useRef(viewKey)
@@ -162,6 +167,7 @@ export const Composer = forwardRef<
     // Keep its selection and attachments; the real recipient still controls draft privacy.
     const restored = conversationId ? readDraft(viewKey, incognito, conversationId) : ''
     if (sameView && !incognito && !locked) return
+    spoken.current = []
     setText(restored)
     setImages([])
     setDocs([])
@@ -178,6 +184,7 @@ export const Composer = forwardRef<
 
   useEffect(() => {
     return () => {
+      voiceRequest.current++
       recorder.current?.cancel()
       recorder.current = null
       setVoice('idle')
@@ -187,7 +194,7 @@ export const Composer = forwardRef<
       clearTimeout(sentTimer.current)
       setSentPulse(false)
     }
-  }, [viewKey, incognito])
+  }, [conversationId, viewKey, incognito, locked])
 
   // The audio waits only as long as the line that offers the retry is on screen.
   useEffect(() => {
@@ -204,10 +211,34 @@ export const Composer = forwardRef<
     el.style.height = `${el.scrollHeight}px`
   }, [text, voice])
 
+  useLayoutEffect(() => {
+    const el = field.current
+    if (!el) return
+    let selected: { before: string; range: [number, number] } | undefined
+    const remember = () => {
+      selected = el.selectionEnd > el.selectionStart ? { before: el.value, range: [el.selectionStart, el.selectionEnd] } : undefined
+    }
+    const applied = () => {
+      if (selected) {
+        spoken.current = editedDictation(selected.before, el.value, spoken.current, selected.range)
+        draftText.current = el.value
+        selected = undefined
+      }
+    }
+    // WKWebView exposes the selection to beforeinput, paste and cut. After input, React only sees the new value.
+    for (const e of ['beforeinput', 'paste', 'cut']) el.addEventListener(e, remember)
+    el.addEventListener('input', applied)
+    return () => {
+      for (const e of ['beforeinput', 'paste', 'cut']) el.removeEventListener(e, remember)
+      el.removeEventListener('input', applied)
+    }
+  }, [voice, viewKey])
+
   useImperativeHandle(
     ref,
     () => ({
       fill: (value) => {
+        spoken.current = []
         setText(value)
         writeDraft(draftView.current, hidden.current, value, conversation.current)
         requestAnimationFrame(() => {
@@ -220,6 +251,7 @@ export const Composer = forwardRef<
       quote: (value) => {
         const el = field.current
         const next = el?.value.trim() ? `${value}${el.value}` : value
+        spoken.current = editedDictation(draftText.current, next, spoken.current)
         setText(next)
         writeDraft(draftView.current, hidden.current, next, conversation.current)
         requestAnimationFrame(() => {
@@ -246,6 +278,8 @@ export const Composer = forwardRef<
   )
 
   const change = (value: string) => {
+    spoken.current = editedDictation(draftText.current, value, spoken.current)
+    draftText.current = value
     setText(value)
     setNote('')
     // (A password or a key is never kept: writeDraft drops it by itself. Nor is a code something waits for.)
@@ -284,11 +318,15 @@ export const Composer = forwardRef<
   const face = composerFace({ running, hasContent, voice, phone: mobileLayout })
 
   const send = async () => {
-    const value = text.trim()
-    if (disabled || (!value && !images.length && !docs.length && !pointed.length)) return
+    const before = draftText.current
+    const value = before.trim()
+    if (disabled || voice !== 'idle' || (!value && !images.length && !docs.length && !pointed.length)) return
     const shots = images
     const papers = docs
     const refs = pointed
+    const dictation = spoken.current
+    draftText.current = ''
+    spoken.current = []
     setText('')
     setImages([])
     setDocs([])
@@ -302,14 +340,18 @@ export const Composer = forwardRef<
     let ok = false
     try {
       // A code goes to the wait the line above the field named, and to no other that took its place meanwhile.
-      ok = await onSend({ text: value, images: shots.map(({ mime, data, preview }) => ({ mime, data, preview })), files: papers, ...(refs.length ? { refs } : {}), ...(codeTo && waiting ? { codeWait: waiting.id } : {}) }, false)
+      ok = await onSend({ text: value, images: shots.map(({ mime, data, preview }) => ({ mime, data, preview })), files: papers, ...(refs.length ? { refs } : {}), ...(codeTo && waiting ? { codeWait: waiting.id } : {}) }, dictation.length > 0 && !secret && !codeTo)
     } catch {
       ok = false
     }
     // It could not even be handed over: her words go back where they were — unless she is somewhere else by now,
     // has started writing again, or they are a secret (those never return to a field).
     if (!ok && draftView.current === viewKey && conversation.current === conversationId && !isVaultSecretText(value) && !codeTo) {
-      setText((now) => now || value)
+      if (!draftText.current) {
+        spoken.current = dictation
+        draftText.current = before
+        setText(before)
+      }
       setImages((now) => (now.length ? now : shots))
       setDocs((now) => (now.length ? now : papers))
       setPointed((now) => (now.length ? now : refs))
@@ -319,10 +361,27 @@ export const Composer = forwardRef<
   // ── The voice ──
 
   const cancelVoice = useCallback(() => {
+    voiceRequest.current++
     recorder.current?.cancel()
     recorder.current = null
     setVoice('idle')
   }, [])
+
+  const cancelFromControl = useCallback(() => {
+    // The microphone becomes focusable again after an in-flight transcription is cancelled.
+    flushSync(cancelVoice)
+    microphone.current?.focus({ preventScroll: true })
+  }, [cancelVoice])
+
+  useEffect(() => {
+    const hidden = () => { if (document.hidden) cancelVoice() }
+    document.addEventListener('visibilitychange', hidden)
+    window.addEventListener('pagehide', cancelVoice)
+    return () => {
+      document.removeEventListener('visibilitychange', hidden)
+      window.removeEventListener('pagehide', cancelVoice)
+    }
+  }, [cancelVoice])
 
   const startVoice = async () => {
     if (recorder.current || disabled) return
@@ -332,20 +391,25 @@ export const Composer = forwardRef<
     kept.current.drop()
     const r = new Recorder()
     recorder.current = r
-    setVoice('recording')
+    setVoice('opening')
     void haptic('medium')
     try {
-      await r.start(
+      const result = await r.start(
         (level) => meter.current?.style.setProperty('--level', String(Math.min(1, level * 6))),
-        // The longest take: it ends and is sent as if she had stopped it.
+        // A full take becomes an editable draft, just like one stopped by hand.
         () => recorder.current === r && void finishVoice(),
+        () => { if (recorder.current === r) cancelVoice() },
       )
-    } catch {
-      if (recorder.current === r) {
+      if (result === 'permission-granted' && recorder.current === r) {
         recorder.current = null
         setVoice('idle')
-      }
+        setNote(t('chat.microfonoListo'))
+      } else if (recorder.current === r) setVoice('recording')
+    } catch {
       r.cancel()
+      if (recorder.current !== r) return
+      recorder.current = null
+      setVoice('idle')
       setNote(t('chat.sinMicrofono'))
     }
   }
@@ -366,9 +430,11 @@ export const Composer = forwardRef<
   /** Writes a take down: the first time, or again after a failure (a failed upload keeps its audio for that). */
   const writeDown = async (take: Take) => {
     const where = conversationId
+    const request = ++voiceRequest.current
+    const here = () => conversation.current === where && voiceRequest.current === request
     setVoice('transcribing')
     try {
-      const done = await dictate(kept.current, take, where, transcribe, () => conversation.current === where)
+      const done = await dictate(kept.current, take, where, transcribe, here)
       if ('gone' in done) return
       if ('failed' in done) {
         const why = ownWords(done.failed, 'chat.noPudeEscribirLoQueDijiste')
@@ -377,12 +443,22 @@ export const Composer = forwardRef<
         return
       }
       const said = done.said.replace(/\s+/g, ' ').trim()
-      if (!said) setNote(t('chat.noTeEntendi'))
-      else await onSend({ text: said, images: [], files: [] }, true)
+      const next = withDictation(draftText.current, said)
+      if (!next) setNote(t('chat.noTeEntendi'))
+      else if (guardOf(said) || guardOf(next)) setNote(t('chat.dictadoPrivado'))
+      else {
+        change(next)
+        spoken.current.push([next.length - said.length, next.length])
+        requestAnimationFrame(() => {
+          if (!here()) return
+          field.current?.focus({ preventScroll: true })
+          field.current?.setSelectionRange(next.length, next.length)
+        })
+      }
     } catch (e) {
-      if (conversation.current === where) setNote(ownWords(e, 'chat.noPudeEscribirLoQueDijiste'))
+      if (here()) setNote(ownWords(e, 'chat.noPudeEscribirLoQueDijiste'))
     } finally {
-      if (conversation.current === where) setVoice('idle')
+      if (here()) setVoice('idle')
     }
   }
 
@@ -399,39 +475,18 @@ export const Composer = forwardRef<
   }
 
   useEffect(() => {
-    if (voice !== 'recording') return
+    if (voice === 'idle') return
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
       e.preventDefault()
       e.stopPropagation()
-      cancelVoice()
+      cancelFromControl()
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [voice, cancelVoice])
+  }, [voice, cancelFromControl])
 
-  const micDown = (e: React.PointerEvent) => {
-    if (e.button !== 0 || voice !== 'idle') return
-    downAt.current = performance.now()
-    // The release counts wherever the finger ends up.
-    try {
-      e.currentTarget.setPointerCapture(e.pointerId)
-    } catch {}
-    void startVoice()
-  }
-  const micUp = () => {
-    // Held: letting go ends it. A tap leaves it listening until the next tap.
-    if (voice === 'recording' && downAt.current && performance.now() - downAt.current > HOLD_MS) void finishVoice()
-  }
-  const micClick = (e: React.MouseEvent) => {
-    // The click that ends the press that started it is not a second tap.
-    if (e.detail !== 0 && performance.now() - downAt.current < HOLD_MS + 60) return
-    if (voice === 'idle') {
-      // From the keyboard (↩ or Space on the button): tap to talk, the same key again to send.
-      downAt.current = 0
-      void startVoice()
-    } else if (voice === 'recording') void finishVoice()
-  }
+  const mic = useDictationButton(voice, startVoice, finishVoice, cancelVoice, () => recorder.current?.awaitingPermission === true)
 
   const placeholder = locked ? t('choiceCard.respuestaPrivada') : running ? t('chat.anadeAlgo') : t('chat.escribeleA', { name: agentName })
 
@@ -504,12 +559,10 @@ export const Composer = forwardRef<
             <button type="button" className="round" aria-label={t('chat.adjuntar')} title={t('chat.adjuntar')} disabled={disabled || (images.length >= IMAGE_LIMIT && docs.length >= FILE_LIMIT)} onClick={() => files.current?.click()}>
               <AnswerArt act="attach" size={22} />
             </button>
-          ) : voice === 'recording' ? (
-            <button type="button" className="round" aria-label={t('chat.cancelar')} title={t('chat.cancelar')} onClick={cancelVoice}>
+          ) : (
+            <button type="button" className="round" aria-label={t('chat.cancelar')} title={t('chat.cancelar')} onClick={cancelFromControl}>
               <Icon name="close" />
             </button>
-          ) : (
-            <span className="round-gap" />
           )}
           <input
             ref={files}
@@ -525,8 +578,8 @@ export const Composer = forwardRef<
           />
           {face.voiceBar ? (
             <div className="voice" role="status">
-              <span ref={meter} className="voice-meter" aria-hidden="true" />
-              {voice === 'recording' ? t('chat.teEscucho') : t('chat.escribiendoLoQueDijiste')}
+              <span ref={meter} className="voice-meter" data-recording={voice === 'recording' || undefined} aria-hidden="true" />
+              {voice === 'opening' ? t('chat.abriendoMicrofono') : voice === 'recording' ? t('chat.teEscucho') : t('chat.escribiendoLoQueDijiste')}
             </div>
           ) : (
             <textarea
@@ -563,25 +616,23 @@ export const Composer = forwardRef<
                 <AnswerArt act="stop" size={18} />
               </button>
             )}
-            {face.go === 'send' ? (
+            <button
+              key="microphone"
+              ref={microphone}
+              type="button"
+              className={`round${voice === 'recording' ? ' dictation-finish' : ''}`}
+              aria-label={voice === 'recording' ? t('quick.terminarDictado') : t('chat.hablar')}
+              title={voice === 'recording' ? t('quick.terminarDictado') : t('chat.hablarComo')}
+              aria-pressed={voice === 'recording'}
+              disabled={disabled || voice === 'transcribing'}
+              {...mic}
+              onContextMenu={e => e.preventDefault()}
+            >
+              {voice === 'recording' ? t('chat.finDictado') : <AnswerArt act="speak" size={22} />}
+            </button>
+            {face.go === 'send' && (
               <button key="send" type="submit" className="round send" aria-label={t('chat.enviar')} title={t('chat.enviar')} disabled={disabled}>
                 <AnswerArt act="send" size={22} />
-              </button>
-            ) : (
-              <button
-                key="microphone"
-                type="button"
-                className={`round${voice === 'recording' ? ' send' : ''}`}
-                aria-label={voice === 'recording' ? t('chat.terminarYEnviar') : t('chat.hablar')}
-                title={voice === 'recording' ? t('chat.terminarYEnviar') : t('chat.hablarComo')}
-                aria-pressed={voice === 'recording'}
-                disabled={disabled || voice === 'transcribing'}
-                onPointerDown={micDown}
-                onPointerUp={micUp}
-                onPointerCancel={micUp}
-                onClick={micClick}
-              >
-                {voice === 'recording' ? <Icon name="check" /> : <AnswerArt act="speak" size={22} />}
               </button>
             )}
           </div>

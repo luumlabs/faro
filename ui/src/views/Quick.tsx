@@ -1,10 +1,12 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type RefObject } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
+import { flushSync } from 'react-dom'
 import { setPaused } from '../ajustes/acts.ts'
 import { protectsConversation } from '../api/ask-policy.ts'
 import { loadAsks, pendingNow } from '../api/asks.ts'
 import { FaroClient } from '../api/client.ts'
 import { resolveConnection } from '../api/platform.ts'
 import { api, attachClient, dropLocal, getState, hasClient, loadMessages, needsLoad, sendRoutedMessage, setState, useStore } from '../api/store.ts'
+import { useDictationButton } from '../components/useDictationButton.ts'
 import { Recorder, transcribe } from '../api/voice.ts'
 import { Lighthouse } from '../art/Lighthouse.tsx'
 import { useFollowEnd } from '../chat/follow.ts'
@@ -52,8 +54,6 @@ interface Turn {
 }
 
 const bridge = () => window.faroDesktop
-/** Mantenido este tiempo, el micrófono es «mantén para hablar»; soltado antes, escucha hasta el siguiente toque. */
-const HOLD_MS = 450
 const NO_LINE: LineNow = { key: '', text: '', state: 'note' }
 
 const SAYS: Record<Exclude<Say, 'voiceFailed'> | 'paused', Key> = {
@@ -65,6 +65,7 @@ const SAYS: Record<Exclude<Say, 'voiceFailed'> | 'paused', Key> = {
   lost: 'quick.noSeEnvioYNoQueda',
   locked: 'quick.bloqueada',
   noResume: 'quick.noPudeReanudar',
+  micReady: 'chat.microfonoListo',
   noMic: 'chat.sinMicrofono',
   unheard: 'chat.noTeOi',
   noWords: 'chat.noTeEntendi',
@@ -124,7 +125,6 @@ export function Quick() {
   const kept = useRef(new KeptTake())
   /** Cada dictado tiene su número: lo que llega de uno que ya se dejó no toca la línea. */
   const take = useRef(0)
-  const downAt = useRef(0)
   const busy = useRef(false)
   /** Cuándo dejó Faro de trabajar en lo que hay en pantalla. */
   const quiet = useRef(Date.now())
@@ -203,6 +203,12 @@ export function Quick() {
     setVoice('idle')
   }
 
+  const cancelFromControl = () => {
+    // The panel keeps the same field mounted, hidden until the cancellation is committed.
+    flushSync(cancelVoice)
+    field.current?.focus({ preventScroll: true })
+  }
+
   const hide = () => {
     cancelVoice()
     wipe()
@@ -218,8 +224,8 @@ export function Quick() {
   }
 
   // Lo último de cada cosa, para lo que escucha desde fuera del dibujo (la app, el teclado, el foco).
-  const latest = useRef({ turn, running, waitsOnHer, offline, hide, cancelVoice, wipe, openInFaro, connect })
-  latest.current = { turn, running, waitsOnHer, offline, hide, cancelVoice, wipe, openInFaro, connect }
+  const latest = useRef({ turn, running, waitsOnHer, offline, hide, voice, cancelVoice, cancelFromControl, wipe, openInFaro, connect })
+  latest.current = { turn, running, waitsOnHer, offline, hide, voice, cancelVoice, cancelFromControl, wipe, openInFaro, connect }
   const onOpen = useCallback(() => latest.current.openInFaro(), [])
 
   useEffect(
@@ -247,7 +253,7 @@ export function Quick() {
       if (e.key !== 'Escape') return
       // Esc esconde el panel desde cualquier parte de él; mientras dicta, solo deja de escuchar.
       e.preventDefault()
-      if (recorder.current) latest.current.cancelVoice()
+      if (latest.current.voice !== 'idle') latest.current.cancelFromControl()
       else latest.current.hide()
     }
     // Sin el foco, la app lo esconde: el micrófono se apaga y lo que estaba a medio escribir no se queda.
@@ -374,13 +380,19 @@ export function Quick() {
     setSaid(null)
     const r = new Recorder()
     recorder.current = r
-    setVoice('recording')
+    setVoice('opening')
     try {
-      await r.start(
+      const result = await r.start(
         (level) => meter.current?.style.setProperty('--level', String(Math.min(1, level * 6))),
         // The longest take: it ends and is written out as if she had stopped it (a tap leaves it listening until the next).
         () => recorder.current === r && void finishVoice(),
+        () => { if (recorder.current === r) cancelVoice() },
       )
+      if (result === 'permission-granted' && recorder.current === r) {
+        recorder.current = null
+        setVoice('idle')
+        tell('micReady')
+      } else if (recorder.current === r) setVoice('recording')
     } catch {
       r.cancel()
       // Si ya lo había dejado (Esc, el panel escondido), no hay nada que decir.
@@ -416,11 +428,11 @@ export function Quick() {
       const el = field.current
       // Lo dictado espera en la línea, detrás de lo que ya había: ↩ lo envía, nunca la voz por sí sola.
       const next = withDictation(el?.value ?? '', done.said)
-      const secret = next === null ? null : guardOf(next)
+      const secret = next === null ? null : guardOf(done.said) || guardOf(next)
       if (next === null) tell('noWords')
       else if (secret) {
-        // Un secreto dictado tampoco se queda en la línea.
-        wipe()
+        // No introducir lo dictado ni borrar el borrador previo que se pueda conservar.
+        if (guardOf(el?.value ?? '')) wipe()
         tell(secret)
       } else if (el) {
         el.value = next
@@ -454,6 +466,12 @@ export function Quick() {
   // devuelve el audio desde donde se dijo, así que no se ofrece desde otra parte.
   useEffect(() => {
     if (!kept.current.heldIn(cid)) kept.current.drop()
+    return () => {
+      take.current++
+      recorder.current?.cancel()
+      recorder.current = null
+      setVoice('idle')
+    }
   }, [cid])
 
   // Al volver de la voz, el cursor está otra vez en la línea, al final de lo que hay.
@@ -464,27 +482,7 @@ export function Quick() {
     el.setSelectionRange(el.value.length, el.value.length)
   }, [voice])
 
-  const micDown = (e: PointerEvent<HTMLButtonElement>) => {
-    if (e.button !== 0 || voice !== 'idle') return
-    downAt.current = performance.now()
-    // Soltar cuenta donde sea que acabe el puntero.
-    try {
-      e.currentTarget.setPointerCapture(e.pointerId)
-    } catch {}
-    void startVoice()
-  }
-  const micUp = () => {
-    // Mantenido: soltar termina. Un toque lo deja escuchando hasta el siguiente.
-    if (voice === 'recording' && downAt.current && performance.now() - downAt.current > HOLD_MS) void finishVoice()
-  }
-  const micClick = (e: MouseEvent) => {
-    // El clic que cierra la pulsación que lo encendió no es un segundo toque.
-    if (e.detail !== 0 && performance.now() - downAt.current < HOLD_MS + 60) return
-    if (voice === 'idle') {
-      downAt.current = 0
-      void startVoice()
-    } else if (voice === 'recording') void finishVoice()
-  }
+  const mic = useDictationButton(voice, startVoice, finishVoice, cancelVoice, () => recorder.current?.awaitingPermission === true)
 
   // ── Lo que se ve ──
 
@@ -517,11 +515,14 @@ export function Quick() {
           />
           {voice !== 'idle' && (
             <p className="quick-voice" role="status">
-              <span ref={meter} className="quick-meter" aria-hidden="true" />
-              {voice === 'recording' ? t('chat.teEscucho') : t('chat.escribiendoLoQueDijiste')}
+              <span ref={meter} className="quick-meter" data-recording={voice === 'recording' || undefined} aria-hidden="true" />
+              {voice === 'opening' ? t('chat.abriendoMicrofono') : voice === 'recording' ? t('chat.teEscucho') : t('chat.escribiendoLoQueDijiste')}
             </p>
           )}
         </div>
+        {voice !== 'idle' && <button type="button" className="quick-mic quick-cancel" onClick={cancelFromControl} aria-label={t('chat.cancelar')} title={t('chat.cancelar')}>
+          <Icon name="close" size={18} />
+        </button>}
         <button
           type="button"
           className="quick-mic"
@@ -529,13 +530,10 @@ export function Quick() {
           title={voice === 'recording' ? t('quick.terminarDictado') : t('quick.dictarComo')}
           aria-pressed={voice === 'recording'}
           disabled={voice === 'transcribing'}
-          onPointerDown={micDown}
-          onPointerUp={micUp}
-          onPointerCancel={micUp}
-          onClick={micClick}
+          {...mic}
           onContextMenu={(e) => e.preventDefault()}
         >
-          <Icon name={voice === 'recording' ? 'check' : 'mic'} size={18} />
+          {voice === 'recording' ? t('chat.finDictado') : <Icon name="mic" size={18} />}
         </button>
       </div>
 

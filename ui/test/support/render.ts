@@ -39,7 +39,7 @@ function standIns(stands: Record<string, string>): Plugin {
     name: 'stand-ins',
     setup(b) {
       // Any import that ends in one of the replaced files (whatever the relative path that reaches it).
-      b.onResolve({ filter: /\/api\/(platform|store|asks)(\.ts)?$/ }, (args) => {
+      b.onResolve({ filter: /\/api\/(platform|store|asks|voice)(\.ts)?$/ }, (args) => {
         const hit = names.find((n) => args.path.endsWith(n) || `${args.path}.ts`.endsWith(n))
         return hit ? { path: hit, namespace: 'stand-in' } : undefined
       })

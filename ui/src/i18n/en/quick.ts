@@ -23,7 +23,7 @@ export default {
   hayMas: 'There’s more to see; it’s in Faro.',
   dictar: 'Dictate',
   dictarComo: 'Hold to talk, or tap, talk and tap again',
-  terminarDictado: 'Finish dictating',
+  terminarDictado: 'Done, finish dictating',
   porPermiso: 'I’m not allowed to from here.',
   porCambio: 'The conversation changed meanwhile.',
   porDemasiado: 'That is too much at once.',

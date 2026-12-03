@@ -4,5 +4,5 @@
   <key>CFBundleIdentifier</key><string>com.faro.voice</string>
   <key>CFBundleName</key><string>Faro Voz</string>
   <key>NSSpeechRecognitionUsageDescription</key><string>Faro convierte tus notas de voz en texto aquí mismo, en tu Mac.</string>
-  <key>NSMicrophoneUsageDescription</key><string>Faro escucha tus notas de voz cuando mantienes pulsado el micrófono.</string>
+  <key>NSMicrophoneUsageDescription</key><string>Faro usa el micrófono para dictar. Toca de nuevo o suelta el botón para terminar y revisar el texto.</string>
 </dict></plist>

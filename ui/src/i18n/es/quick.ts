@@ -23,7 +23,7 @@ export default {
   hayMas: 'Hay algo más que ver; está en Faro.',
   dictar: 'Dictar',
   dictarComo: 'Mantén pulsado para hablar, o toca, habla y vuelve a tocar',
-  terminarDictado: 'Terminar de dictar',
+  terminarDictado: 'Listo, terminar de dictar',
   porPermiso: 'No tengo permiso desde aquí.',
   porCambio: 'La conversación cambió mientras tanto.',
   porDemasiado: 'Es demasiado de una vez.',

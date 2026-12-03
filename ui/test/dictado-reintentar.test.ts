@@ -127,7 +127,7 @@ test('the audio stays in memory: no storage, no file, no network is touched whil
 test('the composer and the panel offer the retry beside the failure line, and let the audio go when it is not on offer', () => {
   const composer = read('chat/Composer.tsx')
   // The failure goes through dictate(): a failed upload is kept; the retry takes it out and writes it down again.
-  assert.match(composer, /dictate\(kept\.current, take, where, transcribe, \(\) => conversation\.current === where\)/)
+  assert.match(composer, /dictate\(kept\.current, take, where, transcribe, here\)/)
   assert.match(composer, /const again = kept\.current\.takeOut\(conversationId\)\n\s+setNote\(''\)\n\s+if \(again\) void writeDown\(again\)/)
   // Beside the failure line only (the line the retry belongs to), with a retry and a discard, named in both languages.
   assert.match(composer, /note !== '' && note === retryNote && voice === 'idle' &&/)
@@ -147,7 +147,7 @@ test('the composer and the panel offer the retry beside the failure line, and le
   assert.match(quick, /onClick=\{discardVoice\}>\n\s+\{t\('chat\.descartarDictado'\)\}/)
   // The panel lets it go with the line: hiding it, a new sentence, opening Faro and a new take all clear `said`.
   assert.match(quick, /if \(said\?\.say !== 'voiceFailed'\) kept\.current\.drop\(\)/)
-  assert.match(quick, /if \(!kept\.current\.heldIn\(cid\)\) kept\.current\.drop\(\)\n\s+\}, \[cid\]\)/)
+  assert.match(quick, /if \(!kept\.current\.heldIn\(cid\)\) kept\.current\.drop\(\)/)
 
   for (const lang of ['es', 'en']) assert.match(read(`i18n/${lang}/chat.ts`), /\n  reintentarDictado: '[^']+',\n  descartarDictado: '[^']+',\n/, lang)
   // The mark is drawn (ui/Icon.tsx), not a word.

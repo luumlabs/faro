@@ -410,9 +410,7 @@ test('a take with no words in it is nothing said: a lone «.» is never sent as 
   const breath = { ready: () => true, transcribe: async () => ({ text: '.', lang: 'en' }) }
   const m = new Media({ setting: (key: string, fallback: unknown) => (key === 'voice' ? settings : fallback) } as any, { list: () => [] } as any, () => breath)
   assert.equal(await m.transcribe(Buffer.from('RIFF take'), 'audio/wav'), '')
-  // What the chat does with nothing: it says so and sends no message (ui/src/chat/Composer.tsx finishVoice).
-  const composer = readFileSync(new URL('../../ui/src/chat/Composer.tsx', import.meta.url), 'utf8')
-  assert.match(composer, /if \(!said\) setNote\(t\('chat\.noTeEntendi'\)\)\n\s+else await onSend\(/)
+  // ui/test/dictado-compositor.test.ts drives the actual composer with a punctuation-only result.
 })
 
 // ── The second model: Spanish and English ──

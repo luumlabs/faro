@@ -171,6 +171,7 @@ export async function dictate(keeper: KeptTake, take: Take, where: string | unde
     keeper.keep(take, where)
     return { failed }
   }
+  if (!here()) return { gone: true }
   keeper.drop()
-  return here() ? { said } : { gone: true }
+  return { said }
 }

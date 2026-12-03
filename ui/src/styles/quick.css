@@ -93,14 +93,9 @@
   color: var(--ink-soft);
   animation: appear var(--calm) var(--ease) both;
 }
-.quick-meter {
-  flex: none;
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--lamp);
-  transform: scale(calc(0.8 + var(--level, 0) * 1.1));
-  transition: transform var(--quick) var(--ease);
+.quick-bar:has(.quick-cancel) {
+  grid-template-columns: 60px minmax(0, 1fr) 36px auto;
+  column-gap: 8px;
 }
 .quick-mic {
   width: 36px;

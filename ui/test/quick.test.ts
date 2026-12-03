@@ -377,7 +377,7 @@ test('one way of sending: the store’s, after the secret check; a failed one is
   assert.match(send, /protectsConversation\(/, 'a question that takes only its buttons is respected')
   assert.match(send, /dropLocal\(/)
   // What was dictated passes the same check before it may wait in the line.
-  const voice = code.slice(code.indexOf('const finishVoice'), code.indexOf('const micDown'))
+  const voice = code.slice(code.indexOf('const finishVoice'), code.indexOf('const mic = useDictationButton'))
   assert.match(voice, /guardOf\(next\)/)
   assert.doesNotMatch(voice, /sendMessage|send\(\)/, 'the voice never sends by itself')
 })

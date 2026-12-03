@@ -83,7 +83,7 @@ for folder in Desktop Documents Downloads; do
   $PLIST -c "Add :NS${folder}FolderUsageDescription string 'Faro abre o guarda aquí un archivo solo cuando se lo pides.'" "$INFO"
 done
 $PLIST -c "Delete :NSMicrophoneUsageDescription" "$INFO" 2>/dev/null || true
-$PLIST -c "Add :NSMicrophoneUsageDescription string 'Faro escucha tus notas de voz solo mientras mantienes pulsado el micrófono.'" "$INFO"
+$PLIST -c "Add :NSMicrophoneUsageDescription string 'Faro usa el micrófono para dictar. Toca de nuevo o suelta el botón para terminar y revisar el texto.'" "$INFO"
 $PLIST -c "Add :NSSpeechRecognitionUsageDescription string 'Faro convierte tus notas de voz en texto aquí mismo, en tu Mac.'" "$INFO" 2>/dev/null || true
 $PLIST -c "Delete :NSCameraUsageDescription" "$INFO" 2>/dev/null || true
 
@@ -97,7 +97,7 @@ write_strings() { # $1 lproj, then key=value pairs
 ES=(
   "NSCalendarsFullAccessUsageDescription=Faro importa citas de Apple a su calendario interno. Sólo cambia el calendario de Apple cuando lo pides y apruebas expresamente."
   "NSAppleEventsUsageDescription=Faro usa Automatización para que tus agentes trabajen con Calendario, Recordatorios y Mensajes cuando se lo pides."
-  "NSMicrophoneUsageDescription=Faro escucha tus notas de voz solo mientras mantienes pulsado el micrófono."
+  "NSMicrophoneUsageDescription=Faro usa el micrófono para dictar. Toca de nuevo o suelta el botón para terminar y revisar el texto."
   "NSSpeechRecognitionUsageDescription=Faro convierte tus notas de voz en texto aquí mismo, en tu Mac."
   "NSDesktopFolderUsageDescription=Faro abre o guarda aquí un archivo solo cuando se lo pides."
   "NSDocumentsFolderUsageDescription=Faro abre o guarda aquí un archivo solo cuando se lo pides."
@@ -106,7 +106,7 @@ ES=(
 EN=(
   "NSCalendarsFullAccessUsageDescription=Faro imports Apple appointments into its own calendar. It changes Apple Calendar only when you explicitly request and approve it."
   "NSAppleEventsUsageDescription=Faro uses Automation so your agents can work with Calendar, Reminders and Messages when you ask them to."
-  "NSMicrophoneUsageDescription=Faro listens to your voice notes only while you hold the microphone."
+  "NSMicrophoneUsageDescription=Faro uses the microphone for dictation. Tap again or release the button to finish and review your text."
   "NSSpeechRecognitionUsageDescription=Faro turns your voice notes into text right here, on your Mac."
   "NSDesktopFolderUsageDescription=Faro opens or saves a file here only when you ask it to."
   "NSDocumentsFolderUsageDescription=Faro opens or saves a file here only when you ask it to."

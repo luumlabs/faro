@@ -1,6 +1,7 @@
 import type { Message } from '../../api/store'
 import { t as tx } from '../../i18n/index.ts'
 import { herWord, isMaskedCode } from '../../../../shared/her-words.ts'
+import { spoken } from '../../../../shared/dictation.ts'
 
 /*
  * One turn of the chat, as rules with no screen in them (docs/auditoria-ui/plan.md, D3): what her messages are and
@@ -248,7 +249,7 @@ export const showsClock = (ms: number) => ms >= 10_000
 
 // ── The composer ─────────────────────────────────────────────────────────────────────────────────────────────
 
-export type VoicePhase = 'idle' | 'recording' | 'transcribing'
+export type VoicePhase = 'idle' | 'opening' | 'recording' | 'transcribing'
 
 export interface ComposerFace {
   /** «Detener» stands next to the other button (Mac) or where «+» was (iPhone). */
@@ -280,9 +281,32 @@ export function composerFace({ running, hasContent, voice, phone }: { running: b
  * replacing it. Nothing heard leaves the field as it was (null).
  */
 export function withDictation(prev: string, said: string): string | null {
-  const heard = said.replace(/\s+/g, ' ').trim()
+  const heard = spoken(said).replace(/\s+/g, ' ')
   if (!heard) return null
   return prev.trim() ? `${prev.trimEnd()} ${heard}` : heard
+}
+
+/** Move the surviving pieces of dictated text across a field edit. Replacing every piece makes it a typed draft. */
+export function editedDictation(before: string, after: string, spans: [number, number][], selection?: [number, number]): [number, number][] {
+  if (spans.length === 0) return spans
+  let left = 0
+  let right = 0
+  if (selection && selection[0] < selection[1] && after.startsWith(before.slice(0, selection[0])) && after.endsWith(before.slice(selection[1])) && after.length >= selection[0] + before.length - selection[1]) {
+    // A paste over a selection replaces its words even when the inserted text begins or ends identically.
+    left = selection[0]
+    right = before.length - selection[1]
+  } else {
+    if (before === after) return spans
+    while (left < before.length && left < after.length && before[left] === after[left]) left++
+    while (right < before.length - left && right < after.length - left && before[before.length - 1 - right] === after[after.length - 1 - right]) right++
+  }
+  const shift = after.length - before.length
+  const keep: [number, number][] = []
+  for (const [a, b] of spans) {
+    if (a < left) keep.push([a, Math.min(left, b)])
+    if (b > before.length - right) keep.push([Math.max(a, before.length - right) + shift, b + shift])
+  }
+  return keep.filter(([a, b]) => after.slice(a, b).trim())
 }
 
 /**

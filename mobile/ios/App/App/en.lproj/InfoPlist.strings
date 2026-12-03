@@ -2,5 +2,5 @@
 "NSCameraUsageDescription" = "To scan the code on your Mac.";
 "NSFaceIDUsageDescription" = "Faro uses Face ID so you can approve payments and passwords.";
 "NSLocalNetworkUsageDescription" = "Faro connects straight to your Mac on this network to be faster and private.";
-"NSMicrophoneUsageDescription" = "Faro listens to your voice notes only while you hold the microphone.";
+"NSMicrophoneUsageDescription" = "Faro uses the microphone for dictation. Tap again or release the button to finish and review your text.";
 "NSPhotoLibraryAddUsageDescription" = "To save in Photos the pictures and videos you save from Faro.";

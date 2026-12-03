@@ -10,6 +10,7 @@ import { imageCostUsd, speechCostUsd, transcribeCostUsd } from '../providers/sid
 import { errorMessage } from '../providers/http.ts'
 import { UserError } from '../util.ts'
 import { AppSwapped, guardLaunch } from '../tools/app-launch.ts'
+import { spoken } from '../../../shared/dictation.ts'
 import { isLocalModel, type LocalModelId, type LocalStt } from './local-stt.ts'
 import { isLoopbackUrl } from './side-providers.ts'
 import { language, language as faroLanguage, say } from '../i18n/index.ts'
@@ -183,15 +184,7 @@ export interface Engines {
   image: ImageEngine | null
 }
 
-/**
- * What an engine heard, when it heard words. A breath, a tap on the phone or a room's noise comes back from some
- * engines as a lone «.» or «…» (SenseVoice punctuates silence): that is nothing said, and the chat sends what was
- * said the moment it is transcribed. Two such «.» once went out as messages and started a turn each.
- */
-export function spoken(text: string): string {
-  const said = text.trim()
-  return /[\p{L}\p{N}]/u.test(said) ? said : ''
-}
+export { spoken }
 
 export class Media {
   private db: Db
