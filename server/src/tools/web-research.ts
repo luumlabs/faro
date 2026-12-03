@@ -10,7 +10,13 @@ import { costOf } from '../providers/prices.ts'
 import { VENICE_SEARCH_FEE_USD } from '../providers/side-prices.ts'
 import { PREFERRED_GEMINI, geminiPrice } from '../providers/gemini.ts'
 import { truncate } from '../util.ts'
-import { withinBudget } from './search-budget.ts'
+import { SearchHttpError, withinBudget } from './search-budget.ts'
+import { officialDocs } from './official-docs.ts'
+import { matchesDomains, searchDomainScope } from './search-domains.ts'
+export { cleanDomainFilter } from './search-domains.ts'
+import { searchPassage } from './search-passage.ts'
+import { rssItems } from './rss.ts'
+import { publisherNews } from './publisher-news.ts'
 import { safeFetch } from './netguard.ts'
 import { faroPorts, sandboxAvailable, sandboxed } from './seatbelt.ts'
 import { redditPostStats, runRedditResearch, type RedditPost, type RedditTime } from './reddit.ts'
@@ -132,16 +138,6 @@ const SCALE_CONFIG: Record<SearchScale, { maxResults: number; extractTop: number
   exhaustive: { maxResults: 22, extractTop: 5, maxQueries: 6, maxChars: 27_000, deadlineMs: 30_000 },
 }
 
-/** Validates bare hostnames for `domains` / `exclude_domains` filters (never paths, queries, or schemes). */
-export function cleanDomainFilter(raw: unknown): string | undefined {
-  if (typeof raw !== 'string') return undefined
-  const s = raw.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/+$/, '')
-  if (!s || s.includes('/') || s.includes('?') || s.includes('#') || s.includes('@') || s.includes(':')) return undefined
-  if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/.test(s)) return undefined
-  if (/(^|\.)(localhost|local|internal|home\.arpa|ts\.net)$/i.test(s)) return undefined
-  return s
-}
-
 /** Auto-detect Spanish vs English from query markers, falling back to Faro's configured language. */
 export function detectLang(query: string, explicit: SearchLang = 'auto', fallback: 'es' | 'en' = 'es'): 'es' | 'en' {
   if (explicit === 'es' || explicit === 'en') return explicit
@@ -177,24 +173,9 @@ function canonicalUrlKey(raw: string): string {
   }
 }
 
-function hostMatches(url: string, domain: string): boolean {
-  try {
-    const h = new URL(url).hostname.toLowerCase().replace(/^www\./, '')
-    return h === domain || h.endsWith(`.${domain}`)
-  } catch {
-    return false
-  }
-}
-
 function combinedSignal(parent: AbortSignal | undefined, timeoutMs: number): AbortSignal {
   return parent ? AbortSignal.any([parent, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs)
 }
-
-function matchesDomains(url: string, domains?: string[], excluded?: string[]): boolean {
-  return (!domains?.length || domains.some((d) => hostMatches(url, d))) && !excluded?.some((d) => hostMatches(url, d))
-}
-
-class SearchHttpError extends Error {}
 
 function requireSearchResponse(res: Response): void {
   if (!res.ok) throw new SearchHttpError(`El proveedor de búsqueda respondió HTTP ${res.status}.`)
@@ -800,18 +781,12 @@ async function googleNewsSearch(query: string, recency: SearchRecency, lang: 'es
   const res = await fetch(url, { headers: { 'user-agent': RESEARCH_UA, accept: 'application/rss+xml, text/xml' }, signal: combinedSignal(signal, 7_000) })
   const xml = await searchFeed(res, 'rss')
   const hits: SearchHit[] = []
-  let from = 0
-  while (hits.length < limit) {
-    const start = xml.indexOf('<item>', from)
-    if (start === -1) break
-    const end = xml.indexOf('</item>', start + 6)
-    if (end === -1) break
-    const block = xml.slice(start + 6, end)
-    from = end + 7
-    const title = cleanSnippet(xmlTag(block, 'title'), 200)
-    const link = xmlTag(block, 'link').trim()
-    const pubDate = xmlTag(block, 'pubDate')
-    const sourceName = xmlTag(block, 'source')
+  for (const item of rssItems(xml, limit * 2)) {
+    if (hits.length >= limit) break
+    const title = cleanSnippet(item.title, 200)
+    const link = item.link.trim()
+    const pubDate = item.pubDate
+    const sourceName = item.source
     if (!title || !/^https?:\/\//.test(link)) continue
     let published: string | undefined
     if (pubDate) {
@@ -835,19 +810,13 @@ async function bingNewsSearch(query: string, limit: number, signal?: AbortSignal
   const res = await fetch(url, { headers: { 'user-agent': RESEARCH_UA, accept: 'application/rss+xml, text/xml' }, signal: combinedSignal(signal, 7_000) })
   const xml = await searchFeed(res, 'rss')
   const hits: SearchHit[] = []
-  let from = 0
-  while (hits.length < limit) {
-    const start = xml.indexOf('<item>', from)
-    if (start === -1) break
-    const end = xml.indexOf('</item>', start + 6)
-    if (end === -1) break
-    const block = xml.slice(start + 6, end)
-    from = end + 7
-    const title = cleanSnippet(xmlTag(block, 'title'), 200)
-    const rawLink = xmlTag(block, 'link').trim()
+  for (const item of rssItems(xml, limit * 2)) {
+    if (hits.length >= limit) break
+    const title = cleanSnippet(item.title, 200)
+    const rawLink = item.link.trim()
     const link = unwrapBingClickUrl(rawLink)
-    const desc = cleanSnippet(xmlTag(block, 'description'), 280)
-    const pubDate = xmlTag(block, 'pubDate')
+    const desc = cleanSnippet(item.description, 280)
+    const pubDate = item.pubDate
     if (!title || !/^https?:\/\//.test(link)) continue
     let published: string | undefined
     if (pubDate) {
@@ -1248,7 +1217,7 @@ export function fuseAndRank(
 
 const SKIP_DEEP_FETCH = /\.(pdf|zip|dmg|pkg|exe|mp4|mp3|mov|png|jpg|jpeg|webp|gif)(?:[?#]|$)|news\.google\.com\/rss\/articles\/|youtube\.com\/watch|youtu\.be\/|reddit\.com\/r\/[^/]+\/comments\//i
 
-async function extractTopPages(hits: SearchHit[], count: number, signal?: AbortSignal): Promise<{ url: string; title: string; excerpt: string }[]> {
+async function extractTopPages(hits: SearchHit[], count: number, query: string, signal?: AbortSignal): Promise<{ url: string; title: string; excerpt: string }[]> {
   if (count <= 0) return []
   const candidates: SearchHit[] = []
   const seenHost = new Set<string>()
@@ -1285,9 +1254,9 @@ async function extractTopPages(hits: SearchHit[], count: number, signal?: AbortS
           if (type.includes('html')) {
             const parsed = extractPageMarkdown(body, url, 'article')
             if (!parsed.text || parsed.text.length < 120) return null
-            return { url, title: parsed.title || c.title, excerpt: truncate(parsed.text, perPageChars) }
+            return { url, title: parsed.title || c.title, excerpt: searchPassage(parsed.text, query, perPageChars) }
           }
-          return { url, title: c.title, excerpt: truncate(body.trim(), perPageChars) }
+          return { url, title: c.title, excerpt: searchPassage(body.trim(), query, perPageChars) }
         } catch {
           return null
         }
@@ -1445,15 +1414,16 @@ export async function runWebResearch(
   const preset = SCALE_CONFIG[scale]
   const maxResults = Math.min(30, Math.max(3, Math.round(req.maxResults ?? preset.maxResults)))
   const extractTop = Math.min(5, Math.max(0, Math.round(req.extractTop ?? preset.extractTop)))
-  const domains = (req.domains ?? []).map(cleanDomainFilter).filter((d): d is string => !!d)
-  const excludeDomains = (req.excludeDomains ?? []).map(cleanDomainFilter).filter((d): d is string => !!d)
-  const privateMode = Boolean(ctx.app && ctx.agentId ? staysOnMac(ctx.app, { agentId: ctx.agentId, conversationId: ctx.conversationId }) : false)
+  const scope = searchDomainScope(req.query, req.domains, req.excludeDomains)
+  const { domains, excludeDomains } = scope
+  const privateMode = Boolean(ctx.app && staysOnMac(ctx.app, { agentId: ctx.agentId, conversationId: ctx.conversationId }))
   ctx.signal?.throwIfAborted()
+  if (scope.empty) return { content: 'Los filtros de dominio no admiten resultados.', urls: [], hits: [], sourcesUsed: [], redditStatus:'excluded', scale, focus }
   const totalSignal = combinedSignal(ctx.signal, preset.deadlineMs)
   const collecting = new AbortController()
   const collectMs = scale === 'quick' ? 5_500 : scale === 'standard' ? 9_000 : preset.deadlineMs - (extractTop ? 6_000 : 0)
   const deadlineSignal = AbortSignal.any([combinedSignal(totalSignal, collectMs), collecting.signal])
-  const acceptUrl = (url: string) => matchesDomains(url, domains, excludeDomains)
+  const acceptUrl = scope.accept
   const allowReddit = acceptUrl('https://www.reddit.com') ||
     (domains.includes('redd.it') && acceptUrl('https://redd.it') && !excludeDomains.includes('reddit.com'))
   const gctx: GeneralWebContext = {
@@ -1468,7 +1438,7 @@ export async function runWebResearch(
 
   const getReddit = (signal: AbortSignal, limit: number, supplemental: boolean) => runRedditResearch({
     action: 'search',
-    query: req.query,
+    query: scope.topic,
     time: recency === 'any' ? 'all' : recency,
     includeComments: (focus === 'reddit' || focus === 'community') && (scale === 'deep' || scale === 'exhaustive'),
     limit,
@@ -1494,12 +1464,14 @@ export async function runWebResearch(
 
   // Dedicated duck-only mode (for rate-limit unit tests)
   if (webEngines.only === 'duck') {
-    const d = await duckSearch(req.query, deadlineSignal)
+    const d = await duckSearch(applyDomainOperators(scope.topic,domains,excludeDomains), deadlineSignal)
+    const hits = d.hits.filter(h => scope.accept(h.url))
+    const content = (domains.length || excludeDomains.length) && !d.limited ? hits.map(formatHit).join('\n') || 'Sin resultados.' : d.content
     return {
-      content: truncate(d.content, preset.maxChars),
-      urls: d.urls,
-      hits: d.hits,
-      sourcesUsed: d.hits.length ? ['duckduckgo'] : [],
+      content: truncate(content, preset.maxChars),
+      urls: searchUrlsOf(hits.map(h => h.url)),
+      hits,
+      sourcesUsed: hits.length ? ['duckduckgo'] : [],
       scale,
       focus,
       limited: d.limited,
@@ -1526,24 +1498,32 @@ export async function runWebResearch(
 
   // Run primary & secondary queries + focus-matched structured vertical engines in parallel
   const jobs: Promise<void>[] = []
-  const collect = (work: Promise<SearchHit[]>) => {
-    jobs.push(track(work, []).then((hits) => { if (hits.length) lists.push(hits) }))
-  }
-
   for (let qi = 0; qi < allQueries.length; qi++) {
-    const q = allQueries[qi]!
     const primary = qi === 0
+    const local = primary ? scope : searchDomainScope(allQueries[qi]!, domains, excludeDomains)
+    if (local.empty) continue
+    const q = local.topic
+    const collect = (work: Promise<SearchHit[]>) => {
+      jobs.push(track(work, []).then(hits => {
+        const permitted = hits.filter(h => local.accept(h.url))
+        if (permitted.length) lists.push(permitted)
+      }))
+    }
+    if (primary && recency === 'any' && ['code','general','reference'].includes(focus) && !privateMode) {
+      collect(officialDocs.search(q, acceptUrl, domains, deadlineSignal, lang))
+    }
 
     // General web query
     if (focus === 'general' || focus === 'reference' || (primary && (scale === 'deep' || scale === 'exhaustive' || focus === 'news'))) {
       jobs.push(
         track(
-          runGeneralWebQuery(q, { scale, focus, recency, lang, domains: domains.length ? domains : undefined, excludeDomains: excludeDomains.length ? excludeDomains : undefined, limit: maxResults }, gctx),
+          runGeneralWebQuery(q, { scale, focus, recency, lang, domains: local.domains, excludeDomains: local.excludeDomains, limit: maxResults }, gctx),
           { hits: [], sources: [], networkErrors: [] },
         ).then((r) => {
-          if (r.hits.length) lists.push(r.hits)
+          const permitted = r.hits.filter(h => local.accept(h.url))
+          if (permitted.length) lists.push(permitted)
           const grounding = r.sources.find((source) => source === 'venice' || source === 'google-grounding')
-          if (grounding && r.synthesis) syntheses.push({ text: r.synthesis, source: grounding })
+          if (grounding && r.synthesis && !local.domains.length && !local.excludeDomains.length) syntheses.push({ text: r.synthesis, source: grounding })
           if (r.limited) duckWasLimited = true
           if (r.networkErrors.length) networkErrors.push(...r.networkErrors)
         }),
@@ -1565,6 +1545,7 @@ export async function runWebResearch(
         collect(bingNewsSearch(q, 5, deadlineSignal))
       }
     } else if (focus === 'news') {
+      if (primary && !privateMode) collect(publisherNews.search(q, domains, acceptUrl, deadlineSignal))
       collect(googleNewsSearch(q, recency, lang, 8, deadlineSignal))
       collect(bingNewsSearch(q, 8, deadlineSignal))
       if (primary) {
@@ -1608,7 +1589,7 @@ export async function runWebResearch(
     const specialist = withinBudget(Promise.all(jobs).then(() => undefined), combinedSignal(deadlineSignal, scale === 'quick' ? 1_400 : 2_500), undefined)
     jobs.push(specialist.then(async () => {
       if (deadlineSignal.aborted || fuseAndRank(lists, { query: req.query, domains, excludeDomains, maxResults: 1, recency }).length) return
-      const fallback = await runGeneralWebQuery(req.query, { scale, focus, recency, lang, domains, excludeDomains, limit: maxResults }, gctx)
+      const fallback = await runGeneralWebQuery(scope.topic, { scale, focus, recency, lang, domains, excludeDomains, limit: maxResults }, gctx)
       if (fallback.hits.length) lists.push(fallback.hits)
       if (fallback.limited) duckWasLimited = true
       networkErrors.push(...fallback.networkErrors)
@@ -1673,7 +1654,7 @@ export async function runWebResearch(
   }
 
   // Deep / Exhaustive parallel page extraction via `safeFetch`
-  const extracted = extractTop > 0 && ranked.length ? (await extractTopPages(ranked, extractTop, totalSignal)).filter((p) => acceptUrl(p.url)) : []
+  const extracted = extractTop > 0 && ranked.length ? (await extractTopPages(ranked, extractTop, req.query, totalSignal)).filter((p) => acceptUrl(p.url)) : []
   ctx.signal?.throwIfAborted()
 
   const sections: string[] = []

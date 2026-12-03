@@ -85,7 +85,7 @@ function walkTags(html: string, tag: (lt: number, gt: number) => { text: string;
 }
 
 /** Readable text from HTML: drops scripts/styles/nav chrome, keeps headings, list items and link targets. */
-export function htmlToText(html: string, base?: string): { title: string; text: string } {
+export function htmlToText(html: string, base?: string, onLink?: (label: string, url: string) => void): { title: string; text: string } {
   const lowerAll = lowerAscii(html)
   const titleAt = lowerAll.indexOf('<title')
   const titleOpen = titleAt === -1 ? -1 : lowerAll.indexOf('>', titleAt + 6)
@@ -100,9 +100,13 @@ export function htmlToText(html: string, base?: string): { title: string; text: 
   body = walkTags(body, (lt, gt) => {
     const tag = lower.slice(lt + 1, gt)
     // A link with an address and words: «words (address)». Its opening tag holds the address; the last one wins.
-    if (tag[0] === 'a' && !/\w/.test(tag[1] ?? '') && lastLinkEnd > gt) {
+    if (tag[0] === 'a' && /\s/.test(tag[1] ?? '') && lastLinkEnd > gt) {
       let href: string | undefined
-      for (const m of body.slice(lt, gt).matchAll(/href=["']([^"'#][^"']*)["']/gi)) href = m[1]
+      const attrs = body.slice(lt + 2, gt)
+      for (const m of attrs.matchAll(/([^\s=<>/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>]+)))?/g)) {
+        if (m[1]!.toLowerCase() === 'href') href = decodeEntities(m[2] ?? m[3] ?? m[4] ?? '')
+      }
+      if (href?.startsWith('#')) href = undefined
       if (href) {
         const end = lower.indexOf('</a>', gt + 1)
         const label = walkTags(body.slice(gt + 1, end), () => ({ text: '' })).trim()
@@ -110,6 +114,7 @@ export function htmlToText(html: string, base?: string): { title: string; text: 
         try {
           url = new URL(href, base).toString()
         } catch {}
+        if (label && onLink && url.startsWith('http')) onLink(decodeEntities(label), url)
         return { text: !label ? ' ' : url.startsWith('http') ? `${label} (${url})` : label, next: end + 4 }
       }
     }

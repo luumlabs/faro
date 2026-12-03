@@ -159,6 +159,7 @@ export async function safeFetch(raw: string, init: RequestInit = {}, maxBytes = 
   for (let hop = 0; hop < 6; hop++) {
     const { res, body, bytes } = await fetchOnce(url, nextInit, maxBytes, lookupFn)
     if (res.status >= 300 && res.status < 400 && res.headers.get('location')) {
+      if (nextInit.redirect === 'error') throw new ToolError('La fuente no permite seguir redirecciones')
       const nextUrl = await assertPublicUrl(new URL(res.headers.get('location')!, url).toString())
       const crossOrigin = nextUrl.origin !== url.origin
       const cleanHeaders = new Headers(nextInit.headers)

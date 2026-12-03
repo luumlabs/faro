@@ -1,0 +1,150 @@
+import { htmlToText } from '../services/html-text.ts'
+import { safeFetch } from './netguard.ts'
+import { searchDomainScope, withinDomain } from './search-domains.ts'
+import { SearchHttpError, withinBudget } from './search-budget.ts'
+import type { SearchHit } from './web-research.ts'
+
+interface Catalog { name: string; brand: RegExp; index: string; page: RegExp; lang?: 'es'|'en'; bytes?: number }
+const catalogs: Catalog[] = [
+  { name: 'SQLite', brand: /\bsqlite(?:3)?\b/i, index: 'https://www.sqlite.org/keyword_index.html', page: /^\/(?:[a-z\d_]+\/)*[a-z\d_-]+\.html$/i },
+  { name: 'Python', brand: /\bpython(?:3)?\b/i, index: 'https://docs.python.org/3/library/index.html', page: /^\/3\/library\/(?!index\.html$)[\w.-]+\.html$/ },
+  { name: 'Git', brand: /\bgit\b/i, index: 'https://git-scm.com/docs', page: /^\/docs\/git[\w-]+$/ },
+  { name: 'PostgreSQL', brand: /\bpostgres(?:ql)?\b/i, index: 'https://www.postgresql.org/docs/current/bookindex.html', page: /^\/docs\/current\/[\w-]+\.html$/ },
+  ...(['es','en'] as const).flatMap(lang => {
+    const base = 'https://support.apple.com' + (lang === 'es' ? '/es-es' : '') + '/guide/'
+    return [
+      { name:'Apple iPad', brand:/\b(?:ipad(?:os)?|apple pencil)\b/i, index:base+'ipad/toc/ipados', lang, bytes:1_100_000, page:/^\/(?:es-es\/)?guide\/ipad\/[a-z0-9-]+\/[\d.]+\/ipados\/[\d.]+$/ },
+      { name:'Apple Safari', brand:/\bsafari\b/i, index:base+'safari/toc/mac', lang, page:/^\/(?:es-es\/)?guide\/safari\/[a-z0-9-]+\/[\d.]+\/mac\/[\d.]+$/ },
+    ]
+  }),
+]
+
+const maximumBytes = 800_000
+const hour = 3_600_000
+const stop = new Set(('a an about and are as at can code command current difference different do doc docs documentation example examples explain find for from guide how i in is it language latest library list manual me most new of official on or page please program programming reference release releases search show software support syntax technical the their this to tutorial use using version what when which with without ' +
+  'como cual cuales comando con cual de del desde diferencia documentacion el en entre es esta este explicar guia hacer hay la lenguaje las libreria lista los manual mas me mi oficial o para por que referencia sin sobre su una uno usar uso ultima versiones y ' +
+  'html https sqlite sqlite3 python python3 git postgresql postgres apple safari ipad ipados site www com org index current bookindex').split(/\s+/))
+const equivalent: Record<string,string> = { compatibilidad:'compatibility', compatible:'compatibility', supported:'compatibility', modelo:'model', atajo:'shortcut', teclado:'keyboard', gesto:'gesture', rama:'branch', indice:'index', bloqueo:'lock', concurrencia:'concurrency', transaccion:'transaction', ruta:'path', modulo:'module', archivo:'file', copia:'copy', respaldo:'backup', tabla:'table', funcion:'function', directorio:'directory', registro:'log', ventana:'window' }
+
+function terms(text: string): string[] {
+  const tokens = text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').match(/[a-z][a-z\d]*/g) ?? []
+  const kept = new Set<string>()
+  for (let word of tokens) {
+    if (word.length < 2 || stop.has(word)) continue
+    if (word.length > 4 && word.endsWith('s') && !word.endsWith('ss')) word = word.slice(0,-1)
+    if (!stop.has(word)) kept.add(equivalent[word] ?? word)
+  }
+  return [...kept]
+}
+
+interface Entry { title: string; url: string; label: string[]; slug: string[] }
+function entries(html: string, catalog: Catalog): Entry[] {
+  const index = new URL(catalog.index)
+  const unique = new Map<string,Entry>()
+  htmlToText(html,index.href,(raw, target) => {
+    if (unique.size >= 12_000 || raw.length > 300 || target.length > 1200) return
+    let url: URL
+    try { url = new URL(target) } catch { return }
+    if (url.origin !== index.origin || url.search || url.username || url.password ||
+      url.pathname === index.pathname || !catalog.page.test(url.pathname)) return
+    const title = raw.replace(/\s+/g,' ').trim()
+    const key = url.href + '\n' + title
+    if (title && !unique.has(key)) unique.set(key, { title, url:url.href, label:terms(title), slug:terms(url.pathname.split('/').pop() ?? '') })
+  })
+  if (!unique.size) throw new SyntaxError('El índice oficial no contenía entradas de documentación reconocibles.')
+  return [...unique.values()]
+}
+
+function ranked(query: string[], catalog: Catalog, rows: Entry[]): SearchHit[] {
+  const pages = new Map<string,{score:number; row:Entry}>()
+  for (const row of rows) {
+    const labels = query.filter(t => row.label.includes(t))
+    const slugs = query.filter(t => row.slug.includes(t))
+    const matched = new Set([...labels,...slugs])
+    // One precise command, module or indexed term is sufficient. A shared descriptive word alone is weak.
+    if (query.includes('compatibility')) {
+      // A page about pairing a stylus cannot establish which models support it.
+      const subjects = query.filter(t => !['compatibility','model','pro'].includes(t))
+      if (!row.label.includes('compatibility') || (subjects.length && !subjects.some(t => labels.includes(t)))) continue
+    }
+    const exact = (row.label.length === 1 && labels.length === 1) || (row.slug.length === 1 && slugs.length === 1)
+    if (!matched.size || (matched.size < 2 && !exact)) continue
+    const score = 3*matched.size + labels.length/Math.max(1,row.label.length) + slugs.length/Math.max(1,row.slug.length)
+    const page = row.url.split('#')[0]!
+    if (score > (pages.get(page)?.score ?? 0)) pages.set(page,{score,row})
+  }
+  return [...pages.values()].sort((a,b) => b.score-a.score || a.row.title.localeCompare(b.row.title)).slice(0,3).map(({row}) => ({
+    title: catalog.name + ' · ' + row.title, url:row.url, snippet:row.title, source:'official-docs:' + catalog.name.split(' ')[0]!.toLowerCase(), weight:1.48,
+  }))
+}
+
+interface Flight { work: Promise<Entry[] | undefined>; stop: AbortController; readers: number }
+/** Fixed public indexes. Cache only their entries, never searches, user IDs or retrieved answers. */
+export class OfficialDocs {
+  private readonly cache = new Map<string,{until:number; rows:Entry[]}>()
+  private readonly inflight = new Map<string,Flight>()
+  private readonly fetchIndex: typeof safeFetch
+  private readonly clock: () => number
+  constructor(fetchIndex = safeFetch, clock = Date.now) { this.fetchIndex = fetchIndex; this.clock = clock }
+
+  private async rows(catalog: Catalog, signal: AbortSignal): Promise<Entry[]> {
+    signal.throwIfAborted()
+    const key = catalog.index
+    const saved = this.cache.get(key)
+    if (saved && saved.until > this.clock()) return saved.rows
+    this.cache.delete(key)
+    let flight = this.inflight.get(key)
+    if (!flight || flight.stop.signal.aborted) {
+      const stop = new AbortController()
+      const budget = AbortSignal.any([stop.signal,AbortSignal.timeout(2_500)])
+      const byteLimit = catalog.bytes ?? maximumBytes
+      const request = this.fetchIndex(key,{ signal:budget, redirect:'error', headers:{accept:'text/html','user-agent':'FaroResearch/1.0 (+https://luumlabs.com)'} },byteLimit).then(({res,body,bytes,url}) => {
+        budget.throwIfAborted()
+        if (!res.ok) throw new SearchHttpError('El índice documental respondió HTTP ' + res.status)
+        if (url !== key || !res.headers.get('content-type')?.toLowerCase().includes('text/html') || bytes.length >= byteLimit) {
+          throw new SyntaxError('El índice documental cambió de formato, dirección o tamaño.')
+        }
+        const rows = entries(body,catalog)
+        budget.throwIfAborted()
+        this.cache.set(key,{rows,until:this.clock()+hour})
+        return rows
+      })
+      const work = withinBudget<Entry[]|undefined>(request,budget,undefined)
+      flight = {stop,work,readers:0}
+      this.inflight.set(key,flight)
+      const finished = () => { if (this.inflight.get(key)?.work === work) this.inflight.delete(key) }
+      void work.then(finished,finished)
+    }
+    flight.readers++
+    try {
+      const rows = await withinBudget(flight.work,signal,undefined)
+      signal.throwIfAborted()
+      if (!rows) throw new DOMException('Expiró el plazo del índice documental.','TimeoutError')
+      return rows
+    } finally {
+      if (--flight.readers === 0) flight.stop.abort()
+    }
+  }
+
+  async search(query: string, acceptUrl: (url: string) => boolean, domains: string[], signal: AbortSignal, lang: 'en'|'es' = 'en'): Promise<SearchHit[]> {
+    const queryText = query.slice(0,1800)
+    if (/(?:^|\s)(?:\/?r\/)[a-z0-9_]+\b/i.test(queryText)) return []
+    const scope = searchDomainScope(queryText,domains)
+    if (scope.empty) return []
+    const topic = scope.topic
+    const words = terms(topic)
+    // These catalogs describe today's manuals. A question naming an older release needs a versioned source.
+    const versioned = /\b(?:sqlite|python|git|postgres(?:ql)?|ipados|ipad|ios|macos|safari|version|versi[oó]n|release|edici[oó]n)\s*[:=-]?\s*v?\d+\b|\bv?\d+\.\d+(?:\.\d+)?\b|\b(?:19|20)\d{2}\b/i
+    if (!words.length || versioned.test(topic)) return []
+    const selected = catalogs.filter(catalog => {
+      const host = new URL(catalog.index).hostname
+      return (!catalog.lang || catalog.lang === lang) && scope.accept(catalog.index) && acceptUrl(catalog.index) &&
+        (catalog.brand.test(topic) || scope.domains.some(d => withinDomain(host,d)))
+    }).slice(0,2)
+    const answers = await Promise.allSettled(selected.map(async catalog => ranked(words,catalog,await this.rows(catalog,signal)).filter(h => scope.accept(h.url) && acceptUrl(h.url))))
+    const hits = answers.flatMap(a => a.status === 'fulfilled' ? a.value : [])
+    if (!hits.length && answers.some(a => a.status === 'rejected')) throw answers.find(a => a.status === 'rejected')!.reason
+    return hits
+  }
+}
+export const officialDocs = new OfficialDocs()

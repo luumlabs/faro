@@ -383,7 +383,7 @@ test('quick and standard return independent evidence while a slow provider is ca
   t.mock.method(globalThis, 'fetch', async (input: unknown, init?: RequestInit) => {
     const u = new URL(String(input))
     if (u.hostname === 'hn.algolia.com') return Response.json({
-      hits: sources.map((host) => ({ title: 'SQLite checkpoint guide', url: `https://${host}/checkpoint`, objectID: host, story_text: 'Checkpoints.' })),
+      hits: sources.map((host) => ({ title: 'Workshop rotation guide', url: `https://${host}/checkpoint`, objectID: host, story_text: 'Workshop rotation.' })),
     })
     if (u.hostname.endsWith('wikipedia.org')) return new Promise<Response>((resolve, reject) => {
       init?.signal?.addEventListener('abort', () => { cancellations++; reject(new DOMException('Stopped', 'AbortError')) }, { once: true })
@@ -393,7 +393,7 @@ test('quick and standard return independent evidence while a slow provider is ca
   try {
     for (const scale of ['quick', 'standard'] as const) {
       const start = performance.now()
-      const result = await runWebResearch({ query: 'SQLite checkpoint', scale, excludeDomains: ['reddit.com'] })
+      const result = await runWebResearch({ query: 'Workshop rotation', scale, excludeDomains: ['reddit.com'] })
       assert.equal(result.urls.length, 6)
       assert.deepEqual(result.sourcesUsed, ['hackernews'])
       assert.ok(performance.now() - start < 3_000)
@@ -489,4 +489,29 @@ test('a stalled lookup during page extraction releases the caller when its budge
     syncBuiltinESMExports()
     await app.stop().catch(() => undefined)
   }
+})
+
+test('current documentation is eligible once for the primary query only, outside incognito, recency and news',async t => {
+  const { officialDocs } = await import('../src/tools/official-docs.ts')
+  const { app,main,chat }=makeEnv()
+  const calls:string[]=[]
+  t.mock.method(globalThis,'fetch',async()=>new Response('',{status:503}))
+  t.mock.method(officialDocs,'search',async (q:string) => {
+    calls.push(q)
+    return [{ title:'Git · bisect',url:'https://git-scm.com/docs/git-bisect',snippet:'bisect',source:'official-docs:git',weight:1.48 }]
+  })
+  const base={query:'Git bisect',queries:['another angle'],domains:['git-scm.com'],scale:'standard' as const,extractTop:0}
+  const where={app,agentId:main.id,conversationId:chat.id}
+  try {
+    const result=await runWebResearch({...base,focus:'reference'},where)
+    assert.deepEqual(result.urls,['https://git-scm.com/docs/git-bisect'])
+    assert.deepEqual(result.sourcesUsed,['official-docs:git'])
+    assert.deepEqual(calls,['Git bisect'])
+    await runWebResearch({...base,recency:'week'},where)
+    await runWebResearch({...base,focus:'news'},where)
+    app.db.run('UPDATE conversations SET incognito=1 WHERE id=?',chat.id)
+    await runWebResearch(base,where)
+    await runWebResearch(base,{app,conversationId:chat.id})
+    assert.deepEqual(calls,['Git bisect'])
+  } finally { await app.stop() }
 })
