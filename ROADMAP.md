@@ -4,7 +4,7 @@
 
 **Current cycle, December 2, 2026.** Development focuses on the Mac base, iPhone and iPad. The detailed working plan tracks task isolation, reconnection, web research and Reddit, memory, tool use, skills and editable voice dictation. [Active roadmap and acceptance criteria in Spanish](ROADMAP.es.md#plan-de-trabajo)
 
-**Current step C4.** Check product variants, prices, availability, images and seller links from the shop page through the saved message to the phone. C3 passed keyboard and touch review, including four returns from the third slide’s source at the same chat position. [Detailed checklist](ROADMAP.es.md#seguimiento-paso-a-paso)
+**Current step C5.1.** Trace sources for a request about a specific software release through web research, the saved answer and its citations. Product cards passed the C4 checks on signed Mac and iOS build 2612031745. The checks included 32 cards from synthetic stores, 20 simulator taps, large text and offer expiry. [Detailed checklist](ROADMAP.es.md#seguimiento-paso-a-paso)
 
 - [x] B7.3.1. On build 2612031040, the public chat searches found archived passages on one of the three topics.
 - [x] B7.3.2. Across 30 chat turns, six of 18 synthetic scenarios met all criteria on the earlier build. The failures included showing archived text after a removal and retrying too soon after a rate limit.
