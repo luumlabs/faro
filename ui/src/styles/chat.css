@@ -1877,6 +1877,43 @@
   color: var(--ink);
   font: inherit;
 }
+/* WebKit exposes the chosen iOS text size through its native body font (17 pt at Large).
+   Keep Faro's typeface and normal sizes; allow the dictation controls to grow and wrap. */
+@supports (font: -apple-system-body) {
+  :root[data-phone] .composer {
+    font: -apple-system-body;
+    font-family: var(--sans);
+  }
+  :root[data-phone] .composer textarea,
+  :root[data-phone] .composer .voice,
+  :root[data-phone] .composer .dictation-finish {
+    font-size: max(16px, calc(16em / 17));
+    line-height: 1.4;
+  }
+  :root[data-phone] .composer textarea {
+    max-height: min(12em, 40dvh);
+  }
+  @supports (field-sizing: content) {
+    :root[data-phone] .composer textarea {
+      field-sizing: content;
+      /* Reflow an open draft on text-size changes, overriding the inline fallback for older WebKit. */
+      height: auto !important;
+    }
+  }
+  :root[data-phone] .composer .voice {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  :root[data-phone] .composer .dictation-finish {
+    height: auto;
+    min-height: max(44px, 1.4em);
+  }
+  @media (max-width: 720px) {
+    :root[data-phone] .composer .dictation-finish {
+      font-size: max(15px, calc(15em / 17));
+    }
+  }
+}
 @media (pointer: coarse) {
   .composer .round {
     min-width: 44px;
