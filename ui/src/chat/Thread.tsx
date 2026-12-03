@@ -1,3 +1,5 @@
+import { articleDates } from '../../../shared/article-dates.ts'
+import { useArticleMeta } from './article-meta.ts'
 import { memo, useEffect, useId, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { pendingNow } from '../api/asks.ts'
@@ -8,7 +10,6 @@ import { keyedApproval } from '../components/approval-model.ts'
 import type { ToolName } from '../components/chat/steps.ts'
 import type { LoginPrefill } from '../components/chat/vault-create.ts'
 import { docRefs } from '../components/chat/attach.ts'
-import { metaParts } from '../components/chat/articles.ts'
 import { holdInertOutside, topModal } from '../components/inert.ts'
 import { peekOf, readStretch, sourcesOf, threadRows, type Peek, type Row, type Source } from '../components/chat/thread.ts'
 import { stretchLabel, type ChatMessage, type Stretch } from '../components/chat/turn.ts'
@@ -234,7 +235,7 @@ function peekFor(s: Source): Promise<Peek | undefined> {
 /** What a slip says: the site's drawn mark and the site, when, how long; the page's title; its own line. */
 function SlipWords({ s, peek, titleId }: { s: Source; peek?: Peek; titleId?: string }) {
   const brand = brandOfAddress(s.url)
-  const meta = metaParts({ url: s.url, site: s.site, title: '', published: peek?.published, minutes: peek?.minutes, readable: peek?.readable })
+  const meta = useArticleMeta({ url: s.url, site: s.site, title: '', ...articleDates(peek ?? {}), minutes: peek?.minutes, readable: peek?.readable })
   return (
     <>
       <p className="src-meta">
@@ -355,7 +356,7 @@ export function Sources({ sources }: { sources: Source[] }) {
       setBusy(-1)
       if (!peek?.readable) return setSheet({ s, peek })
     }
-    reader.open({ message: s.from, ref: -1, source: s.url, card: { url: s.url, site: s.site, title: peek?.title ?? s.title ?? s.site, ...(peek?.published ? { published: peek.published } : {}), ...(peek?.minutes ? { minutes: peek.minutes } : {}) }, from: el })
+    reader.open({ message: s.from, ref: -1, source: s.url, card: { url: s.url, site: s.site, title: peek?.title ?? s.title ?? s.site, ...articleDates(peek ?? {}), ...(peek?.minutes ? { minutes: peek.minutes } : {}) }, from: el })
   }
   const pointer = (e: ReactPointerEvent) => (by.current = e.pointerType || 'mouse')
   const shown = slip ? sources[slip.i] : undefined

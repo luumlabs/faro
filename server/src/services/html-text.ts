@@ -197,7 +197,8 @@ export function extractPageMarkdown(html: string, base: string, mode: 'article' 
       if (doc && (shortNews || (facts.readable && doc.blocks.length >= 2))) {
         const meta: string[] = []
         if (facts.byline) meta.push(`Autor: ${facts.byline}`)
-        if (facts.published) meta.push(`Fecha: ${facts.published.slice(0, 10)}`)
+        if (facts.published) meta.push(`Publicación: ${facts.published.slice(0, 10)}`)
+        if (facts.modified) meta.push(`Actualización: ${facts.modified.slice(0, 10)}`)
         if (facts.minutes) meta.push(`${facts.minutes} min de lectura`)
         const body = doc.blocks.map(block => renderBlock(block, markLinks)).filter(Boolean).join('\n\n')
         const header = meta.length ? `${meta.join(' · ')}\n\n` : ''

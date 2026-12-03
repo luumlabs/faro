@@ -1,3 +1,4 @@
+import { articleDates, type ArticleDates } from '../../../../shared/article-dates.ts'
 import type { Message } from '../../api/store.ts'
 import { arrange, group, readTurn, shownStretches, type ChatMessage, type Reading, type Stretch } from './turn.ts'
 import { visualImages } from './visual/read.ts'
@@ -185,13 +186,12 @@ export function sourcesOf(messages: readonly Message[], max = 5): Source[] {
 }
 
 /** What the slip over a source says (GET /api/reader/peek/…), as the Mac sent it: words only. */
-export interface Peek {
+export interface Peek extends ArticleDates {
   url: string
   site: string
   title?: string
   /** The page's own line about itself: outside words, drawn as text. */
   description?: string
-  published?: string
   minutes?: number
   /** It reads in Faro's reader; else it opens outside. */
   readable: boolean
@@ -211,7 +211,7 @@ export function peekOf(raw: unknown): Peek | undefined {
   if (title) out.title = title
   const description = words(o.description, 400)
   if (description) out.description = description
-  if (typeof o.published === 'string' && /^\d{4}-\d{2}-\d{2}([T ][\d:.]+(Z|[+-]\d{2}:?\d{2})?)?$/.test(o.published)) out.published = o.published
+  Object.assign(out, articleDates(o))
   if (o.readable && typeof o.minutes === 'number' && Number.isInteger(o.minutes) && o.minutes >= 1 && o.minutes <= 120) out.minutes = o.minutes
   return out
 }

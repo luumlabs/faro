@@ -287,7 +287,7 @@ test('extractPageMarkdown: strips chrome and preserves metadata, headings, code 
   const extracted = extractPageMarkdown(articleHtml, 'https://blog.example/guia', 'article')
   assert.equal(extracted.article, true)
   assert.match(extracted.text, /Autor: Ana Pérez/)
-  assert.match(extracted.text, /Fecha: 2026-11-20/)
+  assert.match(extracted.text, /Publicación: 2026-11-20/)
   assert.match(extracted.text, /## Fusión de resultados/)
   assert.match(extracted.text, /const score = weight/)
   assert.doesNotMatch(extracted.text, /Copyright 2026/)

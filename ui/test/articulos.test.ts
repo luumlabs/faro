@@ -163,3 +163,13 @@ test('product prices can wrap between thousands groups while preserving the shop
   }
   assert.equal(shopPriceParts('0 EUR', true).join('').replace(/[^0-9]/g, ''), '0')
 })
+
+test('a recent update and its original publication keep distinct labels across midnight', () => {
+  const card = { url: 'https://example.org/a', site: 'example.org', title: 'Report', published: '2026-06-02', modified: '2026-06-03', datesVerified: true as const }
+  const before = new Date(2026, 5, 3, 23, 59)
+  const after = new Date(2026, 5, 4, 0, 1)
+  assert.deepEqual(metaParts(card, before), ['example.org', 'Publicado ayer', 'Actualizado hoy'])
+  assert.equal(metaParts(card, after).at(-1), 'Actualizado ayer')
+  assert.deepEqual(metaParts({ ...card, published: undefined }, after), ['example.org', 'Actualizado ayer'])
+  assert.deepEqual(metaParts({ ...card, modified: undefined, datesVerified: undefined }, before), ['example.org', 'ayer'])
+})

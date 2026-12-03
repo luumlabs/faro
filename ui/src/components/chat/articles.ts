@@ -110,7 +110,7 @@ export function whenWords(published: string | undefined, now: Date = new Date())
   const ms = Date.parse(published)
   if (!Number.isFinite(ms)) return undefined
   const at = new Date(ms)
-  return ms > now.getTime() ? dayShort(at) : ago(at)
+  return ms > now.getTime() ? dayShort(at) : ago(at, now)
 }
 
 /** Estimated reading time in minutes for a card (`readMinutes` or server-measured `minutes`). */
@@ -126,7 +126,9 @@ export function readMinutesOf(card: Pick<LinkCard, 'minutes' | 'readMinutes'>): 
 export function metaParts(card: LinkCard, now?: Date): string[] {
   const parts = [card.site]
   const when = whenWords(card.published, now)
-  if (when) parts.push(when)
+  if (when) parts.push(card.datesVerified ? t('articulos.publicadoFecha', { when }) : when)
+  const updated = card.modified !== card.published && whenWords(card.modified, now)
+  if (updated) parts.push(t('articulos.actualizadoFecha', { when: updated }))
   const mins = readMinutesOf(card)
   if (card.readable && mins) parts.push(t('articulos.min', { n: mins }))
   return parts

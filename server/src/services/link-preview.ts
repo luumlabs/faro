@@ -550,6 +550,8 @@ export interface Preview {
   doc?: ArticleDoc
   /** An HTML page whose article could not be read this time (its thread failed): kept for an hour, not a week. */
   unread?: true
+  /** An older cached date can be shown without assigning it to publication. Recheck on access. */
+  legacyArticleDates?: true
 }
 
 /** Reads a page's article off the server's thread (services/article-reader.ts), or says why not. */
@@ -572,7 +574,7 @@ const CARD_MIN = { width: 200, height: 120 }
 const ANY_SIZE = { width: 16, height: 16 }
 
 interface Kept {
-  v: 3
+  v: 3 | 4
   at: number
   ok: boolean
   final: string
@@ -620,7 +622,7 @@ export class LinkPreviews {
    */
   async article(url: string, o: { signal?: AbortSignal; keep?: boolean } = {}): Promise<ArticleRead | undefined> {
     const kept = this.kept(`page ${url}`)
-    if (kept?.ok && kept.facts && (kept.doc || !kept.facts.readable)) return { facts: kept.facts, ...(kept.doc ? { doc: kept.doc } : {}) }
+    if (kept?.ok && !kept.legacyArticleDates && kept.facts && (kept.doc || !kept.facts.readable)) return { facts: kept.facts, ...(kept.doc ? { doc: kept.doc } : {}) }
     const page = await this.once('page', url, { ...o, fresh: true }, (signal) => this.fetchPage(url, signal))
     return page.ok && page.facts ? { facts: page.facts, ...(page.doc ? { doc: page.doc } : {}) } : undefined
   }
@@ -636,8 +638,8 @@ export class LinkPreviews {
 
   private async once(kind: 'page' | 'picture', url: string, o: { signal?: AbortSignal; keep?: boolean; fresh?: boolean }, read: (signal: AbortSignal) => Promise<Preview>): Promise<Preview> {
     const key = `${kind} ${url}`
-    const kept = o.fresh ? undefined : this.kept(key)
-    if (kept) return kept
+    const kept = this.kept(key)
+    if (kept && !o.fresh && !kept.legacyArticleDates) return kept
     let flight = this.flying.get(key)
     if (!flight) {
       const era = this.era
@@ -645,6 +647,8 @@ export class LinkPreviews {
       flight = read(flightSignal)
         .catch((): Preview => ({ final: url, ok: false }))
         .then((preview) => {
+          // An unavailable publisher must not erase the only readable copy of an older article.
+          if (kept?.legacyArticleDates && (!preview.ok || !preview.facts)) return kept
           if (o.keep !== false && !flightSignal.aborted && era === this.era) this.keep(key, preview)
           return preview
         })
@@ -714,12 +718,13 @@ export class LinkPreviews {
     try {
       const k = JSON.parse(readFileSync(this.file(key, '.json'), 'utf8')) as Kept
       // One kept before articles were read (v1) is read again, once.
-      if (k.v !== 3 || this.now() - k.at > (k.ok && !k.unread && k.facts?.kind !== 'product' ? KEEP_MS : KEEP_FAILED_MS)) return undefined
+      if ((k.v !== 3 && k.v !== 4) || this.now() - k.at > (k.ok && !k.unread && k.facts?.kind !== 'product' ? KEEP_MS : KEEP_FAILED_MS)) return undefined
       // What is kept is checked again as it is read: a file changed on disk is never served as a picture.
       const image = k.image ? cleanImage(readFileSync(this.file(key, '.img'))) : undefined
       const preview: Preview = { final: k.final, ok: k.ok, title: k.title, description: k.description, image }
       const facts = factsOf(k.facts)
       if (facts) preview.facts = facts
+      if (k.v === 3 && (facts?.kind === 'article' || facts?.published)) preview.legacyArticleDates = true
       if (facts && k.doc) {
         const doc = JSON.parse(readFileSync(this.file(key, '.doc'), 'utf8')) as ArticleDoc
         if (doc?.v === 1 && Array.isArray(doc.blocks)) preview.doc = doc
@@ -735,7 +740,7 @@ export class LinkPreviews {
   private keep(key: string, p: Preview) {
     try {
       mkdirSync(this.dir, { recursive: true, mode: 0o700 })
-      const k: Kept = { v: 3, at: this.now(), ok: p.ok, final: p.final, title: p.title, description: p.description, image: !!p.image, ...(p.facts ? { facts: p.facts } : {}), ...(p.doc ? { doc: true } : {}), ...(p.unread ? { unread: true } : {}) }
+      const k: Kept = { v: 4, at: this.now(), ok: p.ok, final: p.final, title: p.title, description: p.description, image: !!p.image, ...(p.facts ? { facts: p.facts } : {}), ...(p.doc ? { doc: true } : {}), ...(p.unread ? { unread: true } : {}) }
       if (p.image) writeFileSync(this.file(key, '.img'), p.image.data, { mode: 0o600 })
       if (p.doc) writeFileSync(this.file(key, '.doc'), JSON.stringify(p.doc), { mode: 0o600 })
       else rmSync(this.file(key, '.doc'), { force: true })

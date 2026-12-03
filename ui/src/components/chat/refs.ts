@@ -1,3 +1,4 @@
+import { articleDates, type ArticleDates } from '../../../../shared/article-dates.ts'
 import { REFS, type RefOut, type StoredRef } from '../../../../shared/articles.ts'
 
 /*
@@ -59,13 +60,12 @@ export function pointedFrom(target: Target, quote: string, card?: { url: string;
 }
 
 /** A card she picked, as this screen knows it. */
-export interface PickedCard {
+export interface PickedCard extends ArticleDates {
   message: string
   ref: number
   url: string
   site: string
   title: string
-  published?: string
 }
 
 const keyOf = (r: RefOut) => JSON.stringify([r.kind, r.message, 'ref' in r ? r.ref : null, 'url' in r ? r.url : null, 'quote' in r ? r.quote : null])
@@ -89,7 +89,7 @@ export function refsFrom(picks: readonly PickedCard[]): Pointed[] {
     [],
     picks.map((p) => ({
       out: { kind: 'card', message: p.message, ref: p.ref },
-      shown: { kind: 'card', message: p.message, ref: p.ref, url: p.url, site: p.site, title: p.title, ...(p.published ? { published: p.published } : {}) },
+      shown: { kind: 'card', message: p.message, ref: p.ref, url: p.url, site: p.site, title: p.title, ...articleDates(p) },
     })),
   )
 }

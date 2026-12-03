@@ -1,4 +1,5 @@
 import { offerDeadline, stockState, type OfferSnapshot } from '../../../shared/product-offer.ts'
+import { articleDates, calendarDate, type ArticleDates } from '../../../shared/article-dates.ts'
 import type { Run } from '../../../shared/articles.ts'
 
 /*
@@ -28,14 +29,12 @@ interface ProductFacts extends OfferSnapshot {
   price?: string
 }
 
-export interface ArticleFacts {
+export interface ArticleFacts extends ArticleDates {
   product?: ProductFacts
   productListing?: true
   kind: 'article' | 'product' | 'page'
   /** Its author or authors, as one plain line. */
   byline?: string
-  /** ISO 8601: a date (YYYY-MM-DD) or a date and time, between 1990 and two days from now. */
-  published?: string
   lang?: string
   dir?: 'ltr' | 'rtl'
   /** Faro's reader has a body for it. */
@@ -402,7 +401,6 @@ interface Walked {
   lang?: string
   dir?: string
   ld: string[]
-  time?: string
   blocks: Kept[]
   boxes: Box[]
   h1?: string
@@ -663,7 +661,8 @@ function walk(html: string, pageBase: string, news: boolean): Walked {
       case 'meta': {
         const key = (a.property || a.name || a.itemprop || a['http-equiv'] || '').toLowerCase()
         if (key && a.content && !metas.has(key) && metas.size < 300) metas.set(key, a.content.slice(0, 4000))
-        if (a.itemprop && a.itemprop.toLowerCase() === 'datepublished' && a.content && !metas.has('datepublished')) metas.set('datepublished', a.content)
+        const prop = a.itemprop?.toLowerCase()
+        if ((prop === 'datepublished' || prop === 'datemodified') && a.content && !metas.has(prop) && metas.size < 300) metas.set(prop, a.content.slice(0, 64))
         continue
       }
       case 'base': {
@@ -693,9 +692,11 @@ function walk(html: string, pageBase: string, news: boolean): Walked {
         image(name, a)
         if (name !== 'amp-img') continue
         break
-      case 'time':
-        if (drop < 0 && !out.time && a.datetime && (inArticle > 0 || 'pubdate' in a || /datepublished/i.test(a.itemprop ?? ''))) out.time = a.datetime
+      case 'time': {
+        const prop = 'pubdate' in a ? 'datepublished' : a.itemprop?.toLowerCase()
+        if (drop < 0 && inArticle <= 1 && a.datetime && (prop === 'datepublished' || prop === 'datemodified') && !metas.has(prop) && metas.size < 300) metas.set(prop, a.datetime.slice(0, 64))
         break
+      }
       case 'td':
       case 'th':
         // A table's row is one line of words, its cells apart: never counted as a paragraph of the article.
@@ -771,7 +772,7 @@ function walk(html: string, pageBase: string, news: boolean): Walked {
 // ── What the page says of itself ───────────────────────────────────────────────────────────────────────────
 
 const ARTICLE_TYPES = new Set(['article', 'newsarticle', 'blogposting', 'report', 'techarticle', 'scholarlyarticle', 'analysisnewsarticle', 'opinionnewsarticle', 'reportagenewsarticle', 'reviewnewsarticle', 'backgroundnewsarticle', 'livebloggosting', 'liveblogposting'])
-const LD_TYPES = new Set([...ARTICLE_TYPES, 'product'])
+const LD_TYPES = new Set([...ARTICLE_TYPES, 'product', 'review', 'criticreview'])
 
 interface Described {
   type: 'article' | 'product'
@@ -816,10 +817,15 @@ function described(nodes: LdNode[], base: string): Described | undefined {
     .flatMap(n => entries(n.mainEntity)).filter(record)
   const mainIds = new Set(subjects.map(n => absolute(str(n['@id']), base)).filter(Boolean))
   const primary = [...subjects, ...nodes.filter(n => mainIds.has(absolute(str(n['@id']), base)))]
+  const productPage = nodes.some(n => hasType(n, 'product') || hasType(n, 'productgroup'))
   for (const o of [...primary, ...nodes]) {
-    const types = (Array.isArray(o['@type']) ? o['@type'] : [o['@type']]).flatMap((t) => (typeof t === 'string' ? [t.toLowerCase()] : []))
+    const types = (Array.isArray(o['@type']) ? o['@type'] : [o['@type']]).flatMap((t) => (typeof t === 'string' ? [t.replace(/^https?:\/\/schema\.org\//i, '').toLowerCase()] : []))
     const type = types.find((t) => LD_TYPES.has(t))
     if (!type) continue
+    const review = type === 'review' || type === 'criticreview'
+    // A seller may publish many customer reviews alongside a Product. Only a review of its own page is editorial.
+    if (review && productPage && !primary.includes(o) && absolute(str(o.url), base) !== base &&
+        absolute(str(record(o.mainEntityOfPage) ? o.mainEntityOfPage['@id'] : o.mainEntityOfPage), base) !== base) continue
     const people = (Array.isArray(o.author) ? o.author : [o.author]).slice(0, 4).flatMap((p) => {
       const name = typeof p === 'string' ? p : p && typeof p === 'object' ? str((p as Record<string, unknown>).name) : undefined
       return name && name.trim() ? [name.trim()] : []
@@ -831,7 +837,7 @@ function described(nodes: LdNode[], base: string): Described | undefined {
       published: str(o.datePublished),
       modified: str(o.dateModified),
       author: people.length ? people.slice(0, 3).join(', ') : undefined,
-      body: str(o.articleBody),
+      body: str(o.articleBody) ?? (review ? str(o.reviewBody) : undefined),
       free: free === false || (typeof free === 'string' && free.toLowerCase() === 'false') ? false : undefined,
       lang: str(o.inLanguage),
     }
@@ -943,6 +949,7 @@ export function dateOf(raw: string | undefined, now: number): string | undefined
   if (!s || s.length > 64) return undefined
   const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(s)
   const iso = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(s)
+  if ((dateOnly || iso) && !calendarDate(s)) return undefined
   if (!dateOnly && !iso && !/^[A-Za-z]{3}, \d{1,2} [A-Za-z]{3} \d{4}/.test(s)) return undefined
   // «2026-11-14 09:30» is ISO with a space for its T; an RFC 2822 date («Sat, 14 Nov 2026 09:30:00 GMT») is read as it is.
   const t = Date.parse(dateOnly ? `${s}T00:00:00Z` : iso ? s.replace(' ', 'T') : s)
@@ -1093,10 +1100,8 @@ export function extractArticle(html: string, base: string, now = Date.now(), new
   const declared = (w.dir ?? '').toLowerCase()
   const dir = declared === 'rtl' || declared === 'ltr' ? declared : lang && RTL.has(lang.split('-')[0]!) ? 'rtl' : undefined
   const named = (...keys: string[]) => keys.map((k) => w.metas.get(k))
-  const publicationDate = [meta('article:published_time'), ld?.published, ...named('datepublished', 'og:published_time', 'publish-date', 'pubdate', 'date', 'dc.date', 'dc.date.issued', 'dcterms.created', 'sailthru.date', 'parsely-pub-date')].map(d => dateOf(d, now)).find(Boolean)
-  const published = publicationDate ?? [w.time, meta('article:modified_time'), ld?.modified, meta('og:updated_time')]
-    .map((d) => dateOf(d, now))
-    .find(Boolean)
+  const publicationDate = [meta('article:published_time'), ld?.published, ...named('datepublished', 'og:published_time', 'publish-date', 'pubdate', 'dc.date.issued', 'dcterms.issued', 'sailthru.date', 'parsely-pub-date')].map(d => dateOf(d, now)).find(Boolean)
+  const modified = [meta('article:modified_time'), ld?.modified, ...named('datemodified', 'og:updated_time', 'dcterms.modified')].map(d => dateOf(d, now)).find(Boolean)
   const byline = bylineOf(ld?.author, meta('author'), meta('article:author'), meta('dc.creator', 'sailthru.author', 'parsely-author', 'byl'))
 
   const facts: ArticleFacts = { kind: product ? 'product' : typedArticle || readable ? 'article' : 'page', readable }
@@ -1111,7 +1116,7 @@ export function extractArticle(html: string, base: string, now = Date.now(), new
     facts.product = { ...offer, offerReadAt: new Date(now).toISOString() }
   }
   if (byline) facts.byline = byline
-  if (published) facts.published = published
+  if (facts.kind === 'article' || publicationDate || modified) Object.assign(facts, articleDates({ published: publicationDate, modified, datesVerified: true }, now))
   if (lang) facts.lang = lang
   if (dir) facts.dir = dir
   if (readable) facts.minutes = Math.min(120, Math.max(1, Math.ceil(words / ARTICLE.wordsPerMinute)))
@@ -1139,7 +1144,7 @@ export function factsOf(raw: unknown): ArticleFacts | undefined {
     facts.product = product
   }
   if (typeof o.byline === 'string' && o.byline) facts.byline = plainText(o.byline, ARTICLE.bylineChars)
-  if (typeof o.published === 'string' && dateOf(o.published, Date.now())) facts.published = o.published
+  Object.assign(facts, articleDates(o))
   if (typeof o.lang === 'string' && langOf(o.lang) === o.lang) facts.lang = o.lang
   if (o.dir === 'rtl' || o.dir === 'ltr') facts.dir = o.dir
   if (facts.readable && Number.isInteger(o.minutes) && (o.minutes as number) >= 1 && (o.minutes as number) <= 120) facts.minutes = o.minutes as number

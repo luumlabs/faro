@@ -188,17 +188,17 @@ export function dayShortWeek(d: DateLike): string {
 const midnight = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime()
 
 /** Whole days between d and today (0 today, 1 yesterday, −1 tomorrow). */
-export function daysAgo(d: DateLike): number {
-  return Math.round((midnight(new Date()) - midnight(toDate(d))) / 86_400_000)
+export function daysAgo(d: DateLike, now = new Date()): number {
+  return Math.round((midnight(now) - midnight(toDate(d))) / 86_400_000)
 }
 
 /** «ahora» · «hace 3 min» · «hace 3 h» · «ayer» · «el lunes» · «26 oct» (now · 3 min ago · yesterday · Monday · Oct 26). */
-export function ago(d: DateLike): string {
+export function ago(d: DateLike, now = new Date()): string {
   const at = toDate(d)
-  const s = (Date.now() - at.getTime()) / 1000
+  const s = (now.getTime() - at.getTime()) / 1000
   if (s < 45) return t('fmt.ahora')
   if (s < 3600) return t('fmt.haceMin', { n: Math.max(1, Math.round(s / 60)) })
-  const days = daysAgo(at)
+  const days = daysAgo(at, now)
   if (days <= 0) return t('fmt.haceH', { n: Math.max(1, Math.round(s / 3600)) })
   if (days === 1) return t('fmt.ayer')
   if (days < 7) return t('fmt.elDia', { dia: weekday(at) })

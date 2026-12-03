@@ -1,3 +1,4 @@
+import { articleDates } from '../../../../../shared/article-dates.ts'
 import { offerDeadline, stockState } from '../../../../../shared/product-offer.ts'
 import { readHour } from '../../../../../shared/hours.ts'
 import { clockText } from '../../../fmt.ts'
@@ -108,10 +109,7 @@ export function linkCards(items: unknown): LinkCard[] {
 
 const KINDS = new Set(['article', 'product', 'page'])
 const LANG = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$/
-const DATE = /^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:?\d{2})?)?$/
 /** The earliest date a page can say it was published, and how far ahead of this clock (two days: time zones). */
-const FIRST_DAY = Date.UTC(1990, 0, 1)
-const AHEAD_MS = 2 * 86_400_000
 
 /**
  * What the Mac read of a card's page (diseno-articulos.md §2.2), each in its exact shape: a number in the visual from
@@ -123,10 +121,7 @@ function readArticle(raw: Record<string, unknown>, card: LinkCard) {
   if (typeof raw.kind === 'string' && KINDS.has(raw.kind)) card.kind = raw.kind as LinkCard['kind']
   const byline = words(raw.byline)
   if (byline) card.byline = byline.slice(0, 80)
-  if (typeof raw.published === 'string' && DATE.test(raw.published)) {
-    const at = Date.parse(raw.published)
-    if (Number.isFinite(at) && at >= FIRST_DAY && at <= Date.now() + AHEAD_MS) card.published = raw.published
-  }
+  Object.assign(card, articleDates(raw))
   if (Number.isInteger(raw.minutes) && (raw.minutes as number) >= 1 && (raw.minutes as number) <= 120) card.minutes = raw.minutes as number
   if (Number.isInteger(raw.readMinutes) && (raw.readMinutes as number) >= 1 && (raw.readMinutes as number) <= 120) card.readMinutes = raw.readMinutes as number
   if (typeof raw.readable === 'boolean') card.readable = raw.readable

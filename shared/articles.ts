@@ -1,3 +1,4 @@
+import type { ArticleDates } from './article-dates.ts'
 /*
  * Articles in the chat, between the Mac and the app: what Faro's reader sends for a card she opens, and what she
  * points to (a card, a passage, words of Faro's answer, a source) when she asks about it.
@@ -67,14 +68,13 @@ export type ReaderBlock =
   | { t: 'hr' }
 
 /** An article she can read in Faro (GET /api/reader/:messageId/:ref): what the card is, and its body. */
-export interface ReaderView {
+export interface ReaderView extends ArticleDates {
   v: 1
   readable: true
   url: string
   site: string
   title: string
   byline?: string
-  published?: string
   minutes?: number
   readMinutes?: number
   lang?: string
@@ -109,13 +109,12 @@ export type RefKind = RefOut['kind']
 export const REFS = { max: 10, quoteChars: 600 } as const
 
 /** A reference as kept with her message, resolved by the Mac from what the conversation already holds. */
-export interface StoredRef {
+export interface StoredRef extends ArticleDates {
   kind: RefKind
   message: string
   ref?: number
   url?: string
   site?: string
   title?: string
-  published?: string
   quote?: string
 }

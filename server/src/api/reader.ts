@@ -1,3 +1,4 @@
+import { articleDates, type ArticleDates } from '../../../shared/article-dates.ts'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { domainToUnicode } from 'node:url'
 import type { App } from '../app.ts'
@@ -53,13 +54,12 @@ export type ReaderAnswer = ReaderView | { v: 1; readable: false; url: string }
 const bringing = new Map<string, Promise<string[]>>()
 
 /** What the slip over a source says (GET /api/reader/peek/…): words only, never a picture. */
-export interface SourcePeek {
+export interface SourcePeek extends ArticleDates {
   v: 1
   url: string
   site: string
   title?: string
   description?: string
-  published?: string
   minutes?: number
   readable: boolean
 }
@@ -216,7 +216,7 @@ export async function peekSource(app: App, messageId: string, written: string, s
   if (title) out.title = title.slice(0, 300)
   const description = page.description?.trim()
   if (description) out.description = description.slice(0, 400)
-  if (page.facts?.published) out.published = page.facts.published
+  if (page.facts) Object.assign(out, articleDates(page.facts))
   if (page.facts?.readable && page.facts.minutes) out.minutes = page.facts.minutes
   return out
 }
@@ -302,8 +302,7 @@ function viewOf(card: LinkCard, facts: ArticleFacts, doc: ArticleDoc, figures: s
   const view: ReaderView = { v: 1, readable: true, url: card.url, site: card.site, title: card.title || doc.title, blocks, toc: [] }
   const byline = card.byline ?? facts.byline
   if (byline) view.byline = byline
-  const published = card.published ?? facts.published
-  if (published) view.published = published
+  Object.assign(view, articleDates(facts.datesVerified ? facts : card.published || card.modified ? card : facts))
   const minutes = card.minutes ?? facts.minutes ?? card.readMinutes
   if (minutes) view.minutes = minutes
   if (card.readMinutes) view.readMinutes = card.readMinutes

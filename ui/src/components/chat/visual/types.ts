@@ -1,3 +1,4 @@
+import type { ArticleDates } from '../../../../../shared/article-dates.ts'
 import type { OfferSnapshot } from '../../../../../shared/product-offer.ts'
 /*
  * The normalized visual spec the server validated (server/src/tools/visual-schema.ts, «Normalized shape»).
@@ -431,7 +432,7 @@ export interface RouteChart extends Base {
 }
 
 /** A link as a card: what the agent said of it, and what the Mac read of its page. */
-export interface LinkCard extends OfferSnapshot {
+export interface LinkCard extends OfferSnapshot, ArticleDates {
   url: string
   /** The site, said by the server from the address: never by the page. */
   site: string
@@ -452,7 +453,6 @@ export interface LinkCard extends OfferSnapshot {
   /** Its author or authors, as one plain line (≤ 80 characters). */
   byline?: string
   /** ISO 8601: a date (YYYY-MM-DD) or a date and time. */
-  published?: string
   /** Minutes to read it (1…120), only when `readable`. */
   minutes?: number
   /** Optional reading-time hint (1…120), backward compatible with `minutes`. */

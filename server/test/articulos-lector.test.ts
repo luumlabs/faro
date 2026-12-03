@@ -133,10 +133,11 @@ test('what a page claims is checked: a date outside 1990–now+2 days, a byline 
   assert.equal(read('><meta property="article:published_time" content="ayer por la tarde"').published, undefined)
   // Day and month in that order are not guessed: «05/11/2026» is May in one country and November in another.
   assert.equal(read('><meta name="date" content="05/11/2026"').published, undefined)
-  assert.equal(read('><meta name="date" content="2026-11-17"').published, '2026-11-17')
+  assert.equal(read('><meta name="date" content="2026-11-17"').published, undefined)
+  assert.equal(read('><meta name="pubdate" content="2026-11-17"').published, '2026-11-17')
   // An RFC 2822 date, as a server or a feed writes it, is read as it is; an ISO one may have a space for its T.
-  assert.equal(read('><meta name="date" content="Sat, 14 Nov 2026 09:30:00 GMT"').published, '2026-11-14T09:30:00.000Z')
-  assert.equal(read('><meta name="date" content="2026-11-14 09:30:00Z"').published, '2026-11-14T09:30:00.000Z')
+  assert.equal(read('><meta name="pubdate" content="Sat, 14 Nov 2026 09:30:00 GMT"').published, '2026-11-14T09:30:00.000Z')
+  assert.equal(read('><meta name="pubdate" content="2026-11-14 09:30:00Z"').published, '2026-11-14T09:30:00.000Z')
   assert.equal(read('><meta name="author" content="https://facebook.example/ana"').byline, undefined)
   assert.equal(read('><meta name="author" content="Ana‮ López">').byline, 'Ana López')
   assert.equal(read('lang="es_ES"').lang, 'es-ES')
@@ -493,4 +494,23 @@ test('generic shop metadata never fills the offer of an unidentified variant', (
   const missing = extractArticle(html, family + '#medium', NOW).facts
   assert.equal(missing.product, undefined)
   assert.equal(missing.productListing, true)
+})
+
+test('a publication, an edit and an event in the prose have separate meanings', () => {
+  const page = (metadata: string, body = '') => extractArticle('<html><head>' + metadata + '</head><body><article>' +
+    '<h1>Harbor report</h1>' + body + '</article></body></html>', 'https://example.org/report', NOW)
+  const ld = (data: Record<string, unknown>) => '<script type="application/ld+json">' + JSON.stringify({ '@type': 'Article', ...data }) + '</script>'
+  const onlyEdit = page(ld({ dateModified: '2025-06-04' }))
+  assert.equal(onlyEdit.facts.modified, '2025-06-04')
+  assert.equal(onlyEdit.facts.published, undefined)
+  assert.equal(onlyEdit.publicationDate, undefined)
+  const marked = page('', '<time datetime="2024-03-01">Concert date</time><time itemprop="datePublished" datetime="2024-04-02"></time><time itemprop="dateModified" datetime="2025-06-04"></time>')
+  assert.equal(marked.facts.published, '2024-04-02')
+  assert.equal(marked.facts.modified, '2025-06-04')
+  assert.equal(page(ld({ datePublished: '2025-06-04', dateModified: '2024-06-01' })).facts.modified, undefined)
+  assert.equal(page(ld({ dateModified: '2025-02-30' })).facts.modified, undefined)
+  const review = page(ld({ '@type': 'Review', datePublished: '2024-04-02', dateModified: '2025-06-04', author: { name: 'Example editorial team' }, reviewBody: 'Our review of a product priced at USD 179.' }))
+  assert.equal(review.facts.kind, 'article')
+  assert.equal(review.facts.byline, 'Example editorial team')
+  assert.equal(review.facts.modified, '2025-06-04')
 })

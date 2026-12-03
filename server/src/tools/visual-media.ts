@@ -1,3 +1,4 @@
+import { articleDates } from '../../../shared/article-dates.ts'
 import { offerDeadline } from '../../../shared/product-offer.ts'
 import { execFile } from 'node:child_process'
 import { closeSync, fstatSync, linkSync, lstatSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, rmSync, statSync, type Stats } from 'node:fs'
@@ -595,7 +596,7 @@ async function filled(ctx: ToolContext, visual: VisualPayload, tool: string, kep
       out.readable = facts.readable && !product
       if (product) delete out.readMinutes
       if (facts.byline) out.byline = facts.byline
-      if (facts.published) out.published = facts.published
+      Object.assign(out, articleDates(facts))
       if (out.readable && facts.minutes) out.minutes = facts.minutes
       if (facts.lang) out.lang = facts.lang
       if (facts.dir) out.dir = facts.dir

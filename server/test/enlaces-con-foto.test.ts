@@ -718,7 +718,7 @@ test('a card says what its page is, who wrote it, when, how long it reads and in
     const chart = r.visual?.kind === 'board' ? r.visual.charts[0]! : undefined
     assert.ok(chart?.type === 'links')
     const [daily, shop, priced, empty] = chart.items
-    assert.deepEqual({ ...daily, image: undefined }, { url: DAILY, site: 'diario.example', title: 'El faro de Hércules vuelve a encenderse', note: 'La noticia', kind: 'article', readable: true, byline: 'Ana López, Luis Pardo', published: '2026-11-14T07:30:00.000Z', minutes: 1, lang: 'es', ref: 0, image: undefined })
+    assert.deepEqual({ ...daily, image: undefined }, { url: DAILY, site: 'diario.example', title: 'El faro de Hércules vuelve a encenderse', note: 'La noticia', kind: 'article', readable: true, datesVerified: true, byline: 'Ana López, Luis Pardo', published: '2026-11-14T07:30:00.000Z', minutes: 1, lang: 'es', ref: 0, image: undefined })
     // Its JSON-LD says it is a product: not for the reader, whatever its description weighs.
     assert.equal(shop!.kind, 'product')
     assert.equal(shop!.readable, false)

@@ -6,6 +6,8 @@ export default {
 
   // The card.
   min: '{n} min',
+  publicadoFecha: 'Published {when}',
+  actualizadoFecha: 'Updated {when}',
   por: 'By {name}',
   seAbreFuera: 'Opens in the browser',
   elegir: 'Pick “{title}”',

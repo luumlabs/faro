@@ -1,3 +1,5 @@
+import { articleDates } from '../../../shared/article-dates.ts'
+import { useArticleMeta } from './article-meta.ts'
 import { offerDeadline } from '../../../shared/product-offer.ts'
 import { Fragment, useContext, useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type SyntheticEvent } from 'react'
 import { haptic, openExternal } from '../api/platform.ts'
@@ -5,7 +7,7 @@ import { ControlArt } from '../art/ControlArt.tsx'
 import { Mark } from '../art/Marks.tsx'
 import { StepArt } from '../art/StepArt.tsx'
 import { Wash } from '../art/Wash.tsx'
-import { cardSeed, cleanPageDescription, metaParts, nextInShelf, opensHere, publisherName, readMinutesOf, shelve, splitEditorialNote, storyPhoto, type Placed, type StoryPhoto } from '../components/chat/articles.ts'
+import { cardSeed, cleanPageDescription, nextInShelf, opensHere, publisherName, readMinutesOf, shelve, splitEditorialNote, storyPhoto, type Placed, type StoryPhoto } from '../components/chat/articles.ts'
 import { refsFrom } from '../components/chat/refs.ts'
 import type { LinkCard } from '../components/chat/visual/types.ts'
 import { shopPriceParts } from '../fmt.ts'
@@ -80,7 +82,7 @@ const asPick = (item: LinkCard, message: string): Pick => ({
   url: item.url,
   site: item.site,
   title: item.title,
-  ...(item.published ? { published: item.published } : {}),
+  ...articleDates(item),
   ...(item.image ? { image: item.image } : {}),
 })
 
@@ -142,7 +144,7 @@ function Card({ item, form, photo = 'wide', order, at, of, message, onRange }: {
   const masthead = publisherName(item.site)
   const minutes = here ? readMinutesOf(item) : undefined
   // On a story the minutes are said by what a touch does («Leer aquí · 6 min»), not twice.
-  const facts = metaParts(item).slice(1, form === 'story' && minutes ? -1 : undefined)
+  const facts = useArticleMeta(item).slice(1, form === 'story' && minutes ? -1 : undefined)
   const tray = useContext(TrayContext)
   const { list } = usePicks()
   const pickable = item.ref !== undefined && !!message

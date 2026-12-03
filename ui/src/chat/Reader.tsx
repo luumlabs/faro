@@ -1,3 +1,5 @@
+import { articleDates } from '../../../shared/article-dates.ts'
+import { useArticleMeta } from './article-meta.ts'
 import { createContext, Fragment, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { openExternal } from '../api/platform.ts'
@@ -6,7 +8,7 @@ import { AnswerArt } from '../art/AnswerArt.tsx'
 import { ControlArt } from '../art/ControlArt.tsx'
 import { Mark } from '../art/Marks.tsx'
 import { Wash } from '../art/Wash.tsx'
-import { cardSeed, metaParts, publisherName, readMinutesOf, splitEditorialNote } from '../components/chat/articles.ts'
+import { cardSeed, publisherName, readMinutesOf, splitEditorialNote } from '../components/chat/articles.ts'
 import { dragCloses, findQuote, litRuns, pinchScale, readerForm, readerView, remainingMinutes, snapScale, stepScale, textFragment, type LitRun, type ReaderAnswer } from '../components/chat/reader.ts'
 import { refsFrom } from '../components/chat/refs.ts'
 import type { LinkCard } from '../components/chat/visual/types.ts'
@@ -49,7 +51,7 @@ export interface ReaderRequest {
   ref: number
   /** A source under an answer, by its address: no card, no quote of Faro's, nothing to point to in it. */
   source?: string
-  card: Pick<LinkCard, 'url' | 'site' | 'title'> & Partial<Pick<LinkCard, 'image' | 'published' | 'minutes' | 'readMinutes' | 'readable' | 'note' | 'quote' | 'highlights' | 'lang' | 'dir'>>
+  card: Pick<LinkCard, 'url' | 'site' | 'title'> & Partial<Pick<LinkCard, 'image' | 'published' | 'modified' | 'datesVerified' | 'minutes' | 'readMinutes' | 'readable' | 'note' | 'quote' | 'highlights' | 'lang' | 'dir'>>
   /** A passage she pointed to: lit instead of the card's quote. */
   find?: string
   /** Where the focus goes back when it closes (the card's title). */
@@ -384,13 +386,14 @@ function Reading({ req, form, at, place, foot, onClose }: { req: ReaderRequest; 
   const url = view?.url ?? req.card.url
   const quote = req.find ?? req.card.quote
   const figures = useMemo<PictureRef[]>(() => (view ? view.blocks.flatMap((b) => (b.t === 'figure' ? [{ id: b.image, mime: 'image/jpeg', ...(b.caption ? { caption: b.caption } : {}) }] : [])) : []), [view])
-  const card: LinkCard = { ...req.card, ...(view ? { title: view.title, site: view.site, published: view.published ?? req.card.published, minutes: view.minutes ?? view.readMinutes, readable: true } : {}) }
+  const card: LinkCard = { ...req.card, ...(view ? { title: view.title, site: view.site, published: view.datesVerified ? view.published : view.published ?? req.card.published, modified: view.datesVerified ? view.modified : req.card.modified, datesVerified: view.datesVerified ?? req.card.datesVerified, minutes: view.minutes ?? view.readMinutes, readable: true } : {}) }
   const brand = brandOfAddress(url)
   // An article that opens with a picture: that one is its leading plate (in its own size, with its caption), not the
   // card's copy of it again above the same picture.
   const opening = view?.blocks[0]?.t === 'figure' ? view.blocks[0] : undefined
   const lead = opening?.image ?? view?.lead ?? req.card.image
   const byline = view?.byline
+  const articleMeta = useArticleMeta(card)
   const note = view?.note ?? req.card.note
   // What Faro called it («Crónica», «Opinión») goes with the masthead, as on its card; the rest is what it says of it.
   const split = splitEditorialNote(note)
@@ -406,7 +409,7 @@ function Reading({ req, form, at, place, foot, onClose }: { req: ReaderRequest; 
     if (!canAsk) return
     const pointed = req.source
       ? [{ out: { kind: 'source' as const, message: req.message, url }, shown: { kind: 'source' as const, message: req.message, url, site: card.site, title: card.title } }]
-      : refsFrom([{ message: req.message, ref: req.ref, url, site: card.site, title: card.title, ...(card.published ? { published: card.published } : {}) }])
+      : refsFrom([{ message: req.message, ref: req.ref, url, site: card.site, title: card.title, ...articleDates(card) }])
     if (!pointed.length) return
     if (modal) onClose()
     tray!.ask(pointed)
@@ -491,7 +494,7 @@ function Reading({ req, form, at, place, foot, onClose }: { req: ReaderRequest; 
           <p className="rd-meta">
             {rubric && <span className="ac-rubric">{rubric}</span>}
             {brand && <Mark mark={{ kind: 'brand', id: brand }} className="ac-brand" />}
-            <span>{[publisherName(card.site), ...metaParts(card).slice(1)].join(' · ')}</span>
+            <span>{[publisherName(card.site), ...articleMeta.slice(1)].join(' · ')}</span>
           </p>
           <h1 className="rd-title" id={titleId} tabIndex={-1}>
             {card.title}

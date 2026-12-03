@@ -1,3 +1,4 @@
+import { articleDates } from '../../../../shared/article-dates.ts'
 import type { ReaderBlock, ReaderView, Run } from '../../../../shared/articles.ts'
 import { isImageId } from './visual/read.ts'
 
@@ -81,7 +82,6 @@ export function plainOf(b: ReaderBlock): string {
   return b.runs.map((r) => r.s).join('')
 }
 
-const DATE = /^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:?\d{2})?)?$/
 const LANG = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$/
 
 /**
@@ -108,7 +108,7 @@ export function readerView(raw: unknown): ReaderAnswer | undefined {
   const view: ReaderView = { v: 1, readable: true, url, site, title: line(raw.title, 600) ?? site, blocks, toc: [] }
   const byline = line(raw.byline, CAP.byline)
   if (byline) view.byline = byline
-  if (typeof raw.published === 'string' && DATE.test(raw.published) && Number.isFinite(Date.parse(raw.published))) view.published = raw.published
+  Object.assign(view, articleDates(raw))
   if (Number.isInteger(raw.minutes) && (raw.minutes as number) >= 1 && (raw.minutes as number) <= 120) view.minutes = raw.minutes as number
   if (Number.isInteger(raw.readMinutes) && (raw.readMinutes as number) >= 1 && (raw.readMinutes as number) <= 120) view.readMinutes = raw.readMinutes as number
   if (typeof raw.lang === 'string' && LANG.test(raw.lang)) view.lang = raw.lang

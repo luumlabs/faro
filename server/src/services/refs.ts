@@ -1,3 +1,4 @@
+import { articleDates } from '../../../shared/article-dates.ts'
 import { domainToUnicode } from 'node:url'
 import type { App } from '../app.ts'
 import { REFS, type RefKind, type StoredRef } from '../../../shared/articles.ts'
@@ -60,7 +61,7 @@ function resolve(app: App, conversationId: string, item: unknown): StoredRef {
     if (!card || card.ref === undefined) throw gone()
     // Address, site, title and date are the card's as Faro showed it, whatever the app says.
     const out: StoredRef = { kind, message: m.id, ref: card.ref, url: card.url, site: card.site, title: card.title }
-    if (typeof card.published === 'string') out.published = card.published
+    Object.assign(out, articleDates(card))
     if (kind === 'page') {
       const quote = quoteOf(o.quote)
       if (!quote) throw invalid()
@@ -138,7 +139,7 @@ export function refsBlock(refs: StoredRef[], messageId: string): string {
   if (!refs.length) return ''
   const parts = refs.map((r, i) => {
     const nonce = refNonce(messageId, i)
-    const attrs = [`tipo="${KIND_WORD[r.kind]}"`, ...(r.site ? [`sitio="${attr(r.site)}"`] : []), ...(r.published ? [`fecha="${attr(r.published.slice(0, 10))}"`] : []), `valla="${nonce}"`]
+    const attrs = [`tipo="${KIND_WORD[r.kind]}"`, ...(r.site ? [`sitio="${attr(r.site)}"`] : []), ...(r.published ? [`${r.datesVerified ? 'publicacion' : 'fecha'}="${attr(r.published.slice(0, 10))}"`] : []), ...(r.modified ? [`actualizacion="${attr(r.modified.slice(0, 10))}"`] : []), `valla="${nonce}"`]
     const lines = [...(r.title ? [`Título: ${fenced(r.title)}`] : []), ...(r.url ? [`URL: ${fenced(r.url)}`] : []), ...(r.quote ? [`${r.kind === 'answer' ? '' : 'Fragmento: '}«${fenced(r.quote)}»`] : [])]
     return `<señalado ${attrs.join(' ')}>\n${lines.join('\n')}\n</señalado valla="${nonce}">`
   })

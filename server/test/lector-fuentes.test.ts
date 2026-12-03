@@ -238,7 +238,7 @@ test('the slip: its title, its line, its site and date, whether it reads here; n
   const read = step(app, c.id, 'web_search', searched([TRACKED, SHOP]))
   const r = await get(`/api/reader/peek/${read.id}${q(`${DAILY}?edicion=7`)}`)
   assert.equal(r.status, 200, JSON.stringify(r.json))
-  assert.deepEqual(Object.keys(r.json).sort(), ['description', 'minutes', 'published', 'readable', 'site', 'title', 'url', 'v'])
+  assert.deepEqual(Object.keys(r.json).sort(), ['datesVerified', 'description', 'minutes', 'published', 'readable', 'site', 'title', 'url', 'v'])
   assert.deepEqual([r.json.site, r.json.readable, r.json.published, r.json.minutes], ['diario.example', true, '2026-11-14T07:30:00.000Z', 1])
   assert.equal(typeof r.json.title, 'string')
   assert.equal(r.json.description, 'La linterna vuelve a encenderse tras cuarenta años a oscuras.')
