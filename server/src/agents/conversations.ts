@@ -145,6 +145,10 @@ export function publicMessage(m: Message) {
   // A message of hers written while the agent worked: waiting for the agent to take it in (`queued`), or taken in
   // at a later point of the turn (`readAfter`, a seq), where the chat shows it.
   if (m.role === 'user' && meta?.queued === true) out.queued = true
+  if (m.role === 'user' && meta?.delivery === 'queue') {
+    out.delivery = 'queue'
+    if (['available','requested','incorporated','too_late'].includes(String(meta.steering))) out.steering = meta.steering
+  }
   if (m.role === 'user' && typeof meta?.readAfter === 'number') out.readAfter = meta.readAfter
   // The key her screen sent it with: the bubble she saw fail is this message, if it reached the Mac after all.
   if (m.role === 'user' && typeof meta?.requestId === 'string') out.requestId = meta.requestId
@@ -161,7 +165,7 @@ export function publicMessage(m: Message) {
   if (effect) out.effect = effect
   const next = m.role === 'tool' ? toolNext(meta?.next) : undefined
   if (next) out.next = next
-  return out as Omit<Message, 'meta' | 'context'> & { visual?: unknown; queued?: boolean; readAfter?: number; requestId?: string; refs?: StoredRef[]; codePlace?: string; outcome?: ToolOutcome; effect?: ToolEffect; next?: ToolNext }
+  return out as Omit<Message, 'meta' | 'context'> & { visual?: unknown; queued?: boolean; delivery?: 'queue'; steering?: 'available' | 'requested' | 'incorporated' | 'too_late'; readAfter?: number; requestId?: string; refs?: StoredRef[]; codePlace?: string; outcome?: ToolOutcome; effect?: ToolEffect; next?: ToolNext }
 }
 
 /**
@@ -740,8 +744,12 @@ export class ConversationService {
 
   /** The id of her latest direct message (directHuman) in the conversation, found by the database without loading the chat. */
   lastDirectHumanId(conversationId: string): string | undefined {
-    const r = this.db.get(`SELECT id FROM messages WHERE conversation_id = ? AND role = 'user' AND hidden = 0 AND source IN (${HUMAN_SOURCES.map(() => '?').join(', ')}) ORDER BY seq DESC LIMIT 1`, conversationId, ...HUMAN_SOURCES)
-    return r ? String(r.id) : undefined
+    const r = this.db.get(`SELECT id, meta FROM messages WHERE conversation_id = ? AND role = 'user' AND hidden = 0 AND source IN (${HUMAN_SOURCES.map(() => '?').join(', ')}) ORDER BY seq DESC LIMIT 1`, conversationId, ...HUMAN_SOURCES)
+    if (!r) return undefined
+    const meta = parseJson<Record<string, unknown> | undefined>(r.meta, undefined)
+    // A correction, or an explicit message still waiting to be read, may supersede an old instruction.
+    // Neither is itself an instruction from which another run may derive authority.
+    return meta?.instructionRevoked || (meta?.delivery === 'queue' && meta.queued === true) ? undefined : String(r.id)
   }
 
   /** Whether any message after `afterSeq` (hidden ones too) passes `test`, reading only role, source and hidden: no content to parse. */
@@ -755,7 +763,7 @@ export class ConversationService {
     return r ? toMessage(r) : undefined
   }
 
-  add(conversationId: string, m: Omit<Message, 'id' | 'seq' | 'conversationId' | 'createdAt' | 'context' | 'reasoning' | 'source' | 'hidden'> & Partial<Pick<Message, 'id' | 'context' | 'reasoning' | 'source' | 'hidden'>>): Message {
+  add(conversationId: string, m: Omit<Message, 'id' | 'seq' | 'conversationId' | 'createdAt' | 'context' | 'reasoning' | 'source' | 'hidden'> & Partial<Pick<Message, 'id' | 'context' | 'reasoning' | 'source' | 'hidden'>>, publish = true): Message {
     const messageId = m.id ?? id('msg')
     const ts = now()
     const hid = this.hidden.get(conversationId)
@@ -788,8 +796,8 @@ export class ConversationService {
     const outside = !!m.files?.length || (m.role === 'user' && refsTaint(storedRefs(m.meta)))
     if (outside && !this.get(conversationId).tainted) this.update(conversationId, { tainted: true })
     const message = this.message(messageId)!
-    if (!message.hidden) bus.publish({ type: 'message.created', message: publicMessage(message) })
-    else if (isMark(message)) bus.publish({ type: 'message.mark' as FaroEvent['type'], message: publicMark(message) })
+    if (publish && !message.hidden) bus.publish({ type: 'message.created', message: publicMessage(message) })
+    else if (publish && isMark(message)) bus.publish({ type: 'message.mark' as FaroEvent['type'], message: publicMark(message) })
     return message
   }
 
@@ -797,7 +805,7 @@ export class ConversationService {
    * Completes or changes a stored message: her words get their <contexto> and what was recalled once read, a message
    * that waited is taken in (`meta`), one she took back is hidden. The apps hear it (`message.updated`).
    */
-  updateMessage(messageId: string, patch: { context?: string; recalled?: string[]; meta?: Record<string, unknown> | null; hidden?: boolean }): Message | undefined {
+  updateMessage(messageId: string, patch: { context?: string; recalled?: string[]; meta?: Record<string, unknown> | null; hidden?: boolean }, publish = true): Message | undefined {
     const before = this.message(messageId)
     if (!before) return undefined
     const meta = patch.meta === undefined ? undefined : patch.meta === null || !Object.keys(patch.meta).length ? null : JSON.stringify(patch.meta)
@@ -809,7 +817,7 @@ export class ConversationService {
     if (!changes.length) return before
     this.db.run(`UPDATE messages SET ${changes.map(([c]) => `${c} = ?`).join(', ')} WHERE id = ?`, ...changes.map(([, v]) => v), messageId)
     const after = this.message(messageId)!
-    if (!before.hidden || !after.hidden) bus.publish({ type: 'message.updated', message: after.hidden ? { id: after.id, conversationId: after.conversationId, hidden: true } : publicMessage(after) })
+    if (publish && (!before.hidden || !after.hidden)) bus.publish({ type: 'message.updated', message: after.hidden ? { id: after.id, conversationId: after.conversationId, hidden: true } : publicMessage(after) })
     return after
   }
 
@@ -831,10 +839,19 @@ export class ConversationService {
    * A message of hers she took back before the agent read it («Quitar»): it leaves the conversation for good, with the
    * pictures and files it carried, so no step, turn or summary reads it. The apps hear it as gone (hidden).
    */
-  withdraw(messageId: string): boolean {
+  withdraw(messageId: string, queueRowId?: string): boolean {
     const m = this.message(messageId)
     if (!m) return false
-    this.db.run('DELETE FROM messages WHERE id = ?', messageId)
+    this.db.tx(() => {
+      if (queueRowId) this.db.run('DELETE FROM run_queue WHERE id = ? AND conversation_id = ?', queueRowId, m.conversationId)
+      if (m.meta?.delivery === 'queue' && m.meta.requestId) {
+        // A delayed mobile retry must not restore withdrawn words or attachments. Keep only an opaque id receipt.
+        this.db.run("UPDATE messages SET content = '', context = '', reasoning = '', files = NULL, images = NULL, hidden = 1, meta = ? WHERE id = ?",
+          JSON.stringify({ delivery: 'queue', requestId: m.meta.requestId, withdrawn: true,
+            ...(m.source === 'task-followup' ? { taskFollowup: m.meta.taskFollowup, taskTrunkOrigin: m.meta.taskTrunkOrigin,
+              taskChoiceOrigin: m.meta.taskChoiceOrigin, taskChoiceTaint: m.meta.taskChoiceTaint, taskChoiceText: m.meta.taskChoiceText, taskImplicit: m.meta.taskImplicit } : {}) }), messageId)
+      } else this.db.run('DELETE FROM messages WHERE id = ?', messageId)
+    })
     bus.publish({ type: 'message.updated', message: { id: m.id, conversationId: m.conversationId, hidden: true } })
     this.discardMedia([...(m.images ?? []), ...(m.files ?? [])].map((x) => x.id).filter((x): x is string => typeof x === 'string'))
     return true
@@ -1120,7 +1137,7 @@ export class ConversationService {
     for (const m of window) {
       // Where her message is read, the key her screen sent it with, what she pointed to and the reader's pictures are
       // Faro's own bookkeeping, not something a provider replays.
-      const { queued: _queued, readAfter: _readAfter, requestId: _requestId, branchHint: _branchHint, skillRead: _skillRead, refs: _refs, reader: _reader, captures: _captures, ...replay } = m.meta ?? {}
+      const { queued: _queued, readAfter: _readAfter, requestId: _requestId, delivery: _delivery, steering: _steering, steerTarget: _steerTarget, queuedTaskRun: _queuedTaskRun, instructionRevoked: _instructionRevoked, branchHint: _branchHint, skillRead: _skillRead, refs: _refs, reader: _reader, captures: _captures, ...replay } = m.meta ?? {}
       const images: ImagePart[] = []
       let unreadable = 0
       let removed = 0

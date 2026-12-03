@@ -1007,3 +1007,45 @@ test('a cancelled recent sibling or a switch to another branch cannot move an im
     assert.equal(h.app.conversations.messages(first.conversationId).filter(m => m.source === 'task-followup').length, 1)
   } finally { await h.cleanup() }
 })
+
+test('a queued adjustment stays in the same scheduled task room and only an explicit promotion changes that execution', async () => {
+  for (const promote of [false,true]) {
+    const h=await boot(); let release!:()=>void
+    const held=new Promise<void>(resolve=>{release=resolve})
+    const started=Promise.withResolvers<void>()
+    const trunk=h.app.branches.ensureTrunk(h.main)
+    try {
+      let calls=0
+      R.reply=async req => {
+        if (++calls===1) { started.resolve(); await held; return 'Inventario original listo.' }
+        return req.messages.some((m:any)=>m.role==='user' && m.content.startsWith('Añade una tabla')) ? 'Tabla de inventario incluida.' : 'Sin corrección.'
+      }
+      const opened=await h.call('POST','/api/faro/messages',{text:'Investiga el inventario del taller en segundo plano.',trunk:true,requestId:rid(),useModel:false,delivery:'queue'})
+      const {id,conversationId:room}=opened.json.task
+      await started.promise
+      const body={text:'Añade una tabla',trunk:true,requestId:rid(),useModel:false,delivery:'queue'}
+      const queued=await h.call('POST','/api/faro/messages',body)
+      assert.equal(queued.status,200)
+      assert.equal(queued.json.task?.id,id)
+      const mid=queued.json.messageId
+      const call=()=>h.call('POST',`/api/conversations/${room}/queue/${mid}/steer`,{})
+      assert.equal(h.app.conversations.message(mid)?.meta?.steering,'available')
+      assert.equal((await h.call('POST',`/api/conversations/${trunk}/queue/${mid}/steer`,{})).status,404)
+      if(promote) assert.deepEqual((await call()).json,{status:'requested'})
+      else release()
+      for(let i=0;i<500 && h.app.runtime.isRunning(room);i++) await sleep(10)
+      assert.equal(h.app.runtime.isRunning(room),false)
+      release()
+      assert.deepEqual((await call()).json,{status:promote?'incorporated':'too_late'})
+      const messages=h.app.conversations.messages(room)
+      assert.ok(messages.some(m=>m.content==='Tabla de inventario incluida.'))
+      assert.equal(messages.some(m=>m.content==='Inventario original listo.'),!promote)
+      assert.equal(messages.filter(m=>m.source==='task-followup' && m.id===mid).length,1)
+      assert.ok(!h.app.conversations.messages(trunk).some(m=>m.content==='Tabla de inventario incluida.'))
+      const again=await h.call('POST','/api/faro/messages',body)
+      assert.equal(again.json.duplicate,true)
+      assert.equal(again.json.messageId,mid)
+      assert.equal(h.app.tasks.list(h.main).filter(t=>t.id===id).length,1)
+    } finally { release(); await h.cleanup() }
+  }
+})

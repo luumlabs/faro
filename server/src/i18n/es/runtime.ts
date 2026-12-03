@@ -1,4 +1,6 @@
 export default {
+  queueUnavailable: 'No se pudo guardar el mensaje. Vuelve a intentarlo.',
+  stepWaitsForMessage: 'No ejecutado. Antes de iniciar este paso, lee el nuevo mensaje de la persona.',
   documentoAdjunto: 'Documento adjunto',
   loSenalado: 'Lo señalado',
   fueraDelEncargoName: 'Fuera del encargo: {name}',

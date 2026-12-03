@@ -34,7 +34,7 @@ const { readPending } = await import('../../shared/task-progress.ts')
 
 import type { ChatRequest, StreamEvent } from '../src/providers/types.ts'
 
-type Reply = { text?: string; calls?: { name: string; args: unknown }[]; hold?: Promise<unknown> }
+type Reply = { text?: string; preview?: string; calls?: { name: string; args: unknown }[]; hold?: Promise<unknown> }
 let script: (req: ChatRequest, turnIndex: number) => Reply = () => ({ text: 'ok' })
 const requests: ChatRequest[] = []
 let callCounter = 0
@@ -49,6 +49,7 @@ PROVIDERS.push({
   async *chat(req: ChatRequest): AsyncGenerator<StreamEvent> {
     requests.push({ ...req, messages: [...req.messages] })
     const r = script(req, requests.length)
+    if (r.preview) yield { type: 'text', delta: r.preview }
     if (r.hold) await r.hold
     const k = ++callCounter
     yield {
@@ -977,4 +978,252 @@ test('F6 routine isolation: scheduled/background turns in user chat do NOT adopt
     restore()
     app.db.close()
   }
+})
+
+test('explicit queue waits for completion; a late promote never targets the next item', async () => {
+  const { app, agent } = setup(0)
+  const c = app.conversations.create(agent.id)
+  const hold = gate(), holdNext = gate()
+  try {
+    script = (_req, n) => n === 1 ? { hold: hold.p, text: 'Primer resultado' } : { hold: holdNext.p, text: 'Segundo resultado' }
+    app.runtime.send(c.id, { text: 'Dibuja un mapa', source: 'mac', delivery: 'queue' })
+    await until(() => requests.length === 1)
+    const queued = app.runtime.send(c.id, { text: 'Otro encargo', source: 'iphone', requestId: 'qa-queued', delivery: 'queue' })
+    assert.ok(queued.queued && queued.messageId)
+    assert.equal(app.conversations.message(queued.messageId)!.meta!.steering, 'available')
+    hold.open()
+    await until(() => requests.length === 2)
+    assert.equal(app.conversations.messages(c.id).filter(m=>m.role==='assistant').at(-1)?.content,'Primer resultado')
+    assert.deepEqual(app.runtime.steer(c.id,queued.messageId),{status:'too_late'})
+    holdNext.open()
+    await until(() => !app.runtime.isRunning(c.id))
+    assert.deepEqual(app.conversations.messages(c.id).filter(m=>m.role==='assistant').map(m=>m.content),['Primer resultado','Segundo resultado'])
+  } finally { hold.open(); holdNext.open(); app.db.close() }
+})
+
+test('promoting while writing replaces the speculative answer immediately and leaves other queued work in place', async () => {
+  const { app, agent } = setup(0)
+  const c = app.conversations.create(agent.id), other = app.conversations.create(agent.id)
+  const hold = gate(), final = gate()
+  const drafts = new LiveDrafts()
+  const unsubscribe = bus.subscribe(e => drafts.note(e))
+  try {
+    script = (_req, n) => n === 1 ? { hold: hold.p, preview: 'Primer trazo', text: 'Respuesta obsoleta' }
+      : n === 2 ? { hold: final.p, text: 'Mapa corregido' } : { text: 'Encargo posterior' }
+    app.runtime.send(c.id, { text: 'Traza un mapa del taller', source: 'mac', delivery: 'queue' })
+    await until(() => requests.length === 1)
+    await until(() => drafts.snapshot()[c.id]?.text === 'Primer trazo')
+    const later = app.runtime.send(c.id, { text: 'Después clasifica los lápices', source:'iphone', delivery:'queue', requestId:'qa-later' })
+    const now = app.runtime.send(c.id, { text: 'Incluye la mesa azul', source:'iphone', delivery:'queue', requestId:'qa-now' })
+    assert.throws(()=>app.runtime.steer(other.id,now.messageId!), (e:any)=>e.status===404)
+    assert.deepEqual(app.runtime.steer(c.id,now.messageId!), {status:'requested'})
+    assert.deepEqual(app.runtime.steer(c.id,now.messageId!), {status:'requested'})
+    await until(()=>requests.length===2)
+    assert.equal(app.conversations.message(now.messageId!)?.meta?.steering,'incorporated')
+    assert.equal(app.conversations.message(now.messageId!)?.meta?.queued,undefined)
+    assert.equal(app.conversations.message(later.messageId!)?.meta?.queued,true)
+    const read = requests[1]!.messages.find(m => m.content.startsWith('Incluye la mesa azul'))!
+    assert.ok(read)
+    for (const field of ['steerTarget', 'delivery', 'steering', 'queuedTaskRun', 'instructionRevoked']) assert.ok(!(field in (read.meta ?? {})))
+    assert.equal(drafts.snapshot()[c.id]?.text, '')
+    assert.ok(!requests[1]!.messages.some(m=>m.content.startsWith('Después clasifica')))
+    assert.deepEqual(app.runtime.steer(c.id,now.messageId!),{status:'incorporated'})
+    assert.equal(app.runtime.unqueue(c.id,now.messageId!),false)
+    hold.open(); final.open()
+    await until(()=>!app.runtime.isRunning(c.id))
+    assert.deepEqual(app.conversations.messages(c.id).filter(m=>m.role==='assistant').map(m=>m.content),['Mapa corregido','Encargo posterior'])
+    assert.equal(app.runtime.accepted(c.id,'qa-now')?.messageId,now.messageId)
+  } finally { unsubscribe(); hold.open(); final.open(); app.db.close() }
+})
+
+test('withdrawing a queued correction leaves a wordless receipt across restart and never reaches the model', async () => {
+  const { app, agent, dir } = setup(0)
+  const c = app.conversations.create(agent.id), hold = gate()
+  let restarted: InstanceType<typeof App> | undefined
+  try {
+    script = () => ({ hold: hold.p, text: 'Terminé' })
+    app.runtime.send(c.id,{text:'Mide la sala',source:'mac',delivery:'queue'})
+    await until(()=>requests.length===1)
+    const send = app.runtime.send(c.id,{text:'Descartar azul',source:'iphone',delivery:'queue',requestId:'qa-withdraw'})
+    assert.ok(app.runtime.unqueue(c.id,send.messageId!))
+    assert.deepEqual(app.runtime.steer(c.id,send.messageId!), {status:'withdrawn'})
+    assert.equal(app.conversations.message(send.messageId!)?.content,'')
+    hold.open(); await until(()=>!app.runtime.isRunning(c.id))
+    app.db.close()
+    restarted = new App({dataDir:dir,realMac:false})
+    assert.equal(restarted.runtime.accepted(c.id,'qa-withdraw')?.messageId,send.messageId)
+    assert.deepEqual(restarted.runtime.steer(c.id,send.messageId!), {status:'withdrawn'})
+    assert.ok(!(await restarted.conversations.providerHistory(restarted.conversations.get(c.id),false)).some(m=>m.content.includes('Descartar azul')))
+    assert.equal(requests.length,1)
+  } finally { hold.open(); if(restarted) restarted.db.close(); else app.db.close() }
+})
+
+test('steering during a tool waits for its receipt, holds subsequent writes and keeps attached outside content untrusted', async () => {
+  const { app, agent } = setup(0), c = app.conversations.create(agent.id)
+  const toolBegan = gate(), finished = gate()
+  let completed = 0, held = 0
+  const restoreList = patchCoreTool('task_list',async () => {
+    toolBegan.open(); await finished.p; completed++; return { content: 'Resultado del recuento sintético.' }
+  })
+  const restoreWrite = patchCoreTool('task_cancel',async () => { held++; return {content:'Sustituto local'} })
+  try {
+    script = (_r,n) => n===1 ? {calls:[{name:'task_list',args:{}},{name:'task_cancel',args:{id:'tsk_prueba'}}]} : {text:'Seguí con la corrección.'}
+    app.runtime.send(c.id,{text:'Cuenta los estantes',source:'mac',delivery:'queue'})
+    await toolBegan.p
+    const f=app.conversations.saveFile(Buffer.from('Una mesa azul.'),{name:'plano-ficticio.txt',mime:'text/plain',kind:'document',read:'text'} as any,'Una mesa azul.')
+    const change=app.runtime.send(c.id,{text:'Usa el plano de prueba',files:[f],source:'iphone',requestId:'qa-file',delivery:'queue'})
+    assert.deepEqual(app.runtime.steer(c.id,change.messageId!),{status:'requested'})
+    assert.equal(app.conversations.message(change.messageId!)?.meta?.steering,'requested')
+    assert.equal(requests.length,1)
+    finished.open()
+    await until(()=>!app.runtime.isRunning(c.id))
+    assert.equal(completed,1); assert.equal(held,0); assert.equal(requests.length,2)
+    assertPaired(requests[1]!.messages)
+    const m=app.conversations.message(change.messageId!)!
+    assert.equal(m.meta?.steering,'incorporated')
+    const receipts=app.conversations.messages(c.id).filter(r=>r.role==='tool')
+    assert.ok(Number(m.meta!.readAfter)>=Math.max(...receipts.map(r=>r.seq)))
+    assert.equal(m.files?.[0]?.id,f.id)
+    assert.equal(app.conversations.get(c.id).tainted,true)
+    assert.equal(receipts[1]?.meta?.effect,'none')
+  } finally { finished.open(); restoreList(); restoreWrite(); app.db.close() }
+})
+
+test('recovering an explicitly requested correction never redirects the replacement run or repeats the recorded tool', async () => {
+  const {app,agent,dir}=setup(0), c=app.conversations.create(agent.id)
+  const s = new QueueStore(app.db)
+  const current = app.conversations.add(c.id,{role:'user',source:'mac',content:'Orden inicial'})
+  const item = s.add(c.id,{kind:'person',input:{text:current.content,source:'mac',messageId:current.id},opts:{depth:0}})!
+  s.started(item); s.acting(item,'Contador sintético')
+  const correction = app.conversations.add(c.id,{role:'user',source:'iphone',content:'Cambia el resumen',meta:{delivery:'queue',requestId:'qa-recover',queued:true,steerTarget:item,steering:'requested'}})
+  s.add(c.id,{kind:'person',input:{text:correction.content,source:'iphone',messageId:correction.id,delivery:'queue',requestId:'qa-recover',steerTarget:item},opts:{depth:0}})
+  app.db.close()
+  const reopened=new App({dataDir:dir,realMac:false})
+  const links: { human?: string; payment?: string }[] = []
+  const restore = patchCoreTool('task_list', async (_args, ctx) => {
+    links.push({ human: ctx.humanMessageId, payment: ctx.paymentIntentId })
+    return { content: 'Lectura local' }
+  })
+  try {
+    script = () => links.length ? { text: 'Resultado' } : { calls: [{ name: 'task_list', args: {} }] }
+    reopened.runtime.recover()
+    await until(()=>!reopened.runtime.isRunning(c.id))
+    const m=reopened.conversations.message(correction.id)!
+    assert.equal(m.meta?.queued,undefined)
+    assert.equal(m.meta?.steering,'too_late')
+    assert.deepEqual(reopened.runtime.steer(c.id,m.id),{status:'too_late'})
+    assert.equal(reopened.runtime.accepted(c.id,'qa-recover')?.messageId,m.id)
+    assert.deepEqual(links, [{ human: undefined, payment: undefined }])
+    assert.equal(reopened.conversations.lastDirectHumanId(c.id), undefined)
+    assert.equal(requests.length,2)
+    assert.ok(requests[0]!.messages.some(r=>r.content.startsWith('Cambia el resumen')))
+    assert.ok(reopened.conversations.messages(c.id).some(r=>r.source==='interrupted'))
+    assert.equal(reopened.db.get('SELECT COUNT(*) AS n FROM run_queue')?.n,0)
+  } finally { restore(); reopened.db.close() }
+})
+
+test('recovering after a promoted correction was read keeps the original authority revoked', async () => {
+  const { app, agent } = setup(0)
+  const room = app.conversations.create(agent.id)
+  const observing = gate()
+  const checkpoint = mkdtempSync(join(tmpdir(), 'faro-correction-'))
+  dirs.push(checkpoint)
+  let restored: InstanceType<typeof App> | undefined
+  const links: { human?: string; payment?: string }[] = []
+  const restoreTool = patchCoreTool('task_list', async (_args, ctx) => {
+    links.push({ human: ctx.humanMessageId, payment: ctx.paymentIntentId })
+    return { content: 'Lectura local' }
+  })
+  try {
+    script = () => ({ text: 'Resultado', hold: observing.p })
+    app.runtime.send(room.id, { text: 'Dibuja una mesa', source: 'mac', delivery: 'queue' })
+    await until(() => requests.length === 1)
+    const sent = app.runtime.send(room.id, { text: 'Usa una mesa azul', source: 'iphone', delivery: 'queue' })
+    assert.equal(app.runtime.steer(room.id, sent.messageId!).status, 'requested')
+    await until(() => requests.length === 2)
+    assert.equal(app.conversations.message(sent.messageId!)?.meta?.steering, 'incorporated')
+    app.db.run('VACUUM INTO ?', join(checkpoint, 'faro.db'))
+    observing.open()
+    await until(() => !app.runtime.isRunning(room.id))
+    restored = new App({ dataDir: checkpoint, realMac: false })
+    script = () => links.length ? { text: 'Mapa corregido' } : { calls: [{ name: 'task_list', args: {} }] }
+    restored.runtime.recover()
+    await until(() => links.length > 0 && !restored!.runtime.isRunning(room.id))
+    assert.deepEqual(links, [{ human: undefined, payment: undefined }])
+    const visible = restored.conversations.messages(room.id)
+    assert.equal(visible.filter(m => m.content === 'Usa una mesa azul').length, 1)
+    assert.equal(visible.at(-1)?.content, 'Mapa corregido')
+  } finally {
+    observing.open()
+    restoreTool()
+    restored?.db.close()
+    app.db.close()
+  }
+})
+
+test('claiming a correction rolls back its read mark if SQLite cannot remove its queue row', async () => {
+  const { app, agent } = setup(0)
+  const room = app.conversations.create(agent.id)
+  const reading = gate()
+  const toolStarted = gate()
+  const restore = patchCoreTool('task_list', async () => {
+    toolStarted.open()
+    await reading.p
+    return { content: 'Una mesa.' }
+  })
+  try {
+    script = (_req, n) => n === 1 ? { calls: [{ name: 'task_list', args: {} }] } : { text: 'Dibujo ajustado.' }
+    app.runtime.send(room.id, { text: 'Revisa las mesas', source: 'mac', delivery: 'queue' })
+    await toolStarted.p
+    const sent = app.runtime.send(room.id, { text: 'Dibuja la mesa pequeña', source: 'iphone', delivery: 'queue' })
+    const messageId = sent.messageId!
+    app.runtime.steer(room.id, messageId)
+    app.db.raw.exec(`CREATE TEMP TRIGGER qa_queue_read BEFORE DELETE ON run_queue
+      WHEN json_extract(OLD.input, '$.messageId') = '${messageId}'
+      BEGIN SELECT RAISE(ABORT, 'QA write interrupted'); END`)
+    assert.throws(() => (app.runtime as any).takeIn(room.id, 0, 1), /QA write interrupted/)
+    assert.equal(app.conversations.message(messageId)?.meta?.queued, true)
+    assert.equal(app.conversations.message(messageId)?.meta?.steering, 'requested')
+    assert.ok(app.db.get("SELECT id FROM run_queue WHERE json_extract(input, '$.messageId') = ?", messageId))
+    assert.equal(app.runtime.accepted(room.id, 'absent'), undefined)
+    app.db.raw.exec('DROP TRIGGER qa_queue_read')
+    reading.open()
+    await until(() => !app.runtime.isRunning(room.id))
+    assert.equal(app.conversations.message(messageId)?.meta?.steering,'incorporated')
+    assert.equal(app.db.get("SELECT id FROM run_queue WHERE json_extract(input, '$.messageId') = ?", messageId), undefined)
+  } finally { reading.open(); restore(); app.db.close() }
+})
+
+test('an instruction promoted during the pre-action observation is read before a synthetic effect can begin', async () => {
+  const { app, agent } = setup(0)
+  const room = app.conversations.create(agent.id)
+  const observing = gate()
+  const allowObservation = gate()
+  const tool = coreTools.find(t => t.name === 'task_cancel')!
+  const describe = tool.describe
+  const bridge = app.bridge.call
+  let effects = 0
+  const restore = patchCoreTool('task_cancel', async () => { effects++; return {content:'Contador local'} })
+  try {
+    // This fake action exercises the existing read-before-write path. It never operates a real browser or account.
+    tool.describe = () => ({tool:'browser_fixture',category:'browser' as const,tier:2 as const,title:'Marca sintética',details:{},domain:'taller.example'})
+    app.bridge.call = (async (cmd: string) => {
+      assert.equal(cmd,'text')
+      observing.open()
+      await allowObservation.p
+      return {url:'https://taller.example/mesas',text:'Estante de prueba'}
+    }) as typeof bridge
+    script = (_req, n) => n===1 ? {calls:[{name:'task_cancel',args:{id:'tsk_qa'}}]} : {text:'Leí el cambio.'}
+    app.runtime.send(room.id,{text:'Revisa el estante',source:'mac',delivery:'queue'})
+    await observing.p
+    const change = app.runtime.send(room.id,{text:'Corrige antes de marcar',source:'iphone',delivery:'queue'})
+    assert.deepEqual(app.runtime.steer(room.id,change.messageId!),{status:'requested'})
+    allowObservation.open()
+    await until(()=>!app.runtime.isRunning(room.id))
+    assert.equal(effects,0)
+    assert.equal(app.approvals.list('pending').length,0)
+    assert.equal(app.conversations.message(change.messageId!)?.meta?.steering,'incorporated')
+    const receipt=app.conversations.messages(room.id).find(m=>m.role==='tool')
+    assert.equal(receipt?.meta?.effect,'none')
+  } finally { allowObservation.open(); app.bridge.call=bridge; tool.describe=describe; restore(); app.db.close() }
 })

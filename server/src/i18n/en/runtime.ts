@@ -1,4 +1,6 @@
 export default {
+  queueUnavailable: 'The message could not be saved. Try again.',
+  stepWaitsForMessage: "Step not executed. Read the person's new message before starting this step.",
   documentoAdjunto: 'Attached document',
   loSenalado: 'What you pointed to',
   fueraDelEncargoName: 'Outside the task: {name}',

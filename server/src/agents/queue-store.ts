@@ -32,6 +32,8 @@ export interface QueueOpts {
   humanMessageId?: string
   /** Stable across step-limit continuations, persistence and recovery; never retry an uncertain charge. */
   paymentIntentId?: string
+  /** The turn read a correction that invalidates its original instruction even after recovery. */
+  instructionRevoked?: boolean
   background?: boolean
   tainted?: boolean
   cap?: string[]
@@ -154,6 +156,12 @@ export class QueueStore {
     )
   }
 
+  /** Part of takeIn's transaction. A failed write must roll back the message's read receipt as well. */
+  revokeInstruction(rowId: string) {
+    const result = this.db.run(`UPDATE run_queue SET opts = json_set(json_remove(opts, '$.humanMessageId', '$.paymentIntentId'), '$.instructionRevoked', json('true')) WHERE id = ?`, rowId)
+    if (!result.changes) throw new Error('The queue item is missing')
+  }
+
   /** What the row holds now: a forget rewrites it while the item waits (memory/forget.ts), so it is read again just before it runs. */
   input(rowId: string | undefined): Input | undefined {
     if (!rowId) return undefined
@@ -267,5 +275,5 @@ function stepRow(r: any): StepRow {
 }
 
 function pickOpts(o: Partial<QueueOpts>): QueueOpts {
-  return { depth: o.depth ?? 0, ...(o.passOn !== undefined ? { passOn: o.passOn } : {}), ...(o.humanMessageId ? { humanMessageId: o.humanMessageId } : {}), ...(o.paymentIntentId ? { paymentIntentId: o.paymentIntentId } : {}), ...(o.background ? { background: true } : {}), ...(o.tainted ? { tainted: true } : {}), ...(o.cap ? { cap: o.cap } : {}), ...(o.incognito ? { incognito: true } : {}), ...(o.round ? { round: o.round } : {}), ...(o.actedBefore ? { actedBefore: true } : {}), ...(o.alone ? { alone: o.alone } : {}) }
+  return { depth: o.depth ?? 0, ...(o.passOn !== undefined ? { passOn: o.passOn } : {}), ...(o.humanMessageId ? { humanMessageId: o.humanMessageId } : {}), ...(o.paymentIntentId ? { paymentIntentId: o.paymentIntentId } : {}), ...(o.instructionRevoked ? { instructionRevoked: true } : {}), ...(o.background ? { background: true } : {}), ...(o.tainted ? { tainted: true } : {}), ...(o.cap ? { cap: o.cap } : {}), ...(o.incognito ? { incognito: true } : {}), ...(o.round ? { round: o.round } : {}), ...(o.actedBefore ? { actedBefore: true } : {}), ...(o.alone ? { alone: o.alone } : {}) }
 }

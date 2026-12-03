@@ -788,6 +788,7 @@ export function createApi(app: App, auth: Auth, network: { get(): unknown; set(v
       assertSafeAskChatReply(app.db, sourceBranch, text)
       const content = messageContent(sourceBranch, ctx.body, text)
       if (fromTrunk && !fresh && !hasAttachments && !content.refs.length && !ctx.body.plain && !isOneTimeCodeText(text)) {
+        let staged: ReturnType<typeof app.runtime.stageTaskCorrection> | undefined
         const adjustment = app.db.tx(() => {
           const pending = storedTaskChoice(app, main.id, requestId)
           const result = resolveTaskAdjustment(app, main.id, sourceBranch, text, requestId, chosen, pending)
@@ -796,14 +797,20 @@ export function createApi(app: App, auth: Auth, network: { get(): unknown; set(v
           // A correction updates this job's input without starting it or transferring this chat's approvals.
           const task = result.task
           const scope = chosen && pending ? { id: pending.origin_id, tainted: pending.origin_tainted } : result.inferredFrom
-          const message = app.conversations.add(task.conversationId, { role: 'user', source: 'task-followup', content: text,
-            meta: { taskFollowup: task.id, taskTrunkOrigin: pending?.origin_id ?? sourceBranch, queued: true, ...(requestId ? { requestId } : {}),
+          staged = app.runtime.stageTaskCorrection(task.conversationId, task.id, text, { taskFollowup: task.id, taskTrunkOrigin: pending?.origin_id ?? sourceBranch, queued: true, ...(requestId ? { requestId } : {}),
               ...(scope ? { taskChoiceOrigin: scope.id, taskChoiceTaint: scope.tainted, taskChoiceText: sha256(text) } : {}),
-              ...(result.inferredFrom ? { taskImplicit: true } : {}) } })
+              ...(result.inferredFrom ? { taskImplicit: true } : {}) }, ctx.body.delivery === 'queue')
+          const { message } = staged
           if (requestId && scope) app.db.insert('task_assignment_receipts', { agent_id: main.id, key_digest: sha256(requestId), message_id: message.id })
           return { ...taskResult(task), messageId: message.id, queued: true }
         })
-        if (adjustment) return adjustment
+        if (adjustment) {
+          if (staged) {
+            bus.publish({ type: 'message.created', message: publicMessage(staged.message) })
+            if (staged.item) app.runtime.enqueue(staged.message.conversationId, staged.item)
+          }
+          return adjustment
+        }
         const assignment = requestId ? acceptAssignment(app, main.id, sourceBranch, text, requestId) : undefined
         if (assignment) {
           // Commit the task, room and request receipt before a worker or the next scheduler tick can act.
@@ -925,7 +932,8 @@ export function createApi(app: App, auth: Auth, network: { get(): unknown; set(v
     const { refs, pictures, documents } = prepared ?? messageContent(conversation.id, body, text)
     // A natural yes/no answers only one fresh verification card in this chat; never money or a standing rule.
     const verificationReply = text.trim().toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '')
-    if (!body.images?.length && !body.files?.length && !refs.length && /^(?:si|si,? hazlo|si,? adelante|yes|yes,? go ahead|no)[.! ]*$/.test(verificationReply)) {
+    const queuedWhileBusy = body.delivery === 'queue' && app.runtime.isRunning(conversation.id)
+    if (!queuedWhileBusy && !body.images?.length && !body.files?.length && !refs.length && /^(?:si|si,? hazlo|si,? adelante|yes|yes,? go ahead|no)[.! ]*$/.test(verificationReply)) {
       // Select this chat first. A global inbox limit must never hide the card a reply belongs to.
       const allPending = app.db.all<{ id: string }>("SELECT id FROM approvals WHERE conversation_id = ? AND status = 'pending' ORDER BY created_at DESC", conversation.id).map(row => app.approvals.get(row.id))
       const pending = allPending.filter((a) => a.tool === 'browser_verification')
@@ -956,7 +964,7 @@ export function createApi(app: App, auth: Auth, network: { get(): unknown; set(v
         kept.push(file.id)
         files.push(file)
       }
-      return app.runtime.send(conversation.id, { text, images, files, ...(routing?.hint ? { branchHint: routing.hint } : {}), ...(routing?.bridgeIds.length ? { branchRefs: routing.bridgeIds } : {}), ...(routing?.earlier ? { earlierTopic: routing.earlier } : {}), source: who.kind === 'desktop' ? 'mac' : 'iphone', ...(requestId ? { requestId } : {}), ...(refs.length ? { refs } : {}) })
+      return app.runtime.send(conversation.id, { text, images, files, ...(body.delivery === 'queue' ? { delivery: 'queue' as const } : {}), ...(routing?.hint ? { branchHint: routing.hint } : {}), ...(routing?.bridgeIds.length ? { branchRefs: routing.bridgeIds } : {}), ...(routing?.earlier ? { earlierTopic: routing.earlier } : {}), source: who.kind === 'desktop' ? 'mac' : 'iphone', ...(requestId ? { requestId } : {}), ...(refs.length ? { refs } : {}) })
     } catch (e) {
       // …and if it is refused all the same (her conversation was deleted while a file was read), what was kept for
       // it does not stay in media/ in clear until the next start.
@@ -979,6 +987,7 @@ export function createApi(app: App, auth: Auth, network: { get(): unknown; set(v
     return saveChatLogin(app, params.id!, { domain: body.domain, username: body.username, password: body.password, label: body.label, authMethod: body.authMethod }, body.requestId)
   })
   // «Quitar»: a message of hers still waiting for the agent leaves the queue and the chat (false once it was read).
+  on('POST', '/api/conversations/:id/queue/:messageId/steer', ({ params }) => app.runtime.steer(params.id!, params.messageId!))
   on('DELETE', '/api/conversations/:id/queue/:messageId', ({ params }) => ({ removed: app.runtime.unqueue(params.id!, params.messageId!) }))
   // «Rehacer» (CH-M5): her last request is answered again, without a second copy of her words in the chat. The new
   // answer follows a hidden «retry» entry, which the chat reads as «this replaces the one before».

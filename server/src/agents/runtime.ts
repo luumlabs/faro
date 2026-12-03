@@ -3,7 +3,7 @@ import { assertSafeAskChatReply } from '../services/attention.ts'
 import { resolveEffort, type ModelPolicyInfo } from '../../../shared/model-policy.ts'
 import { herWord } from '../../../shared/her-words.ts'
 import type { Agent } from './agents.ts'
-import type { Conversation, Message, StoredImage } from './conversations.ts'
+import { publicMessage, type Conversation, type Message, type StoredImage } from './conversations.ts'
 import type { StoredFile } from '../services/attachments.ts'
 import { refsTaint, storedRefs } from '../services/refs.ts'
 import type { StoredRef } from '../../../shared/articles.ts'
@@ -72,6 +72,8 @@ const MODEL_ATTEMPTS = 3
 const DEFAULT_BURST_MS = 0
 const DEFAULT_QUEUED_BURST_MS = 40
 const MAX_BURST_MS = 1200
+/** Ends only the speculative model response; the turn and any committed tool keep their own signal. */
+const STEER_GENERATION = Symbol('read a queued correction')
 /** Only normal chat messages coalesce in bursts (never hidden, retry, verification code, or internal sources). */
 const COALESCEABLE_SOURCES = new Set(['mac', 'iphone', 'desktop', 'web', 'app'])
 
@@ -277,6 +279,10 @@ export interface Input {
   messageId?: string
   /** The key her screen sent it with: a second try of the same message is found by it, never run again (api/http.ts). */
   requestId?: string
+  /** New clients enqueue first. Only the authenticated promotion endpoint can request a mid-turn read. */
+  delivery?: 'queue'
+  /** Unique durable id of the specific queue item that was active at acceptance. Never supplied by clients. */
+  steerTarget?: string
   /**
    * Kept with the stored message: what Faro knows of its words (the agent's words it quotes: services/vigia.ts
    * `quotedWords`; an order an agent wrote after reading outside content: `taintedOrder`), read by tools/provenance.ts.
@@ -298,6 +304,8 @@ interface RunOptions {
   depth: number
   humanMessageId?: string
   paymentIntentId?: string
+  /** A promoted correction invalidated this turn's instruction, including after restart or a step-limit continuation. */
+  instructionRevoked?: boolean
   signal?: AbortSignal
   background?: boolean
   /** The work started from untrusted content (a delegation or task created by a flagged run). */
@@ -369,6 +377,8 @@ export interface QueueItem {
   continued?: boolean
   /** A background pass: what its turn took from the agent's mailbox and boards (given back if the pass is erased). */
   took?: { inbox: string[]; boards: BoardRead[] }
+  /** The item has committed its last result or a question. Late steering may only wait for its own turn. */
+  steeringClosed?: boolean
   /** When this item entered the queue (ms), used for burst coalescing. */
   queuedAt?: number
   /** Coalesced human items grouped into one coherent pass (C3). */
@@ -462,6 +472,7 @@ interface Active {
   startedAt?: string
   current?: AbortController
   currentItem?: QueueItem
+  generating?: AbortController
   queue: QueueItem[]
   /** Wakes an active burst-coalescing wait early when a new message or shutdown arrives. */
   burstWake?: () => void
@@ -745,6 +756,7 @@ export class Runtime {
     const kept = input.messageId ? app.conversations.message(input.messageId) : undefined
     if (kept && kept.conversationId === conversationId) {
       const { queued: _queued, ...meta } = kept.meta ?? {}
+      if (meta.steering === 'available' || meta.steering === 'requested') meta.steering = 'too_late'
       const last = this.lastSeq(conversationId)
       return app.conversations.updateMessage(kept.id, { meta: { ...meta, ...(last > kept.seq ? { readAfter: last } : {}) } }) ?? kept
     }
@@ -774,6 +786,7 @@ export class Runtime {
 
   private canCoalesce(a: QueueItem, b: QueueItem): boolean {
     return (
+      a.input.delivery !== 'queue' && b.input.delivery !== 'queue' &&
       this.isCoalesceablePerson(a) &&
       this.isCoalesceablePerson(b) &&
       a.opts.depth === b.opts.depth &&
@@ -792,7 +805,77 @@ export class Runtime {
   private pendingTakeInItems(active: Active): QueueItem[] {
     const firstApproved = active.queue.findIndex((q) => q.kind === 'approved')
     const bound = firstApproved >= 0 ? active.queue.slice(0, firstApproved) : active.queue
-    return bound.filter((q) => q.kind === 'person' && !!q.input.messageId && !q.input.hidden && this.isCoalesceablePerson(q))
+    return bound.filter(q => {
+      if (q.kind !== 'person' || !q.input.messageId || q.input.hidden) return false
+      if (q.input.delivery !== 'queue') return active.currentItem?.kind !== 'scheduled' && this.isCoalesceablePerson(q)
+      if (!q.input.steerTarget || q.input.steerTarget !== active.currentItem?.rowId) return false
+      return this.app.conversations.message(q.input.messageId)?.meta?.steering === 'requested'
+    })
+  }
+
+  private steeringTarget(active?: Active): QueueItem | undefined {
+    const item = active?.currentItem ?? active?.queue[0]
+    if (!item?.rowId || item.steeringClosed || active?.current?.signal.aborted || item.opts.endTurn || item.opts.question) return
+    if (active?.queue.some(q => q.kind === 'approved')) return
+    if (item.kind === 'scheduled' && item.routineId && !item.opts.endTurn) return item
+    if (item.kind === 'person' && !item.input.hidden && this.isCoalesceablePerson(item)
+        && !item.opts.background && !item.opts.cap && !item.opts.task && !item.opts.pass && !item.opts.alone) return item
+    return
+  }
+
+  /** Exact room, stored human message and accepting turn. A replay never retargets a later turn. */
+  steer(conversationId: string, messageId: string): { status: 'requested' | 'incorporated' | 'too_late' | 'withdrawn' } {
+    const message = this.app.conversations.message(messageId)
+    if (!message || message.conversationId !== conversationId || message.role !== 'user'
+        || !['mac','iphone','task-followup'].includes(message.source) || message.meta?.delivery !== 'queue')
+      throw new UserError(say('http.mensajeNoEncontrado'), 404)
+    const meta = message.meta
+    if (meta.withdrawn === true) return { status: 'withdrawn' }
+    if (meta.steering === 'incorporated') return { status: 'incorporated' }
+    const active = this.active.get(conversationId)
+    const target = this.steeringTarget(active)
+    const item = active?.queue.find(q => q.kind === 'person' && q.input.messageId === messageId)
+    if (!item || !target || meta.queued !== true || target.rowId !== meta.steerTarget || meta.steering === 'too_late') {
+      if (meta.steering === 'available' || meta.steering === 'requested')
+        this.app.conversations.updateMessage(message.id, { meta: { ...meta, steering: 'too_late' } })
+      return { status: 'too_late' }
+    }
+    if (meta.steering !== 'requested') {
+      // If the target finishes first, this message still gets an ordinary reply. Asking to steer cannot grant
+      // authority then either, even if the process stops immediately after acknowledging this request.
+      const updated = this.app.db.tx(() => {
+        this.store.revokeInstruction(item.rowId!)
+        return this.app.conversations.updateMessage(message.id, { meta: { ...meta, steering: 'requested', instructionRevoked: true } }, false)!
+      })
+      item.opts = { ...item.opts, instructionRevoked: true, humanMessageId: undefined, paymentIntentId: undefined }
+      bus.publish({ type: 'message.updated', message: publicMessage(updated) })
+    }
+    // Only the speculative model request can be stopped. A tool call already in progress retains its signal and receipt.
+    if (active?.currentItem === target) active.generating?.abort(STEER_GENERATION)
+    return { status: 'requested' }
+  }
+
+  /** A routed amendment arriving during this job waits as a scoped follow-up in the same room. If
+   * promoted instead, takeIn consumes this very row. Its fallback has no plan, human instruction or approval to replay. */
+  stageTaskCorrection(conversationId: string, taskId: string, text: string, meta: Record<string, unknown>, queue: boolean) {
+    const active = this.active.get(conversationId)
+    const run = active?.currentItem ?? active?.queue[0]
+    const during = queue && run?.kind === 'scheduled' && run.routineId === taskId ? run : undefined
+    const target = during && this.steeringTarget(active) === during ? during.rowId : undefined
+    const message = this.app.conversations.add(conversationId, { role: 'user', source: 'task-followup', content: text,
+      meta: { ...meta, queued: true, ...(queue ? { delivery: 'queue' } : {}),
+        ...(during ? { queuedTaskRun: true, steering: target ? 'available' : 'too_late', ...(target ? { steerTarget: target } : {}) } : {}) } }, false)
+    if (!during) return { message }
+    const { depth, cap, tainted, incognito, alone } = during.opts
+    const item: QueueItem = {
+      kind: 'person',
+      input: { text, source: 'task-followup', messageId: message.id, delivery: 'queue', steerTarget: target,
+        ...(typeof meta.requestId === 'string' ? { requestId: meta.requestId } : {}) },
+      opts: { depth, background: true, cap, tainted, incognito, alone },
+    }
+    item.rowId = this.store.add(conversationId, item)
+    if (!item.rowId) throw new UserError(say('runtime.queueUnavailable'), 503)
+    return { message, item }
   }
 
   /** Whether a live steering message from the person is waiting to be injected before the next tool/step. */
@@ -805,7 +888,7 @@ export class Runtime {
    * Her messages that arrived while this turn worked (A1 / C9): read at this step, in the order she wrote them,
    * instead of waiting for the end. Never ahead of a step she approved: then they wait their own turn, after it.
    */
-  private takeIn(conversationId: string, depth: number, turnOf: number): { human?: string; files: boolean } | undefined {
+  private takeIn(conversationId: string, depth: number, turnOf: number): { human?: string; corrected: boolean; files: boolean } | undefined {
     const active = this.active.get(conversationId)
     if (!active) return undefined
     const hers = this.pendingTakeInItems(active)
@@ -814,20 +897,24 @@ export class Runtime {
     const keptMessages: Message[] = []
     // Read lastSeq once so every message in this steering burst receives the same readAfter and preserves seq tie-break.
     const markAfter = this.lastSeq(conversationId)
-    for (const q of hers) {
-      active.queue.splice(active.queue.indexOf(q), 1)
-      this.store.remove(q.rowId)
-      const stored = this.app.conversations.message(q.input.messageId!)
-      if (!stored) continue
-      // Read by the turn under way: part of it (meta.turnOf), not the start of a turn of its own.
-      const updated = safelyRead(() => {
-        const { queued: _queued, ...meta } = stored.meta ?? {}
-        return this.app.conversations.updateMessage(stored.id, { meta: { ...meta, turnOf, ...(markAfter > stored.seq ? { readAfter: markAfter } : {}) } }) ?? stored
-      }) ?? stored
-      keptMessages.push(updated)
-      // A document attached to it, or a page she pointed to, is read from this step on (`files`: the turn becomes tainted).
-      if (stored.files?.length || refsTaint(storedRefs(stored.meta))) files = true
-    }
+    this.app.db.tx(() => {
+      for (const q of hers) {
+        const stored = this.app.conversations.message(q.input.messageId!)
+        if (stored && stored.conversationId === conversationId && stored.meta?.queued === true && !stored.hidden) {
+          const { queued: _queued, ...meta } = stored.meta
+          const after = q.input.delivery === 'queue' ? { steering: 'incorporated', readAfter: markAfter } : markAfter > stored.seq ? { readAfter: markAfter } : {}
+          const updated = this.app.conversations.updateMessage(stored.id, { meta: { ...meta, ...after, turnOf } }, false)!
+          keptMessages.push(updated)
+          if (stored.files?.length || stored.images?.length || refsTaint(storedRefs(stored.meta))) files = true
+        }
+        if (q.rowId) this.app.db.run('DELETE FROM run_queue WHERE id = ?', q.rowId)
+      }
+      // The read receipt and the original run's loss of authority must survive the same crash.
+      if (keptMessages.some(m => m.meta?.steering === 'incorporated') && active.currentItem?.rowId)
+        this.store.revokeInstruction(active.currentItem.rowId)
+    })
+    for (const m of keptMessages) bus.publish({ type: 'message.updated', message: publicMessage(m) })
+    for (const q of hers) active.queue.splice(active.queue.indexOf(q), 1)
     const conversation = this.app.conversations.get(conversationId)
     for (const stored of keptMessages) {
       if (conversation.kind === 'chat' && !conversation.incognito && depth === 0 && /^(mac|iphone|desktop|web)$/.test(stored.source)) {
@@ -838,8 +925,10 @@ export class Runtime {
       }
     }
     // A new message of hers reopens what she refused or what failed earlier (H3), as at the start of a turn.
-    this.forgive(conversationId)
-    return { human: hers.filter((q) => ['mac', 'iphone'].includes(q.input.source)).at(-1)?.input.messageId, files }
+    const legacy = hers.filter(q => q.input.delivery !== 'queue')
+    if (legacy.length) this.forgive(conversationId)
+    return { human: legacy.filter(q => ['mac', 'iphone'].includes(q.input.source)).at(-1)?.input.messageId,
+      corrected: keptMessages.some(m => m.meta?.steering === 'incorporated'), files }
   }
 
   /**
@@ -849,7 +938,7 @@ export class Runtime {
    */
   unqueue(conversationId: string, messageId: string): boolean {
     const correction = this.app.conversations.message(messageId)
-    if (correction?.conversationId === conversationId && correction.source === 'task-followup' && correction.meta?.queued === true) {
+    if (correction?.conversationId === conversationId && correction.source === 'task-followup' && correction.meta?.queued === true && !correction.meta.queuedTaskRun) {
       // Keep a receipt with no text. A delayed mobile resend must not revive a withdrawn correction.
       this.app.db.tx(() => {
         const { queued: _queued, ...meta } = correction.meta!
@@ -865,6 +954,12 @@ export class Runtime {
     )
     if (idx < 0) return false
     const item = active.queue[idx]!
+    if (item.input.delivery === 'queue') {
+      if (!this.app.conversations.withdraw(messageId, item.rowId)) return false
+      active.queue.splice(idx, 1)
+      active.burstWake?.()
+      return true
+    }
     if (item.input.coalesced && item.input.coalesced.length > 1 && item.input.coalesced.some((c) => c.messageId === messageId)) {
       const remaining = item.input.coalesced.filter((c) => c.messageId !== messageId)
       const merged = buildMergedInput(remaining)
@@ -911,7 +1006,7 @@ export class Runtime {
    * Queues work in a conversation; a person's message goes ahead of results waiting to be resumed, but never
    * ahead of a step she already approved (she approved it before writing).
    */
-  enqueue(conversationId: string, item: QueueItem): { runId: string; queued: boolean } {
+  enqueue(conversationId: string, item: QueueItem): { runId: string; queued: boolean; messageId?: string } {
     this.assertNotRetired(conversationId)
     // Erasing: no routine or delegated task starts into what is about to disappear (released, as when paused).
     if (this.erasing && item.kind !== 'person') {
@@ -920,23 +1015,39 @@ export class Runtime {
     }
     const current = this.active.get(conversationId)
     item.queuedAt ??= Date.now()
+    const target = this.steeringTarget(current)
+    // When restoring a queued item its old target id stays bound to the old execution.
+    if (item.input.delivery === 'queue' && current && !item.input.messageId && !item.input.steerTarget && target)
+      item.input = { ...item.input, steerTarget: target.rowId }
     // Her message is stored on screen at once (A1, A2): when another item is already running/active it is marked
     // `queued` so she can see «En espera» or withdraw it; when idle it sits directly in place while coalescing any burst.
     if (item.kind === 'person' && !item.input.messageId && !item.input.coalesced?.length && !item.input.hidden) {
-      try {
+      const save = () => {
         const meta = {
           ...(current ? { queued: true } : {}),
+          ...(item.input.delivery === 'queue' ? { delivery: 'queue', ...(current ? { steering: item.input.steerTarget ? 'available' : 'too_late' } : {}), ...(item.input.steerTarget ? { steerTarget: item.input.steerTarget } : {}) } : {}),
           ...(item.input.branchHint ? { branchHint: item.input.branchHint } : {}),
           ...(item.input.requestId ? { requestId: item.input.requestId } : {}),
           ...(item.input.refs?.length ? { refs: item.input.refs } : {}),
         }
-        const kept = this.app.conversations.add(conversationId, { role: 'user', content: item.input.text, images: item.input.images, files: item.input.files, source: item.input.source, ...(Object.keys(meta).length ? { meta } : {}) })
+        const kept = this.app.conversations.add(conversationId, { role: 'user', content: item.input.text, images: item.input.images, files: item.input.files, source: item.input.source, ...(Object.keys(meta).length ? { meta } : {}) }, false)
         item.input = { ...item.input, messageId: kept.id }
-      } catch (e: any) {
-        log.warn(`could not keep a queued message in ${conversationId}:`, e.message)
+        item.rowId = this.store.add(conversationId, item)
+        if (!item.rowId && item.input.delivery === 'queue') throw new UserError(say('runtime.queueUnavailable'), 503)
+        return kept
+      }
+      if (item.input.delivery === 'queue') {
+        const kept = this.app.db.tx(save)
+        bus.publish({ type: 'message.created', message: publicMessage(kept) })
+      } else {
+        try {
+          const kept = save()
+          bus.publish({ type: 'message.created', message: publicMessage(kept) })
+        } catch (e: any) {
+          log.warn(`could not keep a queued message in ${conversationId}:`, e.message)
+        }
       }
     }
-    // Kept on disk until it ends (delegated tasks have their own durable state in dispatch).
     item.rowId ??= this.store.add(conversationId, item)
     if (current) {
       const approved = lastIndex(current.queue, (q) => q.kind === 'approved')
@@ -944,13 +1055,13 @@ export class Runtime {
       if (resume >= 0) current.queue.splice(resume, 0, item)
       else current.queue.push(item)
       current.burstWake?.()
-      return { runId: current.runId, queued: true }
+      return { runId: current.runId, queued: true, ...(item.input.messageId ? { messageId: item.input.messageId } : {}) }
     }
     const runId = id('run')
     const active: Active = { runId, queue: [item] }
     this.active.set(conversationId, active)
     void this.drain(conversationId, active)
-    return { runId, queued: false }
+    return { runId, queued: false, ...(item.input.messageId ? { messageId: item.input.messageId } : {}) }
   }
 
   /**
@@ -976,7 +1087,7 @@ export class Runtime {
   }
 
   /** Accepts a person's message; returns at once. Output streams over the bus. */
-  send(conversationId: string, input: Input): { runId: string; queued: boolean } {
+  send(conversationId: string, input: Input): { runId: string; queued: boolean; messageId?: string } {
     this.assertNotRetired(conversationId)
     assertSafeAskChatReply(this.app.db, conversationId, input.text)
     if (this.isPaused()) {
@@ -1381,7 +1492,7 @@ export class Runtime {
             item.input = { ...item.input, text: `${said.text}${!said.endTurn && item.input.text ? `\n\n${item.input.text}` : ''}` }
           }
           // A new message of hers reopens what she refused or what failed earlier: she may be asking for it again (H3).
-          if (item.kind === 'person') this.forgive(conversationId)
+          if (item.kind === 'person' && item.input.source !== 'task-followup') this.forgive(conversationId)
           const beganTurn = Date.now()
           const text = await this.turn(conversationId, item.input, { ...item.opts, signal: controller.signal }, batch)
           // Stopped, or Faro quitting, just as its turn ended: it is written as what the lines below make of it.
@@ -1412,6 +1523,13 @@ export class Runtime {
           // `cut`: she stopped it herself (not her screen locking, nor anything else cutting it).
           else safely(() => item.fail?.(lockedOut(controller.signal) ? controller.signal.reason : e, controller.signal.aborted && (controller.signal.reason as { by?: string } | undefined)?.by === 'her', !!item.acted || !!item.opts.actedBefore, item.opts))
         } finally {
+          // These messages still get their ordinary turn, but can no longer steer the one that just ended.
+          for (const q of active.queue) {
+            if (!item.rowId || q.input.steerTarget !== item.rowId || !q.input.messageId) continue
+            const queued = this.app.conversations.message(q.input.messageId)
+            if (queued?.meta?.queued === true)
+              this.app.conversations.updateMessage(queued.id, { meta: { ...queued.meta, steering: 'too_late' } })
+          }
           // Clear item/current BEFORE returning to waitBurst() or ending drain so queued stop/drops never hit stale state (F1).
           active.current = undefined
           active.currentItem = undefined
@@ -1873,8 +1991,8 @@ export class Runtime {
       runId: id('run'),
       signal,
       depth: opts.depth,
-      humanMessageId: lastDirect ? lastDirect.id : this.validHumanInstruction(conversationId, opts.humanMessageId),
-      paymentIntentId: opts.paymentIntentId ?? opts.task?.id ?? (!opts.background ? app.conversations.lastDirectHumanId(conversationId) : undefined) ?? opened.id,
+      humanMessageId: opts.instructionRevoked ? undefined : lastDirect?.id ?? this.validHumanInstruction(conversationId, opts.humanMessageId),
+      paymentIntentId: opts.instructionRevoked ? undefined : opts.paymentIntentId ?? opts.task?.id ?? (!opts.background ? app.conversations.lastDirectHumanId(conversationId) : undefined) ?? opened.id,
       tainted: conversation.tainted || !!opts.tainted || inbox.some((m) => m.tainted) || boards.tainted || own.tainted,
       // Born with outside content: a document on her message, what an approved step or a task brought back, or a
       // tainted notice in this turn's <contexto>. Her own words are then not the only thing the model just read.
@@ -1972,9 +2090,12 @@ export class Runtime {
     // effect, including after a model response arrives, without setting humanMessageId or paymentIntentId.
     const routineInput = () => routineId ? app.db.all<{ id: string; meta: string }>(
       `SELECT id, meta FROM messages WHERE conversation_id = ? AND source = 'task-followup'
-       AND json_valid(meta) AND json_extract(meta, '$.taskFollowup') = ? AND json_extract(meta, '$.queued') = 1 ORDER BY seq`,
+       AND json_valid(meta) AND json_extract(meta, '$.taskFollowup') = ? AND json_extract(meta, '$.queued') = 1
+       AND json_extract(meta, '$.queuedTaskRun') IS NULL ORDER BY seq`,
       conversationId, routineId) : []
     const canTakeIn = !opts.task && !opts.pass && !opts.background && !opts.alone && !opts.cap
+    const active = this.active.get(conversationId)
+    const explicitWaiting = () => !!active && this.pendingTakeInItems(active).some(item => item.input.delivery === 'queue')
 
     const decodedPictures = new Map<string, Picture | null>()
     const readHistory = async () => {
@@ -1984,7 +2105,7 @@ export class Runtime {
     const releaseProtection = () => releaseProtectedScope(ctx)
     signal.addEventListener('abort', releaseProtection, { once: true })
     try {
-      for (let step = 0; step < maxSteps; step++) {
+      steps: for (let step = 0; step < maxSteps; step++) {
         if (signal.aborted) throw stopped()
         if (question) {
           ask()
@@ -2005,10 +2126,20 @@ export class Runtime {
             })
           }
         }
-        if (canTakeIn && !ending) {
+        if ((canTakeIn || routineId) && !ending) {
           const taken = this.takeIn(conversationId, opts.depth, turnOf)
-          const human = taken?.human
-          if (human) {
+          const human = canTakeIn && !routineId ? taken?.human : undefined
+          if (taken?.corrected) {
+            // Reading a correction is not an approval, and a prior financial instruction must not authorize changed work.
+            if (readOutsideThisTurn(ctx)) ctx.readOutside = true
+            ctx.humanMessageId = undefined
+            ctx.paymentIntentId = undefined
+            opts.humanMessageId = undefined
+            opts.paymentIntentId = undefined
+            opts.instructionRevoked = true
+            const current = this.active.get(conversationId)?.currentItem
+            if (current) current.opts = { ...current.opts, instructionRevoked: true, humanMessageId: undefined, paymentIntentId: undefined }
+          } else if (human && !opts.instructionRevoked) {
             // Inside a turn the mark only goes up: what it read before these words (a page, a document) is still in
             // the model's context when it answers them, so they cannot clear it. Judged against the message the turn
             // had until now, before her new one takes its place; her words alone count again in her next turn.
@@ -2107,12 +2238,19 @@ export class Runtime {
         // ran, since tool calls only run once a reply is complete (H4). Failures before the stream are retried by the
         // adapter itself (providers/http.ts).
         for (let attempt = 1; ; attempt++) {
+          const generation = new AbortController()
+          const generationSignal = AbortSignal.any([signal, generation.signal])
+          if (!ending && active && (canTakeIn || routineId)) {
+            active.generating = generation
+            if (explicitWaiting()) generation.abort(STEER_GENERATION)
+          }
           partial = ''
           result = undefined
           try {
             // A filed result remains owned by its task. Recheck each actual send, and attach it to this
             // request only. Keeping it in messages.context, a frozen prefix or a summary defeats later revocation.
             const projection = personalTree && conversation.kind === 'chat' ? app.branches.withFiledResults(conversationId, agent.id, history) : undefined
+            generationSignal.throwIfAborted()
             const stream = provider.chat(
               {
                 model: agent.model,
@@ -2131,24 +2269,41 @@ export class Runtime {
                 background: !!opts.background,
                 // Faro's own work, under its own day's cap (services/budget.ts).
                 alone: !!opts.alone,
-                signal,
+                signal: generationSignal,
                 idleMs: app.db.setting<number>('model.idleMs', 0) || undefined,
-                onRetry: (e) => bus.publish({ type: 'message.delta', conversationId, messageId, agentId: agent.id, kind: 'retry', delta: retryNote(label, e), attempt: e.attempt + 1 }),
+                onRetry: (e) => {
+                  if (!generationSignal.aborted) bus.publish({ type: 'message.delta', conversationId, messageId, agentId: agent.id, kind: 'retry', delta: retryNote(label, e), attempt: e.attempt + 1 })
+                },
               },
               cfg,
             )
-            for await (const ev of stream) {
-              // Providers can yield buffered events after abort; none of those belong to a completed answer.
+            const events = stream[Symbol.asyncIterator]()
+            try {
+              for (;;) {
+                const next = await untilAborted(events.next(), generationSignal)
+                if (next.done) break
+                const ev = next.value
+                // Providers can yield buffered events after abort; none of those belong to a completed answer.
+                generationSignal.throwIfAborted()
+                if (ev.type === 'text') partial += ev.delta
+                if (ev.type === 'text' || ev.type === 'reasoning') bus.publish({ type: 'message.delta', conversationId, messageId, agentId: agent.id, kind: ev.type, delta: ev.delta })
+                else if (ev.type === 'tool_call') bus.publish({ type: 'message.delta', conversationId, messageId, agentId: agent.id, kind: 'tool_call', delta: ev.name })
+                else if (ev.type === 'done') result = ev
+              }
               signal.throwIfAborted()
-              if (ev.type === 'text') partial += ev.delta
-              if (ev.type === 'text' || ev.type === 'reasoning') bus.publish({ type: 'message.delta', conversationId, messageId, agentId: agent.id, kind: ev.type, delta: ev.delta })
-              else if (ev.type === 'tool_call') bus.publish({ type: 'message.delta', conversationId, messageId, agentId: agent.id, kind: 'tool_call', delta: ev.name })
-              else if (ev.type === 'done') result = ev
+            } finally {
+              if (generationSignal.aborted) void events.return?.(undefined).catch(() => undefined)
             }
-            signal.throwIfAborted()
+            generationSignal.throwIfAborted()
             if (!result) throw Object.assign(new Error('El modelo no terminó la respuesta'), { retryable: true, code: 'stream_incomplete' })
             break
           } catch (e: any) {
+            if (generation.signal.reason === STEER_GENERATION && !signal.aborted) {
+              // Buffered model output was speculative: no tool from it has run. Clear that draft on every client.
+              bus.publish({ type: 'message.delta', conversationId, messageId: id('msg'), agentId: agent.id, kind: 'text', delta: '' })
+              step--
+              continue steps
+            }
             if (signal.aborted) {
               const why = this.closing ? 'quit' : lockedOut(signal) ? 'lock' : 'stop'
               if (partial.trim()) {
@@ -2209,7 +2364,7 @@ export class Runtime {
               // A new draft: what streamed before the cut is dropped on her screen too.
               messageId = id('msg')
               bus.publish({ type: 'message.delta', conversationId, messageId, agentId: agent.id, kind: 'retry', attempt: attempt + 1, delta: e.code === 'stream_idle' ? `${label} dejó de responder; lo intento otra vez (${attempt + 1}/${MODEL_ATTEMPTS})…` : e.code === 'stream_busy' ? `${label} está saturado; lo intento otra vez (${attempt + 1}/${MODEL_ATTEMPTS})…` : `Se cortó la conexión con ${label}; lo intento otra vez (${attempt + 1}/${MODEL_ATTEMPTS})…` })
-              await sleep(attempt === 1 ? 1500 : 4000, signal).catch(() => undefined)
+              await sleep(attempt === 1 ? 1500 : 4000, generationSignal).catch(() => undefined)
               continue
             }
             // Out of balance, over the plan's limit or still saturated: another model she has connected goes on
@@ -2253,6 +2408,8 @@ export class Runtime {
               model: failed.model,
             })
             throw e
+          } finally {
+            if (active?.generating === generation) active.generating = undefined
           }
         }
         if (!result) throw new Error('El modelo no terminó la respuesta')
@@ -2271,7 +2428,11 @@ export class Runtime {
           message = withoutToolCalls(message)
         }
         // A correction sent during model generation supersedes its uncommitted conclusion.
-        if (!ending && !message.toolCalls?.length && routineInput().length) continue
+        if (!ending && !message.toolCalls?.length && (routineInput().length || explicitWaiting())) {
+          step--
+          continue
+        }
+        if ((!message.toolCalls?.length || ending) && active?.currentItem) active.currentItem.steeringClosed = true
         // A call's secret arguments run but are not kept (tools/secret-args.ts): what is stored, sent to the apps and
         // replayed to the model holds their mask.
         const kept = withoutSecretArgs(message, tools)
@@ -2334,7 +2495,7 @@ export class Runtime {
         for (const call of message.toolCalls) {
           // C9 live steering: a message of hers that is waiting is read at the next step; a call with a side effect
           // does not start before that (execute checks it once it knows what the call does), a read finishes.
-          const r = await this.execute(call, tools, ctx, stepProgress, () => !ending && ((canTakeIn && this.hasPendingTakeIn(conversationId)) || routineInput().length > 0))
+          const r = await this.execute(call, tools, ctx, stepProgress, () => !ending && (((canTakeIn || routineId) && this.hasPendingTakeIn(conversationId)) || routineInput().length > 0))
           const shown = (r.attachments ?? []).map((a) => app.conversations.saveImage(Buffer.from(a.data, 'base64'), a.mime))
           // A shown image's id lets the agent reuse it (a slide deck's image slide); a chart or deck rides in meta.visual.
           const receipt = toolResultMessage(r)
@@ -2344,6 +2505,7 @@ export class Runtime {
           if (r.incognito) markIncognito()
           if (r.endTurn) ending = true
           if (r.question) question = r.question
+          if ((r.endTurn || r.question) && active?.currentItem) active.currentItem.steeringClosed = true
           for (const image of r.images ?? []) images.push({ tool: call.name, image })
         }
         // A plugin created in this turn is usable right away.
@@ -2455,7 +2617,7 @@ export class Runtime {
             // The same work going on: its row says which turn it continues (meta.turnOf).
             input: { text: `(Faro: llegaste al límite de pasos de un turno (${steps} en total). Sigue exactamente donde lo dejaste, sin repetir lo que ya está hecho. Cuando termines, responde con el resultado.)`, source: 'continue', hidden: true, meta: { turnOf } },
             // What the rounds before acted goes on with it: its own row starts with nothing done (queue-store.ts).
-            opts: { depth: opts.depth, humanMessageId: ctx.humanMessageId, paymentIntentId: ctx.paymentIntentId, background: opts.background, tainted: ctx.tainted || undefined, cap: opts.cap, incognito: opts.incognito || undefined, round: round + 1, ...(opts.alone ? { alone: 'more' as const } : {}), ...(opts.actedBefore || current?.acted ? { actedBefore: true } : {}) },
+            opts: { depth: opts.depth, humanMessageId: ctx.humanMessageId, paymentIntentId: ctx.paymentIntentId, ...(opts.instructionRevoked ? { instructionRevoked: true } : {}), background: opts.background, tainted: ctx.tainted || undefined, cap: opts.cap, incognito: opts.incognito || undefined, round: round + 1, ...(opts.alone ? { alone: 'more' as const } : {}), ...(opts.actedBefore || current?.acted ? { actedBefore: true } : {}) },
             ...(current?.continued ? { done: current.done, fail: current.fail, skip: current.skip } : {}),
           })
         } else if (opts.task) {
@@ -2599,11 +2761,12 @@ export class Runtime {
     if (collaborationActionRefusal) return { content: collaborationActionRefusal }
     // She wrote while the turn worked (C9): a step that changes something (tier 1 or more, as its own description says)
     // does not start before the model has read her message. Reading and looking go on.
-    if (action.tier >= 1 && herMessageWaits?.()) {
-      return { content: 'No ejecutado: tu persona escribió un mensaje nuevo antes de que empezara este paso; lo lees a continuación.', outcome: 'blocked', effect: 'none', next: 'none' }
-    }
-    // The same send, delete or payment again within minutes: once, the agent checks before repeating it (H11).
+    const holdForCorrection = () => action.tier >= 1 && !!herMessageWaits?.()
+    const deferred = () => ({ content: say('runtime.stepWaitsForMessage'), outcome: 'blocked' as const, effect: 'none' as const, next: 'none' as const })
+    if (holdForCorrection()) return deferred()
+    // Reading the current page may yield. A correction can arrive before this step gets permission.
     const again = this.repeated(ctx.conversationId, action, args, await pageState(ctx, action))
+    if (holdForCorrection()) return deferred()
     if (again) return { content: again }
 
     // A «Nunca» set for any agent this task was delegated from binds the work done on its behalf.
@@ -2638,10 +2801,11 @@ export class Runtime {
       }
       // An approval she already gave for this very step, which could not run as asked (the page had changed), covers
       // it once: one yes is one Face ID, however the agent got back to the page (H2).
-      const carried = !ctx.task && ctx.conversationId ? await this.takeCarried(ctx, action, args) : undefined
-      if (carried) {
+      const carried = !ctx.task && ctx.conversationId ? await this.matchingCarried(ctx, action, args) : undefined
+      if (ctx.signal.aborted) throw ctx.signal.reason ?? new Error('Detenido')
+      if (holdForCorrection()) return deferred()
+      if (carried && this.claimCarried(ctx, carried)) {
         grant = { approvalId: carried.approvalId, ruleId: null }
-        if (ctx.signal.aborted) throw ctx.signal.reason ?? new Error('Detenido')
         return this.runGranted(tool, args, ctx, action, grant, { retryKey, personal, consentKey, failed }, stepProgress)
       }
       // A conversation never waits on the person: the request stays on her screen, the agent goes on with what
@@ -2659,7 +2823,8 @@ export class Runtime {
               : `Ya está pedido: «${same.title}» espera la respuesta de tu persona. No lo pidas otra vez; cuando decida, te llegará el resultado en un turno nuevo.`,
           }
         }
-        const step = await this.askStep(request, { tool, args, ctx, action, retryKey, track: { retryKey, personal, consentKey, failed } })
+        const step = await this.askStep(request, { tool, args, ctx, action, retryKey, track: { retryKey, personal, consentKey, failed } }, holdForCorrection)
+        if (!step) return deferred()
         const askResult: ToolResult = {
           content: `Le pedí permiso a tu persona para «${step.title}»; lo verá en su pantalla. No lo repitas ni lo esperes: sigue con lo que no dependa de esto. Si todo depende de esto, termina tu turno con una frase corta. Cuando decida, lo haré y te llegará el resultado en un turno nuevo para que sigas.`,
         }
@@ -2677,6 +2842,7 @@ export class Runtime {
     } else if (verdict.rule) app.policy.used(verdict.rule.id)
 
     if (ctx.signal.aborted) throw ctx.signal.reason ?? new Error('Detenido')
+    if (holdForCorrection()) return deferred()
     return this.runGranted(tool, args, ctx, action, grant, { retryKey, personal, consentKey, failed }, stepProgress)
   }
 
@@ -3122,7 +3288,7 @@ export class Runtime {
   }
 
   /** An approval carried over that covers exactly this step (same substance, on the same page): used once. */
-  private async takeCarried(ctx: ToolContext, action: Action, args: unknown): Promise<Carried | undefined> {
+  private async matchingCarried(ctx: ToolContext, action: Action, args: unknown): Promise<Carried | undefined> {
     const now = Date.now()
     const live = (this.carried.get(ctx.conversationId) ?? []).filter((c) => c.until > now)
     if (!live.length) return void this.carried.delete(ctx.conversationId)
@@ -3146,10 +3312,17 @@ export class Runtime {
       }
     }
     if (match.url && (!usesRefs(args) || !samePage(await this.where(ctx), match.url))) return undefined
-    this.carried.set(ctx.conversationId, live.filter((c) => c !== match))
+    return match
+  }
+
+  /** Called synchronously with the gate's last check, after matching the saved page has finished. */
+  private claimCarried(ctx: ToolContext, match: Carried): boolean {
+    const live = this.carried.get(ctx.conversationId)
+    if (!live?.includes(match) || match.until <= Date.now()) return false
+    this.carried.set(ctx.conversationId, live.filter(c => c !== match))
     this.setStep(match.approvalId, 'done')
     safely(() => this.app.activity.add(ctx.agent.id, 'action', say('runtime.conElSiQueYaDioTuPersona', { title: match.title }), { approval: match.approvalId, conversationId: ctx.conversationId }))
-    return match
+    return true
   }
 
   /** The step's progress, on its approval row and live on her screen («Aprobado · espera a…», hecho, no se hizo). */
@@ -3311,13 +3484,14 @@ export class Runtime {
   }
 
   /** Puts an ask on her screen that the agent does not wait for; its follow-up runs when she decides. */
-  private async askStep(request: AskInput, p: { tool: Tool; args: any; ctx: ToolContext; action: Action; retryKey: string; track: Track }): Promise<ApprovedStep> {
+  private async askStep(request: AskInput, p: { tool: Tool; args: any; ctx: ToolContext; action: Action; retryKey: string; track: Track }, holdForCorrection?: () => boolean): Promise<ApprovedStep | undefined> {
     const app = this.app
     const conversationId = p.ctx.conversationId
     // Ordinary screen steps can go back to their previous page (H2). Verification stays in its live document.
     const url = !p.action.verificationDocument && describesScreen(p.tool) && !onMac(p.tool) ? await this.where(p.ctx) : undefined
     // «Detener» while the page was being looked at: stop() found no card to withdraw yet, so none is put up now.
     if (p.ctx.signal.aborted) throw p.ctx.signal.reason ?? new Error('Detenido')
+    if (holdForCorrection?.()) return undefined
     // Money too stays on her screen for hours: the step is described again, and the total checked, when it runs (H10).
     const { approval, decided } = app.approvals.ask({ ...request, timeoutMs: ASK_TIMEOUT_MS })
     const step: ApprovedStep = { approvalId: approval.id, conversationId, key: p.retryKey, title: p.action.title, tool: p.tool, args: p.args, ctx: p.ctx, action: p.action, track: p.track, scope: stepScope(p.action, p.tool), expiresAt: Date.parse(approval.expiresAt), url }
@@ -3684,6 +3858,16 @@ export class Runtime {
    * has not passed; queued messages and results get their turn.
    */
   recover(left: Leftover = this.leftover()) {
+    for (const row of left.rows) {
+      if (row.kind !== 'person' || row.input.delivery !== 'queue' || !row.input.messageId || !row.input.steerTarget) continue
+      const stored = this.app.conversations.message(row.input.messageId)
+      if (stored?.meta?.steering === 'requested' || stored?.meta?.steering === 'available') {
+        const requested = stored.meta.steering === 'requested'
+        if (requested) row.opts = { ...row.opts, instructionRevoked: true, humanMessageId: undefined, paymentIntentId: undefined }
+        this.app.conversations.updateMessage(stored.id, { meta: { ...stored.meta, steering: 'too_late', ...(requested ? { instructionRevoked: true } : {}) } })
+      }
+    }
+
     const app = this.app
     safely(() => this.pruneReceipts())
     const { rows, steps } = left
