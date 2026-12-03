@@ -121,6 +121,21 @@ test('closing the index from the bar leaves the focus where she had it', async (
   assert.ok(dom.document.activeElement === next, 'nothing was taken from the button she was on')
 })
 
+test('arrow keys browse the index without moving the slide until a row is chosen', async (t) => {
+  const d = await mount(t, slide('Uno'), slide('Dos'), slide('Tres'))
+  const rows = await d.openIndex()
+  assert.ok(dom.document.activeElement === rows[0])
+  press(rows[0]!, 'ArrowRight')
+  assert.ok(dom.document.activeElement === rows[1])
+  press(rows[1]!, 'End')
+  assert.ok(dom.document.activeElement === rows[2])
+  assert.equal(here(d.host), 0)
+  press(rows[2]!, 'Escape')
+  await settle()
+  assert.ok(dom.document.activeElement === d.toggle)
+  assert.equal(here(d.host), 0)
+})
+
 test('typing in a field of a slide is never a key of the deck; Esc there closes the index first', async (t) => {
   const field = createElement('input', { className: 'slide-choice-input', type: 'text' })
   const d = await mount(t, slide('Uno'), slide('¿Cuál eliges?', field))

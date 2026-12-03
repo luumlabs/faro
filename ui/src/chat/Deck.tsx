@@ -244,6 +244,23 @@ function Strip({ slides, label, start, large, fresh: isFresh = false, onIndex, o
       e.preventDefault()
       return overview ? closeIndex() : openIndex(e.target as HTMLElement)
     }
+    const nav = indexRef.current
+    if (overview && nav?.contains(e.target as Node)) {
+      const rows = [...nav.querySelectorAll<HTMLButtonElement>('.deck-index-item')]
+      const here = rows.indexOf(e.target as HTMLButtonElement)
+      const key = e.key === 'ArrowDown' ? 'ArrowRight' : e.key === 'ArrowUp' ? 'ArrowLeft' : e.key
+      const to = pageForKey(key, here, rows.length)
+      if (here >= 0 && to !== undefined) {
+        e.preventDefault()
+        const row = rows[to]!
+        row.focus({ preventScroll: true })
+        const item = row.getBoundingClientRect()
+        const view = nav.getBoundingClientRect()
+        if (item.top < view.top) nav.scrollTop += item.top - view.top
+        else if (item.bottom > view.bottom) nav.scrollTop += item.bottom - view.bottom
+      }
+      return
+    }
     const presenter = large ? presenterKey(e.key) : undefined
     if (presenter && !inField) {
       if (presenter === 'notes' && !anyNotes) return
@@ -263,8 +280,9 @@ function Strip({ slides, label, start, large, fresh: isFresh = false, onIndex, o
     const here = document.activeElement
     const list = root.current?.querySelector('.deck-index')
     if (!here || here === document.body || list?.contains(here)) {
-      const back = !picked && indexOpener.current?.isConnected ? indexOpener.current : root.current?.querySelector<HTMLElement>('.deck-act-index')
-      back?.focus({ preventScroll: true })
+      const back = indexOpener.current
+      if (!picked && back?.isConnected) back.focus({ preventScroll: true })
+      if (picked || !back || document.activeElement !== back) root.current?.querySelector<HTMLElement>('.deck-act-index')?.focus({ preventScroll: true })
     }
     indexOpener.current = null
   }
