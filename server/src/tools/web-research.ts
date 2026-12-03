@@ -1477,8 +1477,8 @@ async function runGeneralWebQuery(
 
   const qualifiedQuery = applyDomainOperators(query, opts.domains, opts.excludeDomains)
 
-  // Dedicated duck-only mode (for rate-limit unit tests)
-  if (webEngines.only === 'duck') {
+  // An agent on the Mac or an incognito chat sends its web query only to the documented search engine.
+  if (gctx.privateMode || webEngines.only === 'duck') {
     const d = await duckSearch(qualifiedQuery, gctx.signal)
     if (!d.limited) gctx.onHits?.(d.hits,'duckduckgo')
     return { hits: d.hits, sources: d.hits.length ? ['duckduckgo'] : [], limited: d.limited, networkErrors }
@@ -1487,12 +1487,9 @@ async function runGeneralWebQuery(
   // Tier 1: Pro Search APIs (Tavily, Brave, Exa, SearXNG)
   const tierSignal = combinedSignal(gctx.signal, opts.scale === 'quick' ? 2_000 : opts.scale === 'standard' ? 3_500 : 6_000)
   const tier1Tasks: Promise<SearchHit[] | undefined>[] = []
-  if (!gctx.privateMode) {
-    tier1Tasks.push(tavilySearch(gctx.app, query, { ...opts, signal: tierSignal }).catch((e) => (networkErrors.push(e), undefined)))
-    tier1Tasks.push(braveApiSearch(gctx.app, qualifiedQuery, { ...opts, signal: tierSignal }).catch((e) => (networkErrors.push(e), undefined)))
-    tier1Tasks.push(exaApiSearch(gctx.app, query, { ...opts, signal: tierSignal }).catch((e) => (networkErrors.push(e), undefined)))
-  }
-  // SearXNG runs even in privateMode if user configured their own self-hosted instance
+  tier1Tasks.push(tavilySearch(gctx.app, query, { ...opts, signal: tierSignal }).catch((e) => (networkErrors.push(e), undefined)))
+  tier1Tasks.push(braveApiSearch(gctx.app, qualifiedQuery, { ...opts, signal: tierSignal }).catch((e) => (networkErrors.push(e), undefined)))
+  tier1Tasks.push(exaApiSearch(gctx.app, query, { ...opts, signal: tierSignal }).catch((e) => (networkErrors.push(e), undefined)))
   tier1Tasks.push(searxngSearch(gctx.app, qualifiedQuery, { ...opts, signal: tierSignal }).catch((e) => (networkErrors.push(e), undefined)))
   const tier1 = (await Promise.all(tier1Tasks.map(task => withinBudget(task, tierSignal, undefined).then(hits => {
     if (hits?.length && !tierSignal.aborted) gctx.onHits?.(hits)
@@ -1504,7 +1501,7 @@ async function runGeneralWebQuery(
   }
 
   // Tier 2: Native-search LLM providers (Venice, Google Gemini Grounding) if no Tier 1 API answered & not private
-  if (!lists.length && !gctx.signal?.aborted && !gctx.supplemental && !gctx.privateMode && gctx.app) {
+  if (!lists.length && !gctx.signal?.aborted && !gctx.supplemental && gctx.app) {
     const by = { agentId: gctx.agentId, alone: gctx.alone }
     const viaVenice = await veniceSearch(gctx.app, qualifiedQuery, by, gctx.signal).catch(() => undefined)
     if (viaVenice?.hits.length) {
@@ -1524,7 +1521,7 @@ async function runGeneralWebQuery(
   }
 
   // Tier 3: Sandboxed open-source `ddgs` metasearch CLI (never in privateMode)
-  if (!gctx.signal?.aborted && !gctx.supplemental && !gctx.privateMode && (!lists.length || opts.scale === 'deep' || opts.scale === 'exhaustive')) {
+  if (!gctx.signal?.aborted && !gctx.supplemental && (!lists.length || opts.scale === 'deep' || opts.scale === 'exhaustive')) {
     const cliHits = await ddgsCliSearch(gctx.app, qualifiedQuery, { kind: opts.focus === 'news' ? 'news' : 'text', recency: opts.recency, lang: opts.lang, limit: opts.limit, signal: gctx.signal })
     if (cliHits.length) {
       lists.push(cliHits)
@@ -1564,7 +1561,7 @@ export function makeRedditDiscoverer(app: App | undefined, gctx: Partial<General
         { scale: 'quick', focus: 'general', recency, lang, limit },
         { ...gctx, app, privateMode, signal: opts.signal },
       ),
-      googleNewsSearch(query, recency, lang, 6, opts.signal),
+      privateMode ? [] : googleNewsSearch(query, recency, lang, 6, opts.signal),
     ])
     if (web.status === 'rejected' || news.status === 'rejected' || web.value.limited || web.value.networkErrors.length) opts.onUnavailable?.()
     const hits = [...(web.status === 'fulfilled' ? web.value.hits : []), ...(news.status === 'fulfilled' ? news.value : [])]
@@ -1783,11 +1780,13 @@ export async function runWebResearch(
           const known = new Set(restored.map(hit=>canonicalUrlKey(hit.url)))
           const qualified = applyDomainOperators(q, local.domains, local.excludeDomains)
           const candidates: [RecoverySource, () => Promise<SearchHit[]>][] = []
-          if (focus === 'academic') candidates.push(['openalex', () => openAlexSearch(q, recency, 8, deadlineSignal)])
-          if (focus === 'code') candidates.push(['stackoverflow', () => stackExchangeSearch(q, 6, deadlineSignal)])
-          if (focus === 'community') candidates.push(['hackernews', () => hackerNewsSearch(q, recency, 8, deadlineSignal)])
-          if (focus === 'reference') candidates.push(['wikipedia', () => wikipediaSearch(q,lang,5,deadlineSignal)])
-          if (!privateMode) candidates.push(['google-news', () => googleNewsSearch(qualified,recency,lang,6,deadlineSignal)])
+          if (!privateMode) {
+            if (focus === 'academic') candidates.push(['openalex', () => openAlexSearch(q, recency, 8, deadlineSignal)])
+            if (focus === 'code') candidates.push(['stackoverflow', () => stackExchangeSearch(q, 6, deadlineSignal)])
+            if (focus === 'community') candidates.push(['hackernews', () => hackerNewsSearch(q, recency, 8, deadlineSignal)])
+            if (focus === 'reference') candidates.push(['wikipedia', () => wikipediaSearch(q,lang,5,deadlineSignal)])
+            candidates.push(['google-news', () => googleNewsSearch(qualified,recency,lang,6,deadlineSignal)])
+          }
           candidates.push(['duckduckgo', async () => {
             const duck = await duckSearch(qualified, deadlineSignal)
             if (duck.limited) duckWasLimited = true
@@ -1813,7 +1812,7 @@ export async function runWebResearch(
     }
 
     // General web query
-    if (focus === 'general' || focus === 'reference' || (primary && (scale === 'deep' || scale === 'exhaustive' || focus === 'news'))) {
+    if (privateMode || focus === 'general' || focus === 'reference' || (primary && (scale === 'deep' || scale === 'exhaustive' || focus === 'news'))) {
       jobs.push(
         track(
           runGeneralWebQuery(q, { scale, focus, recency, lang, domains: local.domains, excludeDomains: local.excludeDomains, limit: maxResults }, {
@@ -1829,6 +1828,8 @@ export async function runWebResearch(
         }),
       )
     }
+
+    if (privateMode) continue
 
     // Focus-specific zero-key structured vertical engines
     if (focus === 'general') {
@@ -1885,7 +1886,7 @@ export async function runWebResearch(
   }
 
   // If the specialist indexes cannot answer, try the general index with the original filters and remaining budget.
-  if (!previous && allQueries.length && (scale === 'quick' || scale === 'standard') && ['academic', 'code', 'community'].includes(focus)) {
+  if (!privateMode && !previous && allQueries.length && (scale === 'quick' || scale === 'standard') && ['academic', 'code', 'community'].includes(focus)) {
     const specialist = withinBudget(Promise.all(jobs).then(() => undefined), combinedSignal(deadlineSignal, scale === 'quick' ? 1_400 : 2_500), undefined)
     jobs.push(specialist.then(async () => {
       if (deadlineSignal.aborted || fuseAndRank(lists, { ...rankScope, query: req.query, maxResults: 1 }).length) return

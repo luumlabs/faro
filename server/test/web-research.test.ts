@@ -591,3 +591,59 @@ test('the model can distinguish a search provider summary from an indexed descri
     assert.ok(longCitation.content.length <= 6500)
   } finally { app.db.close() }
 })
+
+test('los buscadores complementarios y SearXNG nunca reciben la consulta general de un chat local o de incógnito', async t => {
+  const { app, main, chat } = makeEnv()
+  t.after(() => app.stop())
+  app.db.run("UPDATE agents SET provider='local' WHERE id=?", main.id)
+  app.db.setSetting('web.searxngUrl', 'https://metasearch.example')
+  const seen: URL[] = []
+  t.mock.method(globalThis, 'fetch', async (input: RequestInfo | URL) => {
+    const url = new URL(input instanceof Request ? input.url : String(input))
+    seen.push(url)
+    if (url.hostname === 'html.duckduckgo.com') return new Response('<a class="result__a" href="https://manual.example/report">Public report</a>')
+    return new Response('{}', { headers: { 'content-type': 'application/json' } })
+  })
+  for (const incognito of [false, true]) {
+    app.db.run('UPDATE conversations SET incognito=? WHERE id=?', Number(incognito), chat.id)
+    for (const focus of ['general', 'news', 'code', 'academic', 'reference', 'community'] as const) {
+      seen.length = 0
+      const base = { query: 'synthetic private search marker', scale: 'standard' as const, focus, extractTop: 0 }
+      await runWebResearch(base, { app, agentId: main.id, conversationId: chat.id })
+      assert.deepEqual([...new Set(seen.map(u => u.hostname))], ['html.duckduckgo.com'], focus)
+    }
+  }
+})
+
+test('recuperar una investigación local mantiene privado el texto frente a los índices especializados', async t => {
+  const { app, main, chat } = makeEnv()
+  t.after(() => app.stop())
+  app.db.run("UPDATE agents SET provider='local' WHERE id=?", main.id)
+  const hosts: string[] = []
+  t.mock.method(globalThis, 'fetch', async (input: RequestInfo | URL) => {
+    hosts.push(new URL(input instanceof Request ? input.url : String(input)).hostname)
+    return new Response('<a class="result__a" href="https://manual.example/saved">Public report</a>')
+  })
+  const request = { query: 'synthetic private resume marker', scale: 'standard' as const, focus: 'code' as const, domains: ['manual.example'], extractTop: 0 }
+  const ctl = new AbortController()
+  let state: import('../src/tools/research-snapshot.ts').ResearchSnapshot | undefined
+  const where = { app, agentId: main.id, conversationId: chat.id }
+  await assert.rejects(runWebResearch(request, { ...where, signal: ctl.signal, recovery: { save(s) { state = structuredClone(s); ctl.abort() } } }))
+  assert(state)
+  hosts.length = 0
+  await runWebResearch(request, { ...where, recovery: { previous: state, save() {} } })
+  assert.deepEqual([...new Set(hosts)], ['html.duckduckgo.com'])
+})
+
+test('una tarea de incógnito heredada descubre hilos de Reddit sin reenviar palabras al archivo ni a otro buscador', async t => {
+  const { app, ctx } = makeEnv()
+  t.after(() => app.stop())
+  app.db.setSetting('web.searxngUrl', 'https://metasearch.example')
+  const hosts: string[] = []
+  t.mock.method(globalThis, 'fetch', async (input: RequestInfo | URL) => {
+    hosts.push(new URL(input instanceof Request ? input.url : String(input)).hostname)
+    return new Response('<html></html>')
+  })
+  await tool('web_reddit').run({ action:'search', query:'synthetic marker printing techniques' }, { ...ctx(), incognito:true })
+  assert.deepEqual([...new Set(hosts)], ['html.duckduckgo.com'])
+})

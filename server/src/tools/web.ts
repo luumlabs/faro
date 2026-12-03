@@ -220,9 +220,10 @@ const webReddit = defineTool<WebRedditArgs>({
     const action: RedditAction = REDDIT_ACTIONS.includes(a.action as RedditAction) ? (a.action as RedditAction) : a.thread ? 'thread' : 'search'
     const sort: RedditSort | undefined = REDDIT_SORTS.includes(a.sort as RedditSort) ? (a.sort as RedditSort) : undefined
     const time: RedditTime | undefined = REDDIT_TIMES.includes(a.time as RedditTime) ? (a.time as RedditTime) : undefined
+    const privateMode = Boolean(ctx.incognito || staysOnMac(ctx.app, { agentId: ctx.agent.id, conversationId: ctx.conversationId }))
     const res = await runRedditResearch({
       action,
-      archiveKeywordSearch: !staysOnMac(ctx.app, {agentId: ctx.agent.id, conversationId: ctx.conversationId}),
+      archiveKeywordSearch: !privateMode,
       query: a.query,
       queries: action === 'search' && Array.isArray(a.queries) ? a.queries : undefined,
       subreddit: a.subreddit,
@@ -234,6 +235,7 @@ const webReddit = defineTool<WebRedditArgs>({
       limit: typeof a.limit === 'number' ? a.limit : undefined,
       signal: ctx.signal,
       discoverUrls: makeRedditDiscoverer(ctx.app, {
+        privateMode,
         agentId: ctx.agent.id,
         conversationId: ctx.conversationId,
         alone: !!ctx.alone,
