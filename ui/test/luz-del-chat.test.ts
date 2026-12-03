@@ -390,6 +390,11 @@ test('dense category bars keep every series label and figure with its category, 
   assert.equal(temporalCategories(['ene.', 'feb.', 'mar.', 'abr.'], 'es'), true)
   assert.equal(temporalCategories(['Q1 2024', 'Q2 2024', 'Q3 2024', 'Q4 2024'], 'en'), true)
   assert.equal(temporalCategories(['Mercado de mayo', 'Mercado de junio'], 'es'), false)
+  const many = Array.from({ length: 24 }, (_, i) => `Distrito ${i + 1}`)
+  const dense = { ...chart, labels: many, series: Array.from({ length: 4 }, (_, j) => ({ name: `Turno ${j + 1}`, values: many.map((_, i) => 80 + j * many.length + i) })) }
+  const compact = html(createElement(Plot as never, { chart: dense, locale: 'es', width: 280 }))
+  assert.equal((compact.match(/class="pp-edge"/g) ?? []).length, 96)
+  assert.doesNotMatch(compact, /class="pp-pool"/)
 })
 
 test('a chart drawn at its width is one tab stop inside the light, the sentence on its picture, the ficha in the ring\'s middle', async () => {

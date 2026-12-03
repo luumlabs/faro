@@ -5,15 +5,23 @@ import { finite, lying } from '../../components/chat/visual/plot.ts'
 import { seriesStyles } from '../../components/chat/visual/tones.ts'
 import type { BarChart } from '../../components/chat/visual/types.ts'
 import { t } from '../../i18n/index.ts'
-import { Edge, shapeSeed, WashShape } from './Paint.tsx'
+import { Edge, paintsAll, shapeSeed, WashShape } from './Paint.tsx'
 
 /** The same domain and ink as the axes. A missing observation has no mark; zero has an edge at the origin. */
 export function CategoryBars({ chart, locale, seed, label }: { chart: BarChart; locale: string; seed: number; label: string }) {
-  const [low, high] = useMemo(() => lying(chart, locale).domain, [chart, locale])
+  const { x, zero, crossesZero, paint } = useMemo(() => {
+    const [low, high] = lying(chart, locale).domain
+    const x = (value: number) => 1 + ((value - low) / (high - low || 1)) * 198
+    const zero = x(0)
+    const shapes = chart.series.flatMap((series) => series.values.slice(0, chart.labels.length).flatMap((v) => {
+      if (!finite(v) || v === 0) return []
+      const width = Math.abs(x(v) - zero)
+      return [{ w: Math.min(6, width), perimeter: 2 * (width + 6) }]
+    }))
+    return { x, zero, crossesZero: low < 0 && high > 0, paint: paintsAll(shapes) }
+  }, [chart, locale])
   const labels = useMemo(() => categoryLabels(chart.labels, locale), [chart.labels, locale])
   const styles = useMemo(() => seriesStyles(chart), [chart])
-  const x = (value: number) => 1 + ((value - low) / (high - low || 1)) * 198
-  const zero = x(0)
   const single = chart.series.length === 1
   return (
     <div className="pl-category-chart">
@@ -33,9 +41,9 @@ export function CategoryBars({ chart, locale, seed, label }: { chart: BarChart; 
                       <dd>
                         {finite(value) ? formatValue(value, chart, locale) : t('visual.sinDato')}
                         <svg className="plot pl-category-ink" viewBox="0 0 200 10" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-                          {low < 0 && high > 0 && <path className="base" d={`M${zero} 0v10`} />}
+                          {crossesZero && <path className="base" d={`M${zero} 0v10`} />}
                           {finite(value) && <>
-                            {value !== 0 && <WashShape d={barPath(Math.min(zero, end), 2, Math.abs(end - zero), 6, end >= zero ? 'right' : 'left', 1)} seed={shapeSeed(seed, i * chart.series.length + j)} n={styles[j]!.tone} paint={Math.abs(end - zero) >= 4} />}
+                            {value !== 0 && <WashShape d={barPath(Math.min(zero, end), 2, Math.abs(end - zero), 6, end >= zero ? 'right' : 'left', 1)} seed={shapeSeed(seed, i * chart.series.length + j)} n={styles[j]!.tone} paint={paint} />}
                             <Edge x0={end} x1={end} y0={1} y1={9} />
                           </>}
                         </svg>
