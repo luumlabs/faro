@@ -47,3 +47,21 @@ test('CDATA, comments and nested fields in a description cannot supply a headlin
   const rows = await news.search('Node.js', [], all, signal())
   assert.deepEqual(rows.map(h => [h.title, h.url, h.published]), [['Workshop meetup', 'https://nodejs.org/meetup', '1970-01-01T00:00:00.000Z']])
 })
+
+test('a directory supplies its own topical feed; agency names and language do not hide a match', async () => {
+  const calls: string[] = []
+  const topic = 'https://www.nasa.gov/missions/helios/feed/'
+  const news = new PublisherNews(async url => {
+    calls.push(url)
+    if (url.endsWith('/rss-feeds/')) return '<a aria-label="Helios" href="https://unrelated.example/feed/"></a>' +
+      '<a aria-label="Helios" href="/missions/helios/feed/"></a><a href="/other/feed/">Heliosphere</a>'
+    if (url === topic) return feed([item('Helios III space mission begins', 'https://www.nasa.gov/helios-launch'),
+      item('Helios II mission', 'https://www.nasa.gov/old-phase')])
+    return feed([item('New river maps', 'https://www.nasa.gov/maps')])
+  })
+  const hits = await news.search('NASA ESA misión espacial Helios III noticias', [], all, signal())
+  assert.deepEqual(hits.map(h => h.url), ['https://www.nasa.gov/helios-launch'])
+  assert.deepEqual(await news.search('NASA Helios unrelated financial audit', [], all, signal()), [])
+  assert.deepEqual(await news.search('NASA Helios -site:nasa.gov', [], all, signal()), [])
+  assert.deepEqual(calls.sort(), [topic, 'https://www.nasa.gov/feed/', 'https://www.nasa.gov/rss-feeds/'].sort())
+})

@@ -7,17 +7,20 @@ export function rssItems(xml: string, limit: number) {
   const root = parser.parseFromString(xml, 'application/xml').documentElement
   if (root?.tagName !== 'rss') throw new SyntaxError('Expected a publisher RSS feed')
   const channel = Array.from(root.children).find(e => e.tagName === 'channel')
-  const items: { title: string; link: string; description: string; pubDate: string; source: string }[] = []
+  const items: { title: string; link: string; description: string; pubDate: string; source: string; sourceUrl: string }[] = []
   if (!channel) return items
   for (const item of Array.from(channel.children)) {
     if (item.tagName !== 'item') continue
-    const result = { title: '', link: '', description: '', pubDate: '', source: '' }
+    const result = { title: '', link: '', description: '', pubDate: '', source: '', sourceUrl: '' }
     for (const child of Array.from(item.children)) {
       const tag = child.tagName
       if (tag !== 'title' && tag !== 'link' && tag !== 'description' && tag !== 'pubDate' && tag !== 'source') continue
       // Conflicting duplicates do not get to replace an earlier field.
-      if (!result[tag]) result[tag] = Array.from(child.childNodes).filter(node => node.nodeType === 3 || node.nodeType === 4)
-        .map(node => node.nodeValue).join('').trim()
+      if (!result[tag]) {
+        result[tag] = Array.from(child.childNodes).filter(node => node.nodeType === 3 || node.nodeType === 4)
+          .map(node => node.nodeValue).join('').trim()
+        if (tag === 'source') result.sourceUrl = child.getAttribute('url') ?? ''
+      }
     }
     items.push(result)
     if (items.length >= limit) break

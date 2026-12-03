@@ -907,7 +907,7 @@ function densest(w: Walked): Box | undefined {
  * What a page is and, when it has one, its body. `now` bounds the dates a page may claim. Never throws on what a
  * page sends; the caller runs it in a thread of its own with a time and memory ceiling.
  */
-export function extractArticle(html: string, base: string, now = Date.now()): { facts: ArticleFacts; doc?: ArticleDoc } {
+export function extractArticle(html: string, base: string, now = Date.now()): { facts: ArticleFacts; doc?: ArticleDoc; restricted?: true } {
   const w = walk(html.length > ARTICLE.htmlChars ? html.slice(0, ARTICLE.htmlChars) : html, base)
   const ld = described(w.ld)
   const meta = (...keys: string[]) => keys.map((k) => w.metas.get(k)).find((v) => v && v.trim())
@@ -984,7 +984,7 @@ export function extractArticle(html: string, base: string, now = Date.now()): { 
   if (lang) facts.lang = lang
   if (dir) facts.dir = dir
   if (readable) facts.minutes = Math.min(120, Math.max(1, Math.ceil(words / ARTICLE.wordsPerMinute)))
-  return blocks.length ? { facts, doc: { v: 1, title, blocks, words } } : { facts }
+  return { facts, ...(blocks.length ? { doc: { v: 1 as const, title, blocks, words } } : {}), ...(paywalled ? { restricted: true as const } : {}) }
 }
 
 /** What a thread or a file says are the facts of a page, checked again as they are read; undefined when they are not. */

@@ -21,7 +21,8 @@ import { matchesDomains, searchDomainScope } from './search-domains.ts'
 export { cleanDomainFilter } from './search-domains.ts'
 import { searchPassage } from './search-passage.ts'
 import { rssItems } from './rss.ts'
-import { publisherNews } from './publisher-news.ts'
+import { editorialLookup, editorialPageMatches, isPublisherHit, resolveNewsOriginal } from './news-original.ts'
+import { publisherNews, requestedPublisher } from './publisher-news.ts'
 import { safeFetch } from './netguard.ts'
 import { faroPorts, sandboxAvailable, sandboxed } from './seatbelt.ts'
 import { passageMentionsQuestion, readingScore, readingTerms, type ReadingQuestion } from './research-readings.ts'
@@ -786,35 +787,43 @@ async function wikipediaSearch(query: string, lang: 'es' | 'en', limit: number, 
   })
 }
 
-async function googleNewsSearch(query: string, recency: SearchRecency, lang: 'es' | 'en', limit: number, signal?: AbortSignal): Promise<SearchHit[]> {
+async function googleNewsSearch(query: string, recency: SearchRecency, lang: 'es' | 'en', limit: number, signal?: AbortSignal, acceptOriginal?: (url: string) => boolean, excluded?: string[]): Promise<SearchHit[]> {
   const when = recency === 'day' ? ' when:1d' : recency === 'week' ? ' when:7d' : recency === 'month' ? ' when:30d' : ''
   const locale = lang === 'es' ? 'hl=es-419&gl=US&ceid=US:es-419' : 'hl=en-US&gl=US&ceid=US:en'
   const url = `https://news.google.com/rss/search?q=${encodeURIComponent(query + when)}&${locale}`
   const res = await fetch(url, { headers: { 'user-agent': RESEARCH_UA, accept: 'application/rss+xml, text/xml' }, signal: combinedSignal(signal, 7_000) })
   const xml = await searchFeed(res, 'rss')
-  const hits: SearchHit[] = []
+  const hits: Array<Promise<SearchHit> | SearchHit> = []
+  let editorialSlots = 2
   for (const item of rssItems(xml, limit * 2)) {
     if (hits.length >= limit) break
     const title = cleanSnippet(item.title, 200)
     const link = item.link.trim()
     const pubDate = item.pubDate
     const sourceName = item.source
+    if (excluded?.length && URL.canParse(item.sourceUrl) && !matchesDomains(item.sourceUrl, [], excluded)) continue
     if (!title || !/^https?:\/\//.test(link)) continue
     let published: string | undefined
     if (pubDate) {
       const t = Date.parse(pubDate)
       if (Number.isFinite(t)) published = new Date(t).toISOString()
     }
-    hits.push({
+    const hit: SearchHit = {
       title,
       url: link,
       snippet: sourceName ? `Fuente: ${sourceName}` : '',
       source: 'google-news',
+      meta: 'Ficha del índice de Google News',
       ...(published ? { published } : {}),
       weight: 1.15,
-    })
+    }
+    const publisher = acceptOriginal && editorialSlots > 0 && editorialLookup(item.sourceUrl, acceptOriginal)
+    if (publisher && acceptOriginal) {
+      editorialSlots--
+      hits.push(resolveNewsOriginal(hit, sourceName, publisher, acceptOriginal, signal))
+    } else hits.push(hit)
   }
-  return hits
+  return Promise.all(hits)
 }
 
 async function bingNewsSearch(query: string, limit: number, signal?: AbortSignal): Promise<SearchHit[]> {
@@ -1177,6 +1186,7 @@ export function fuseAndRank(
     domains?: string[]
     excludeDomains?: string[]
     maxResults: number
+    preferNewsPublisher?: boolean
     perDomainCap?: number
     representatives?: ReadonlyMap<string, number>
     recency?: SearchRecency
@@ -1246,7 +1256,11 @@ export function fuseAndRank(
         const sameThread = h.redditEvidence && existing.hit.redditEvidence
         const source = sameThread ? existing.hit.source : h.source
         existing.contributions.set(source, Math.max(rrf, existing.contributions.get(source) ?? 0))
-        if (sameThread) continue
+        if (sameThread || isPublisherHit(existing.hit)) continue
+        if (isPublisherHit(h)) {
+          existing.hit = { ...h }
+          continue
+        }
         // Prefer richer snippet / metadata when fusing duplicates
         if (h.snippet.length > existing.hit.snippet.length) existing.hit.snippet = h.snippet
         if (!existing.hit.published && h.published) existing.hit.published = h.published
@@ -1271,6 +1285,11 @@ export function fuseAndRank(
     const second = opts.representatives?.get(b.hit.url) ?? Number.MAX_SAFE_INTEGER
     return first - second || b.total - a.total
   })
+
+  if (opts.preferNewsPublisher) {
+    const first = scored.findIndex(row => requestedPublisher(row.hit, opts.query))
+    if (first > 0) scored.unshift(scored.splice(first, 1)[0]!)
+  }
 
   const perDomain = new Map<string, number>()
   const cap = opts.perDomainCap ?? (opts.domains?.length ? 6 : 3)
@@ -1319,7 +1338,7 @@ function verifiedGuideHits(hits: SearchHit[], readings: { requestedUrl?: string;
   return [...result.values()]
 }
 
-async function readSearchPage(hit: SearchHit, query: string, chars: number, accept: (url: string) => boolean, signal: AbortSignal): Promise<ReadPage | { httpStatus: number } | undefined> {
+async function readSearchPage(hit: SearchHit, query: string, chars: number, accept: (url: string) => boolean, signal: AbortSignal): Promise<ReadPage | { missed: string } | undefined> {
   try {
     if (hit.source === localSwiftSource) return accept(hit.url) ? readLocalSwift(hit.url, query, chars) : undefined
     // The public Swift book's HTML is a JavaScript shell. Its corresponding DocC render node contains the prose.
@@ -1327,7 +1346,9 @@ async function readSearchPage(hit: SearchHit, query: string, chars: number, acce
     const manual = isAppleGuide(hit.url)
     const target = manual ? appleGuideTarget(hit.url, query, hit.source) : undefined
     if (manual && !target) return
-    const allowed = target ? (url: string) => accept(url) && target.accepts(url) : accept
+    const editorial = isPublisherHit(hit)
+    const editorialOrigin = editorial ? new URL(hit.url).origin : undefined
+    const allowed = editorial ? (url: string) => accept(url) && new URL(url).origin === editorialOrigin : target ? (url: string) => accept(url) && target.accepts(url) : accept
     const { res, body, url } = await safeFetch(target?.url ?? hit.url, {
       headers: { 'user-agent': BROWSER_UA, accept: 'text/html,application/json,text/plain;q=0.9,*/*;q=0.5' },
       signal,
@@ -1348,12 +1369,14 @@ async function readSearchPage(hit: SearchHit, query: string, chars: number, acce
     const parsed = type.includes('html') ? extractPageMarkdown(body, url, mode) : undefined
     const text = (parsed?.text ?? body).trim()
     if (!text || (parsed && text.length < 120)) return
+    if (parsed?.restricted) return { missed: 'lectura sin pasaje · acceso limitado por el editor' }
+    if (editorial && (!parsed || !editorialPageMatches(hit, parsed.title ?? '', text))) return { missed: 'lectura sin pasaje · artículo sin confirmar' }
     if (type.includes('json') && /^(?:null|\{\s*\}|\[\s*\]|"")$/.test(text)) return
     const citation = new URL(url)
     citation.hash = ''
     return { url: citation.href, title: parsed?.title || hit.title, excerpt: searchPassage(text, query, chars) }
   } catch (err) {
-    if (err instanceof SearchHttpError) return { httpStatus: err.status }
+    if (err instanceof SearchHttpError) return { missed: `lectura sin pasaje · HTTP ${err.status}` }
     return
   }
 }
@@ -1434,8 +1457,8 @@ async function extractTopPages(hits: SearchHit[], count: number, questions: Read
       const work = withinBudget(readSearchPage(next.hit, question.topic, chars, question.accept, readSignal), readSignal, undefined)
         .then(page => {
           if (signal.aborted) return
-          if (page && 'httpStatus' in page) {
-            const reason = `lectura sin pasaje · HTTP ${page.httpStatus}`
+          if (page && 'missed' in page) {
+            const reason = page.missed
             missed.set(next.hit.url, reason)
             journal?.miss(next.hit.url, reason)
             return
@@ -1923,7 +1946,7 @@ export async function runWebResearch(
             if (focus === 'code') candidates.push(['stackoverflow', () => stackExchangeSearch(q, 6, deadlineSignal)])
             if (focus === 'community') candidates.push(['hackernews', () => hackerNewsSearch(q, recency, 8, deadlineSignal)])
             if (focus === 'reference') candidates.push(['wikipedia', () => wikipediaSearch(q,lang,5,deadlineSignal)])
-            candidates.push(['google-news', () => googleNewsSearch(qualified,recency,lang,6,deadlineSignal)])
+            candidates.push(['google-news', () => googleNewsSearch(qualified,recency,lang,6,deadlineSignal,focus === 'news' ? local.accept : undefined, local.excludeDomains)])
           }
           candidates.push(['duckduckgo', async () => {
             const duck = await duckSearch(qualified, deadlineSignal)
@@ -1976,7 +1999,7 @@ export async function runWebResearch(
         collect(wikipediaSearch(q, lang, 3, deadlineSignal), 'wikipedia')
       }
       if (scale !== 'quick' || recency !== 'any') {
-        collect(googleNewsSearch(q, recency, lang, 5, deadlineSignal), 'google-news')
+        collect(googleNewsSearch(q, recency, lang, 5, deadlineSignal, undefined, local.excludeDomains), 'google-news')
       }
       if (primary) {
         collect(hackerNewsSearch(q, recency, 5, deadlineSignal, true), 'hackernews')
@@ -1986,7 +2009,7 @@ export async function runWebResearch(
       }
     } else if (focus === 'news') {
       if (primary && !privateMode) collect(publisherNews.search(q, domains, acceptUrl, deadlineSignal))
-      collect(googleNewsSearch(q, recency, lang, 8, deadlineSignal), 'google-news')
+      collect(googleNewsSearch(q, recency, lang, 8, deadlineSignal, local.accept, local.excludeDomains), 'google-news')
       collect(bingNewsSearch(q, 8, deadlineSignal))
       if (primary) {
         collect(hackerNewsSearch(q, recency === 'any' ? 'month' : recency, 5, deadlineSignal), 'hackernews')
@@ -2077,6 +2100,7 @@ export async function runWebResearch(
     query: allQueries.join(' '),
     maxResults,
     representatives,
+    preferNewsPublisher: focus === 'news',
     perDomainCap: focus === 'academic' || focus === 'code' ? 6 : 3,
   })
 
