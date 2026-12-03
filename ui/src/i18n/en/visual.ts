@@ -9,6 +9,7 @@ export default {
   total: 'Total',
   acumulado: 'Running total',
   sinDato: 'no data',
+  celdaVacia: 'empty cell',
   hito: 'Milestone: {label}',
   delTotal: '{pct} of the total',
   deOrigen: '{pct} of {name}',

@@ -9,6 +9,7 @@ export default {
   total: 'Total',
   acumulado: 'Acumulado',
   sinDato: 'sin dato',
+  celdaVacia: 'celda vacía',
   hito: 'Hito: {label}',
   delTotal: '{pct} del total',
   deOrigen: '{pct} de {name}',

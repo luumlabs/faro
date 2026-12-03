@@ -242,8 +242,12 @@
 .prose > .prose-part:last-child > :last-child {
   margin-bottom: 0;
 }
-.prose-part:has(> table) {
+.prose-table-scroll {
+  max-width: 100%;
+  min-width: 0;
   overflow-x: auto;
+  container-type: inline-size;
+  scrollbar-width: thin;
 }
 .prose p,
 .prose ul,
@@ -328,6 +332,99 @@
 .prose th {
   font-weight: 500;
   color: var(--ink-soft);
+}
+.vis-scroll {
+  container-type: inline-size;
+}
+.prose-table-scroll :where(table:has(th[scope='row'])) tr > th:first-child,
+.vis-scroll :where(table:has(th[scope='row'])) tr > th:first-child {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  min-width: min(32cqi, 8em);
+  max-width: min(38cqi, 14em);
+  padding-inline-end: .75em;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  background: var(--paper);
+  box-shadow: 1px 0 var(--line);
+}
+.vis-scroll table:has(th[scope='row']) tr > th:first-child .pl-sort {
+  white-space: normal;
+  text-align: start;
+}
+.prose-table-scroll:has(th[scope='row']),
+.vis-scroll:has(th[scope='row']) {
+  scroll-padding-inline-start: 38%;
+}
+.prose-table-scroll thead th,
+.vis-scroll thead th:has(.pl-sort) {
+  max-width: min(56cqi, 18em);
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+.vis-scroll .pl-sort {
+  max-width: 100%;
+}
+/* In a very narrow text measure, the label and its values can use the full column. */
+@container (max-width: 10em) {
+  :is(.vis-scroll, .prose-table-scroll) .table-pairs,
+  .table-pairs :is(thead, tbody, tr) {
+    display: block;
+    width: 100%;
+  }
+  :is(.vis-scroll, .prose-table-scroll) table.table-pairs tr > :is(th, td) {
+    display: block;
+    position: static;
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: start;
+    padding: .18em 0;
+    border: 0;
+    box-shadow: none;
+  }
+  :is(.vis-scroll, .prose-table-scroll) .table-pairs tr > th[scope='row'] {
+    border-block-start: 1px solid var(--line-strong);
+    padding-block-start: .6em;
+    color: var(--ink);
+    font-weight: 500;
+  }
+  .table-pairs tbody tr {
+    padding-block-end: .6em;
+  }
+  .table-pairs [data-column]::before {
+    content: attr(data-column) / '';
+    display: block;
+    color: var(--ink-soft);
+    font-size: .85em;
+  }
+  .prose-table-scroll .table-pairs thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .vis-scroll .table-pairs thead .pl-sort {
+    min-height: 44px;
+    margin: 0;
+    text-align: start;
+  }
+  .vis-scroll .table-pairs thead .pl-sort::before {
+    content: none;
+  }
+}
+@supports (font: -apple-system-body) {
+  :root[data-phone] :is(.prose-table-scroll, .pl-numbers) {
+    font: -apple-system-body;
+    font-family: var(--sans);
+  }
+  :root[data-phone] .prose-table-scroll table {
+    font-size: .9em;
+  }
 }
 
 /* Where an answer came from: the sites it read, quiet under its words. */

@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
 import { transformSync } from 'esbuild'
 import { createElement, type ReactNode } from 'react'
+import { chartTable } from '../src/components/chat/visual/data.ts'
+import { firstColumnNamesRows } from '../src/components/chat/table-heading.ts'
 import { lyingHits, ringHits, splitHits, uprightHits } from '../src/components/chat/visual/chart-hits.ts'
 import { layoutLying, layoutParts, layoutUpright } from '../src/components/chat/visual/layout.ts'
 import { asFigures, falls, lying, progress, upright } from '../src/components/chat/visual/plot.ts'
@@ -268,6 +270,22 @@ test('closed, a chart\'s numbers stay in the page out of sight with nothing to T
   assert.ok(open.includes(`aria-label="${es.visual.ordenarPor.replace('{name}', '1')}"`), 'a heading without words still has a name')
   assert.ok(open.includes(`<button type="button" class="pl-copy" aria-label="${es.visual.copiarTabla}" title="${es.visual.copiarTabla}">`))
   assert.doesNotMatch(open + closed, SAFE)
+})
+
+test('years identify rows while formatted amounts remain data and a missing observation stays distinct from zero', async () => {
+  const { Numbers } = await load<{ Numbers: Comp }>('src/chat/plot/Numbers.tsx')
+  const render = (chart: C<'table'>) => html(createElement(Numbers as never, { chart, table: chartTable(chart, 'es'), locale: 'es', open: true }))
+  const chart: C<'table'> = { type: 'table', columns: [{ label: 'Año de medición' }, { label: 'Distancia', unit: 'km' }], rows: [[2024, null], [2025, 0]] }
+  const years = render(chart)
+  assert.match(years, /<th scope="row" class="num">2024<\/th>/)
+  assert.ok(years.includes(es.visual.sinDato))
+  assert.match(years, /0\s*km/)
+  const amounts = render({ ...chart, columns: [{ label: 'Importe' }, { label: 'Distancia' }], rows: [['EUR 125,50', 0], ['29,99 EUR', 1]] })
+  assert.doesNotMatch(amounts, /scope="row"/)
+  assert.equal(firstColumnNamesRows('Pedido', ['2025-03-01', '2025-03-03']), true)
+  assert.equal(firstColumnNamesRows('Distrito', ['Centro Norte', 'Sierra Sur']), true)
+  assert.equal(firstColumnNamesRows('N.º de pedido', [102, 103]), true)
+  assert.equal(firstColumnNamesRows('Importe', ['125,50 EUR', 'No aplica']), false)
 })
 
 test('a table\'s total row stays at the bottom; a legend of several series is made of buttons with their painted drop', async () => {

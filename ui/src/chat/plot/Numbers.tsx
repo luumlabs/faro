@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AnswerArt } from '../../art/AnswerArt.tsx'
 import { ControlArt } from '../../art/ControlArt.tsx'
+import { firstColumnNamesRows } from '../../components/chat/table-heading.ts'
 import type { DataTable } from '../../components/chat/visual/data.ts'
 import { columnKind, sortOrder, tsv, type ColumnKind, type SortDir } from '../../components/chat/visual/sort.ts'
 import type { Chart } from '../../components/chat/visual/types.ts'
@@ -41,6 +42,8 @@ export function Numbers({ chart, table, locale, id, open }: { chart: Chart; tabl
     return total ? [...rows, body] : rows
   }, [table, sort, kinds, body, total, locale])
   const head = table.columns.some((c) => c.trim())
+  const rowHeading = chart.type === 'table' ? firstColumnNamesRows(table.columns[0] ?? '', table.raw.slice(0, body).map((row) => row[0])) : !numeric[0]
+  const pairs = rowHeading && table.columns.length > 2 && table.columns.slice(1).every((column) => column.trim())
   const name = chart.title || t('chat.tablaDeDatos')
   const turn = (col: number) => {
     const now = sort?.col === col ? sort.dir : undefined
@@ -58,14 +61,14 @@ export function Numbers({ chart, table, locale, id, open }: { chart: Chart; tabl
   return (
     <div id={id} className={open ? 'pl-numbers' : 'pl-numbers sr'}>
       <div className="vis-scroll" tabIndex={open ? 0 : undefined} role="group" aria-label={name}>
-        <table>
+        <table aria-label={name} role={pairs ? 'table' : undefined} className={pairs ? 'table-pairs' : undefined}>
           {head && (
-            <thead>
-              <tr>
+            <thead role={pairs ? 'rowgroup' : undefined}>
+              <tr role={pairs ? 'row' : undefined}>
                 {table.columns.map((c, j) => {
                   const dir = sort?.col === j ? sort.dir : undefined
                   return (
-                    <th key={j} scope="col" className={numeric[j] ? 'num' : undefined} aria-sort={dir}>
+                    <th key={j} scope="col" role={pairs ? 'columnheader' : undefined} className={numeric[j] ? 'num' : undefined} aria-sort={dir}>
                       {open && body > 1 ? (
                         <button type="button" className="pl-sort" title={t('visual.ordenarPor', { name: c })} aria-label={c.trim() ? undefined : t('visual.ordenarPor', { name: String(j + 1) })} onClick={() => turn(j)}>
                           <span>{c}</span>
@@ -80,22 +83,20 @@ export function Numbers({ chart, table, locale, id, open }: { chart: Chart; tabl
               </tr>
             </thead>
           )}
-          <tbody>
+          <tbody role={pairs ? 'rowgroup' : undefined}>
             {order.map((i) => {
               const r = table.rows[i]!
               return (
-                <tr key={i} className={total && i === body ? 'total' : undefined}>
-                  {r.map((v, j) =>
-                    j === 0 && !numeric[0] ? (
-                      <th key={j} scope="row">
-                        {v}
-                      </th>
-                    ) : (
-                      <td key={j} className={numeric[j] ? 'num' : undefined}>
-                        {v}
-                      </td>
-                    ),
-                  )}
+                <tr key={i} role={pairs ? 'row' : undefined} className={total && i === body ? 'total' : undefined}>
+                  {r.map((v, j) => {
+                    const isHeading = j === 0 && rowHeading
+                    const Cell = isHeading ? 'th' : 'td'
+                    return (
+                      <Cell key={j} scope={isHeading ? 'row' : undefined} role={pairs ? (isHeading ? 'rowheader' : 'cell') : undefined} data-column={pairs && !isHeading ? table.columns[j] : undefined} className={numeric[j] ? 'num' : undefined}>
+                        {v === '—' && table.raw[i]?.[j] == null ? <><span aria-hidden="true">—</span><span className="sr">{t('visual.sinDato')}</span></> : v}
+                      </Cell>
+                    )
+                  })}
                 </tr>
               )
             })}
