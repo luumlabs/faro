@@ -13,6 +13,7 @@ import { VENICE_SEARCH_FEE_USD } from '../providers/side-prices.ts'
 import { PREFERRED_GEMINI, geminiPrice } from '../providers/gemini.ts'
 import { truncate } from '../util.ts'
 import { SearchHttpError, withinBudget } from './search-budget.ts'
+import { readSwiftChapter, swiftRenderUrl } from './swift-docc.ts'
 import { officialDocs } from './official-docs.ts'
 import { matchesDomains, searchDomainScope } from './search-domains.ts'
 export { cleanDomainFilter } from './search-domains.ts'
@@ -1223,6 +1224,8 @@ interface ReadPage { url: string; title: string; excerpt: string }
 
 async function readSearchPage(hit: SearchHit, query: string, chars: number, accept: (url: string) => boolean, signal: AbortSignal): Promise<ReadPage | undefined> {
   try {
+    // The public Swift book's HTML is a JavaScript shell. Its corresponding DocC render node contains the prose.
+    if (swiftRenderUrl(hit.url)) return await readSwiftChapter(hit.url,query,chars,accept,signal)
     const { res, body, url } = await safeFetch(hit.url, {
       headers: { 'user-agent': BROWSER_UA, accept: 'text/html,application/json,text/plain;q=0.9,*/*;q=0.5' },
       signal,

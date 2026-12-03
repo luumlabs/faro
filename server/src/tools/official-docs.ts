@@ -2,10 +2,12 @@ import { htmlToText } from '../services/html-text.ts'
 import { safeFetch } from './netguard.ts'
 import { searchDomainScope, withinDomain } from './search-domains.ts'
 import { SearchHttpError, withinBudget } from './search-budget.ts'
+import { swiftBookIndex, swiftChapters, swiftSubjects, swiftHomonym, swiftHeadings, swiftRenderUrl, swiftKeywords } from './swift-docc.ts'
 import type { SearchHit } from './web-research.ts'
 
-interface Catalog { name: string; brand: RegExp; index: string; page: RegExp; lang?: 'es'|'en'; bytes?: number; wcagEdition?: '2.1'|'2.2'; navigation?: 'include' }
+interface Catalog { name: string; brand: RegExp; index: string; page: RegExp; lang?: 'es'|'en'; bytes?: number; wcagEdition?: '2.1'|'2.2'; navigation?: 'include'; format?: 'swift-book'; chapter?: string }
 const catalogs: Catalog[] = [
+  { name: 'Swift', brand: /\bswift\b/i, index: swiftBookIndex, format: 'swift-book', bytes: 64_000, page: /^\/documentation\/the-swift-programming-language\/[^/]+$/ },
   { name: 'SQLite', brand: /\bsqlite(?:3)?\b/i, index: 'https://www.sqlite.org/keyword_index.html', page: /^\/(?:[a-z\d_]+\/)*[a-z\d_-]+\.html$/i },
   { name: 'Python', brand: /\bpython(?:3)?\b/i, index: 'https://docs.python.org/3/library/index.html', page: /^\/3\/library\/(?!index\.html$)[\w.-]+\.html$/ },
   { name: 'Git', brand: /\bgit\b/i, index: 'https://git-scm.com/docs', page: /^\/docs\/git[\w-]+$/ },
@@ -48,7 +50,7 @@ function terms(text: string): string[] {
   return [...kept]
 }
 
-interface Entry { title: string; url: string; label: string[]; slug: string[] }
+interface Entry { title: string; url: string; label: string[]; slug: string[]; edition?: string }
 function entries(html: string, catalog: Catalog): Entry[] {
   const index = new URL(catalog.index)
   const unique = new Map<string,Entry>()
@@ -66,7 +68,7 @@ function entries(html: string, catalog: Catalog): Entry[] {
   return [...unique.values()]
 }
 
-function ranked(query: string[], catalog: Catalog, rows: Entry[], criterion?: string): SearchHit[] {
+function ranked(query: string[], catalog: Catalog, rows: Entry[], criterion?: string, limit = 3): SearchHit[] {
   const pages = new Map<string,{score:number; row:Entry}>()
   for (const row of rows) {
     if (criterion && row.title.match(/^\s*(\d+\.\d+\.\d+)\b/)?.[1] !== criterion) continue
@@ -85,8 +87,8 @@ function ranked(query: string[], catalog: Catalog, rows: Entry[], criterion?: st
     const page = row.url.split('#')[0]!
     if (score > (pages.get(page)?.score ?? 0)) pages.set(page,{score,row})
   }
-  return [...pages.values()].sort((a,b) => b.score-a.score || a.row.title.localeCompare(b.row.title)).slice(0,3).map(({row}) => ({
-    title: catalog.name + ' · ' + row.title, url:row.url, snippet:row.title, source:'official-docs:' + catalog.name.split(' ')[0]!.toLowerCase(), weight:1.48,
+  return [...pages.values()].sort((a,b) => b.score-a.score || a.row.title.localeCompare(b.row.title)).slice(0,limit).map(({row}) => ({
+    title: catalog.name + ' · ' + row.title, url:row.url, snippet:row.edition ? row.title + ' · Swift ' + row.edition : row.title, source:'official-docs:' + catalog.name.split(' ')[0]!.toLowerCase(), weight:1.48,
   }))
 }
 
@@ -110,13 +112,16 @@ export class OfficialDocs {
       const stop = new AbortController()
       const budget = AbortSignal.any([stop.signal,AbortSignal.timeout(2_500)])
       const byteLimit = catalog.bytes ?? maximumBytes
-      const request = this.fetchIndex(key,{ signal:budget, redirect:'error', headers:{accept:'text/html','user-agent':'FaroResearch/1.0 (+https://luumlabs.com)'} },byteLimit).then(({res,body,bytes,url}) => {
+      const format = catalog.format === 'swift-book' ? 'application/json' : 'text/html'
+      const request = this.fetchIndex(key,{ signal:budget, redirect:'error', headers:{accept:format,'user-agent':'FaroResearch/1.0 (+https://luumlabs.com)'} },byteLimit).then(({res,body,bytes,url}) => {
         budget.throwIfAborted()
         if (!res.ok) throw new SearchHttpError('El índice documental respondió HTTP ' + res.status)
-        if (url !== key || !res.headers.get('content-type')?.toLowerCase().includes('text/html') || bytes.length >= byteLimit) {
+        if (url !== key || res.headers.get('content-type')?.toLowerCase().split(';')[0]?.trim() !== format || bytes.length >= byteLimit) {
           throw new SyntaxError('El índice documental cambió de formato, dirección o tamaño.')
         }
-        const rows = entries(body,catalog)
+        const swiftRows = catalog.format === 'swift-book' ? (catalog.chapter ? swiftHeadings(body,catalog.chapter) : swiftChapters(body)) : undefined
+        const rows = swiftRows ? swiftRows.map(ch => ({ ...ch, label:terms(ch.title), slug:terms(new URL(ch.url).pathname.split('/').pop() ?? '') })) : entries(body,catalog)
+        if (!rows.length && !catalog.chapter) throw new SyntaxError('El índice documental no contiene capítulos reconocibles.')
         budget.throwIfAborted()
         this.cache.set(key,{rows,until:this.clock()+hour})
         return rows
@@ -138,6 +143,38 @@ export class OfficialDocs {
     }
   }
 
+  /** Enrich a compound topic from actual DocC headings. Three chapters bound the lookup; only their public
+   * headings enter the index cache. The final read uses the same scoped URL and matches its document identity. */
+  private async swiftHits(topic: string, catalog: Catalog, rows: Entry[], signal: AbortSignal, accept: (s: string) => boolean): Promise<SearchHit[]> {
+    const keywords = swiftKeywords(topic)
+    const subjects = terms(swiftSubjects(topic).join(' ')).filter(w => w !== 'swift')
+    const chapters = ranked(subjects,catalog,rows,undefined,6).filter(h => accept(h.url))
+    if (chapters.length <= 1 || keywords.length < 2) return chapters.slice(0,3)
+    const allChapters = new Set(rows.flatMap(r => r.label))
+    // Exact subject chapters get a place alongside the lexically strongest chapter. A long page title containing
+    // several broad terms can otherwise hide the chapter that actually explains the specific concept.
+    const direct = chapters.filter(h => rows.some(r => r.url === h.url && r.label.length === 1 && subjects.includes(r.label[0]!)))
+    const candidates = [...new Map([...direct,...chapters].map(h => [h.url,h])).values()].slice(0,3)
+    const findings = await Promise.all(candidates.map(async hit => {
+      const index = swiftRenderUrl(hit.url)
+      if (!index || !accept(index)) return
+      const headings = await this.rows({...catalog,index,chapter:hit.url,bytes:1_000_000},signal)
+      let best: {heading:Entry;score:number} | undefined
+      for (const heading of headings) {
+        const tokens = swiftKeywords(heading.title)
+        const matches = keywords.filter(w => tokens.includes(w))
+        const precise = matches.filter(w => !allChapters.has(w))
+        if (!matches.length || (keywords.some(w => !allChapters.has(w)) && !precise.length)) continue
+        const score = 2*matches.length + 4*precise.length + 4*matches.length/Math.max(1,tokens.length) - 0.3*(tokens.length-matches.length)
+        if (!best || score > best.score) best = {heading,score}
+      }
+      return best && {score:best.score,hit:{...hit,title:hit.title+' · '+best.heading.title,url:best.heading.url,snippet:hit.snippet+' · '+best.heading.title}}
+    }).map(p => p.catch(() => undefined)))
+    signal.throwIfAborted()
+    const verified = findings.filter(f => f !== undefined).sort((a,b) => b.score-a.score).map(f => f.hit)
+    return verified.length ? verified : chapters.slice(0,3)
+  }
+
   async search(query: string, acceptUrl: (url: string) => boolean, domains: string[], signal: AbortSignal, lang: 'en'|'es' = 'en'): Promise<SearchHit[]> {
     const queryText = query.slice(0,1800)
     if (/(?:^|\s)(?:\/?r\/)[a-z0-9_]+\b/i.test(queryText)) return []
@@ -146,7 +183,7 @@ export class OfficialDocs {
     const topic = scope.topic
     const words = terms(topic)
     // These catalogs describe today's manuals. A question naming an older release needs a versioned source.
-    const versioned = /\b(?:sqlite|python|git|postgres(?:ql)?|docker(?:\s+compose)?|ipados|ipad|ios|macos|safari|version|versi[oó]n|release|edici[oó]n)\s*[:=-]?\s*v?\d+\b|\bv?\d+\.\d+(?:\.\d+)?\b|\b(?:19|20)\d{2}\b/i
+    const versioned = /\b(?:sqlite|python|git|swift|postgres(?:ql)?|docker(?:\s+compose)?|ipados|ipad|ios|macos|safari|version|versi[oó]n|release|edici[oó]n)\s*[:=-]?\s*v?\d+\b|\bv?\d+\.\d+(?:\.\d+)?\b|\b(?:19|20)\d{2}\b/i
     const wcagRelease = /\bwcag\s*(2\.[12])(?![\w.])/i.exec(topic)
     // A WCAG success criterion is stable within its edition (e.g. WCAG 2.2 SC 2.4.13).
     const criterion = /\bwcag(?=\b|\d)/i.test(topic) ? /\b(?:success criterion|criterion|criterio(?: de (?:éxito|exito|conformidad))?|sc)\s*[:#]?\s*(\d+\.\d+\.\d+)(?![\w.])/i.exec(topic) : null
@@ -155,13 +192,22 @@ export class OfficialDocs {
     if ((!words.length && !criterion) || versioned.test(unversionedTopic) || /\bwcag\s*\d+/i.test(unversionedTopic)) return []
     const selected = catalogs.filter(catalog => {
       const host = new URL(catalog.index).hostname
+      if (catalog.format === 'swift-book' && swiftHomonym.test(topic)) return false
       if (criterion && !catalog.wcagEdition) return false
       if (wcagRelease && catalog.wcagEdition !== wcagRelease[1]) return false
       if (catalog.wcagEdition && catalog.wcagEdition !== (wcagRelease?.[1] ?? '2.2')) return false
       return (!catalog.lang || catalog.lang === lang) && scope.accept(catalog.index) && acceptUrl(catalog.index) &&
         (catalog.brand.test(topic) || scope.domains.some(d => withinDomain(host,d)))
     }).slice(0,2)
-    const answers = await Promise.allSettled(selected.map(async catalog => ranked(words,catalog,await this.rows(catalog,signal),criterion?.[1]).filter(h => scope.accept(h.url) && acceptUrl(h.url))))
+    const answers = await Promise.allSettled(selected.map(async catalog => {
+      const rows = await this.rows(catalog,signal)
+      const swift = catalog.format === 'swift-book'
+      const stable = swift && /\b(?:stable|estable)\b/i.test(topic)
+      const eligible = stable ? rows.filter(r => r.edition && !/beta|alpha|preview|nightly|snapshot|rc/i.test(r.edition)) : rows
+      const accept = (url: string) => scope.accept(url) && acceptUrl(url)
+      if (swift) return this.swiftHits(topic,catalog,eligible,signal,accept)
+      return ranked(words,catalog,eligible,criterion?.[1]).filter(h => accept(h.url))
+    }))
     const hits = answers.flatMap(a => a.status === 'fulfilled' ? a.value : [])
     if (!hits.length && answers.some(a => a.status === 'rejected')) throw answers.find(a => a.status === 'rejected')!.reason
     return hits
