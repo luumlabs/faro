@@ -8,7 +8,7 @@
  *   faro-research reddit sub <subreddit> [--sort hot|top|new|comments] [--time week] [--limit 15] [--json]
  *   faro-research reddit comments "<query>" --sub <subreddit> [--time month] [--limit 10] [--json]
  *   faro-research reddit find-subs "<prefix>" [--limit 10] [--json]
- *   faro-research web "<query>" [--scale quick|standard|deep|exhaustive] [--focus general|news|community|reddit|academic|code|reference] [--recency day|week|month|year|any] [--lang auto|es|en] [--json]
+ *   faro-research web "<query>" [--query "<additional question>"]... [--scale quick|standard|deep|exhaustive] [--focus general|news|community|reddit|academic|code|reference] [--recency day|week|month|year|any] [--lang auto|es|en] [--json]
  */
 
 import { runRedditResearch, type RedditAction, type RedditSort, type RedditTime } from '../tools/reddit.ts'
@@ -23,14 +23,22 @@ Uso:
   faro-research reddit comments "<consulta>" --sub <subreddit> [--time month] [--limit N] [--json]
   faro-research reddit find-subs "<prefijo>" [--limit N] [--json]
 
-  faro-research web "<consulta>" [--scale quick|standard|deep|exhaustive] [--focus general|news|community|reddit|academic|code|reference] [--recency day|week|month|year|any] [--lang auto|es|en] [--extract N] [--json]
+  faro-research web "<consulta>" [--query "<pregunta adicional>"]... [--scale quick|standard|deep|exhaustive] [--focus general|news|community|reddit|academic|code|reference] [--recency day|week|month|year|any] [--lang auto|es|en] [--extract N] [--json]
 `
 
 function parseFlags(argv: string[]) {
   const positional: string[] = []
+  const queries: string[] = []
   const flags: Record<string, string | boolean> = {}
   for (let i = 0; i < argv.length; i++) {
     const cur = argv[i]!
+    if (cur === '--query' || cur.startsWith('--query=')) {
+      const next = argv[i + 1]
+      if (cur.startsWith('--query=')) queries.push(cur.slice('--query='.length).trim())
+      else if (next && !next.startsWith('--')) { queries.push(next.trim()); i++ }
+      else queries.push('')
+      continue
+    }
     if (cur === '--json' || cur === '--comments' || cur === '-h' || cur === '--help') {
       flags[cur.replace(/^-+/, '')] = true
       continue
@@ -52,7 +60,7 @@ function parseFlags(argv: string[]) {
     }
     positional.push(cur)
   }
-  return { positional, flags }
+  return { positional, flags, queries }
 }
 
 const strFlag = (flags: Record<string, string | boolean>, k: string) => (typeof flags[k] === 'string' ? (flags[k] as string) : undefined)
@@ -64,7 +72,7 @@ const numFlag = (flags: Record<string, string | boolean>, k: string) => {
 }
 
 async function main(): Promise<number> {
-  const { positional, flags } = parseFlags(process.argv.slice(2))
+  const { positional, flags, queries } = parseFlags(process.argv.slice(2))
   if (flags.help || flags.h || !positional.length) {
     process.stdout.write(HELP)
     return 0
@@ -113,6 +121,10 @@ async function main(): Promise<number> {
       process.stderr.write(`Falta la consulta.\n\n${HELP}`)
       return 2
     }
+    if (queries.some(value => !value) || queries.length > 5) {
+      process.stderr.write('Indica de una a cinco preguntas adicionales usando --query seguido de texto.\n')
+      return 2
+    }
     const validScales: readonly SearchScale[] = ['quick', 'standard', 'deep', 'exhaustive']
     const validFocus: readonly SearchFocus[] = ['general', 'news', 'community', 'reddit', 'academic', 'code', 'reference']
     const validRecency: readonly SearchRecency[] = ['day', 'week', 'month', 'year', 'any']
@@ -126,7 +138,7 @@ async function main(): Promise<number> {
       return 2
     }
     const res = await runWebResearch({
-      query,
+      query, queries,
       scale: (rawScale as SearchScale | undefined) ?? 'standard',
       focus: (rawFocus && validFocus.includes(rawFocus as SearchFocus) ? (rawFocus as SearchFocus) : 'general'),
       recency: (rawRecency && validRecency.includes(rawRecency as SearchRecency) ? (rawRecency as SearchRecency) : 'any'),

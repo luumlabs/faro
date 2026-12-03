@@ -16,6 +16,7 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",
     "@xmldom/xmldom": "0.9.12",
+    "htmlparser2": "10.1.0",
     "ical.js": "2.2.1",
     "imapflow": "2.5.5",
     "mailparser": "3.9.46",

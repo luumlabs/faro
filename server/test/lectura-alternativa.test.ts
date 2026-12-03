@@ -157,3 +157,47 @@ test('the original global deadline preserves a completed excerpt and stops the r
     assert.doesNotMatch(found.content, /Late excerpt/)
   } finally { clearTimeout(keepAlive) }
 })
+
+test('two questions get reads by topic and retain their own query when choosing a passage', async t => {
+  const overview = manual + '/pigments'
+  const detail = manual + '/pigment-firing-temperature'
+  const glaze = other + '/kiln-glaze'
+  const urls = [overview, glaze, detail]
+  const content = 'The kiln glaze first hardens when its cooling curve reaches the specified temperature.'
+  const long = 'General guidance on firing temperature. '.repeat(170) + content + ' Additional notes.'.repeat(90)
+  const {reads} = providers(t, urls, {
+    [overview]: article('Pigments overview'),
+    [detail]: article('Pigment firing temperature'),
+    [glaze]: {body:'<html><article><p>' + long + '</p></article></html>'},
+  })
+  const result = await runWebResearch({query:'pigment firing temperature', queries:['kiln glaze cooling curve'],
+    domains:['handbook.example','journal.example'], focus:'academic', scale:'deep', extractTop:2})
+  assert.deepEqual(new Set(reads), new Set([detail, glaze]))
+  assert.ok(result.content.includes(content))
+  assert.match(result.content, /Consulta 1 · pigment firing temperature · pasaje \[\d+\]/)
+  assert.match(result.content, /Consulta 2 · kiln glaze cooling curve · pasaje \[\d+\]/)
+})
+
+test('a question with no matching passage stays visible when the other question succeeds', async t => {
+  const main = manual + '/pigment-temperature'
+  providers(t, [main], {[main]:article('Pigment temperature')})
+  const result = await runWebResearch({query:'pigment temperature',queries:['submarine ballast'],
+    domains:['handbook.example'],focus:'academic',scale:'deep',extractTop:2})
+  assert.match(result.content,/Consulta 2 · submarine ballast · sin pasaje recuperado/)
+  assert.match(result.content,/Consulta 1 · pigment temperature · pasaje \[1\]/)
+})
+
+test('the deep response reserves both passages before emitting complete index entries', async t => {
+  const hosts = ['manual.example','journal.example','papers.example','catalog.example']
+  const paths = Array.from({length:16}, (_, i) => {
+    const topic = i === 0 ? 'cadmium-pigment' : i === 1 ? 'copper-glaze' : 'inventory'
+    return 'https://' + hosts[i % hosts.length] + '/' + topic + '/' + 'a'.repeat(1400) + '/' + i
+  })
+  const marker = ['Cadmium pigment retains the measured yellow hue.', 'Copper glaze produces a distinct green finish.']
+  const replies = { [paths[0]!]:article(marker[0]!), [paths[1]!]:article(marker[1]!) }
+  providers(t, paths, replies)
+  const result = await runWebResearch({query:'cadmium pigment', queries:['copper glaze'],
+    domains:hosts,focus:'academic',scale:'deep',maxResults:16,extractTop:2})
+  assert.ok(result.content.length <= 19_000)
+  for (const phrase of marker) assert.ok(result.content.split('## Lectura profunda')[1]?.includes(phrase))
+})

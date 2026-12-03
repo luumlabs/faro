@@ -3,10 +3,18 @@ const stop = new Set('the and what with from does can how for que por para con c
 const equivalents: Record<string, string> = { busqueda: 'search', binario: 'binary', binaria: 'binary', cambio: 'change', historial: 'history', ventana: 'window', ventanas: 'windows' }
 const words = (s: string) => (s.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).map(word => equivalents[word] ?? word)
 
+const queryTerms = (query: string) => [...new Set(words(query.slice(0, 900)))].filter(w => w.length >= 3 && !stop.has(w)).slice(0, 14)
+
+/** Which of the search concepts appear in a visible passage, using the same normalization as passage ranking. */
+export function matchedPassageTerms(query: string, text: string): Set<string> {
+  const have = new Set(words(text))
+  return new Set(queryTerms(query).filter(word => have.has(word)))
+}
+
 /** Keep the printed excerpt contiguous. Score short stretches of prose and center the reading around the best one. */
 export function searchPassage(text: string, query: string, limit: number): string {
   if (text.length <= limit) return text
-  const terms = [...new Set(words(query.slice(0, 900)))].filter(w => w.length >= 3 && !stop.has(w)).slice(0, 14)
+  const terms = queryTerms(query)
   if (!terms.length) return text.slice(0, limit - 1) + '…'
 
   // Preserve original offsets. Removing links per window would allow the tail of a long URL to count as prose.

@@ -18,3 +18,11 @@ test('the standalone research command flushes its result before leaving idle pro
   assert.ok(invalid.stderr.includes(scale))
   assert.ok(invalid.stderr.trimEnd().endsWith(')'))
 })
+
+test('the research CLI reports incomplete repeated query options before contacting any providers', () => {
+  for (const args of [['--query'], ['--query='], Array(6).fill('--query=second topic')]) {
+    const result = run('web', 'first topic', ...args)
+    assert.equal(result.status, 2, result.error?.message ?? result.stderr)
+    assert.match(result.stderr, /--query seguido de texto/)
+  }
+})

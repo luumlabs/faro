@@ -22,6 +22,8 @@ import { rssItems } from './rss.ts'
 import { publisherNews } from './publisher-news.ts'
 import { safeFetch } from './netguard.ts'
 import { faroPorts, sandboxAvailable, sandboxed } from './seatbelt.ts'
+import { passageMentionsQuestion, readingScore, readingTerms, type ReadingQuestion } from './research-readings.ts'
+import { htmlFragmentPassage } from './html-fragment-passage.ts'
 import { extractRedditPostId, extractSubredditsFromQuery, redditEvidence, redditPostStats, runRedditResearch, type RedditPost, type RedditTime } from './reddit.ts'
 
 /*
@@ -1277,7 +1279,7 @@ export function fuseAndRank(
 
 const SKIP_DEEP_FETCH = /\.(pdf|zip|dmg|pkg|exe|mp4|mp3|mov|png|jpg|jpeg|webp|gif)(?:[?#]|$)|news\.google\.com\/rss\/articles\/|youtube\.com\/watch|youtu\.be\/|reddit\.com\/r\/[^/]+\/comments\//i
 
-interface ReadPage { url: string; title: string; excerpt: string }
+interface ReadPage { url: string; title: string; excerpt: string; question?: number }
 
 async function readSearchPage(hit: SearchHit, query: string, chars: number, accept: (url: string) => boolean, signal: AbortSignal): Promise<ReadPage | undefined> {
   try {
@@ -1290,53 +1292,86 @@ async function readSearchPage(hit: SearchHit, query: string, chars: number, acce
     if (!res.ok) return
     const type = (res.headers.get('content-type') ?? '').toLowerCase()
     if (!type.includes('html') && !type.includes('text/') && !type.includes('json')) return
+    if (type.includes('html') && new URL(hit.url).hash) {
+      const fragment = htmlFragmentPassage(body, hit.url, url, query, chars)
+      if (fragment) return { ...fragment, title: hit.title }
+    }
     // Article extraction may select one unrelated subsection of a reference manual.
     const mode = hit.source.startsWith('official-docs:') ? 'full' : 'article'
     const parsed = type.includes('html') ? extractPageMarkdown(body, url, mode) : undefined
     const text = (parsed?.text ?? body).trim()
     if (!text || (parsed && text.length < 120)) return
     if (type.includes('json') && /^(?:null|\{\s*\}|\[\s*\]|"")$/.test(text)) return
-    return { url, title: parsed?.title || hit.title, excerpt: searchPassage(text, query, chars) }
+    const citation = new URL(url)
+    citation.hash = ''
+    return { url: citation.href, title: parsed?.title || hit.title, excerpt: searchPassage(text, query, chars) }
   } catch {
     return
   }
 }
 
-async function extractTopPages(hits: SearchHit[], count: number, query: string, accept: (url: string) => boolean, signal: AbortSignal): Promise<ReadPage[]> {
+async function extractTopPages(hits: SearchHit[], count: number, questions: ReadingQuestion[], accept: (url: string) => boolean, signal: AbortSignal, maxChars: number): Promise<ReadPage[]> {
+  const multiple = questions.length > 1
   // Ranked inputs are already canonical and unique. Redirects can still converge on one citation.
   const candidates = hits.flatMap((hit, rank) => {
     if (!accept(hit.url) || SKIP_DEEP_FETCH.test(hit.url)) return []
-    return [{ hit, rank, host: new URL(hit.url).hostname.replace(/^www\./, '') }]
+    const key = canonicalUrlKey(hit.url)
+    const scores = multiple ? questions.map(question => readingScore(hit, question, key)) : [1]
+    return [{ hit, rank, host: new URL(hit.url).hostname.replace(/^www\./, ''), scores }]
   })
   const seenHosts = new Set<string>()
   const representedHosts = new Set<string>()
   const pending = new Map<string, Promise<void>>()
   const pages = new Map<string, { rank: number; page: ReadPage }>()
-  const chars = count >= 5 ? 2_200 : 2_800
+  const chars = Math.min(count >= 5 ? 2_200 : 2_800, Math.max(350, Math.floor((maxChars - 1400) / count) - 450))
+  const pendingQuestions = new Set<number>()
+  const covered = new Set<number>()
   let attemptsLeft = count + 2
 
   while (true) {
     while (!signal.aborted && attemptsLeft && pending.size < 3 && pages.size + pending.size < count) {
       // Prefer a different publisher. Never send concurrent page reads to one candidate host.
-      const available = candidates.filter(c => !pending.has(c.host) && !pages.has(canonicalUrlKey(c.hit.url)))
-      const next = available.find(c => !seenHosts.has(c.host) && !representedHosts.has(c.host))
-        ?? available.find(c => !representedHosts.has(c.host))
-        ?? available[0]
+      const unread = candidates.filter(c => !pages.has(canonicalUrlKey(c.hit.url)))
+      const free = unread.filter(c => !pending.has(c.host))
+      let next: typeof candidates[number] | undefined
+      let questionIndex = 0
+      let waitingForHost = false
+      if (multiple) {
+        for (const [i] of questions.entries()) {
+          if (covered.has(i) || pendingQuestions.has(i)) continue
+          const best = unread.filter(c => c.scores[i]! > 0).sort((a, b) => b.scores[i]! - a.scores[i]! || a.rank - b.rank)[0]
+          if (!best) continue
+          if (pending.has(best.host)) { waitingForHost = true; continue }
+          next = best
+          questionIndex = i
+          break
+        }
+      }
+      if (!next && !waitingForHost) {
+        const eligible = free.filter(c => c.scores.some(score => score > 0))
+        next = eligible.find(c => !seenHosts.has(c.host) && !representedHosts.has(c.host))
+          ?? eligible.find(c => !representedHosts.has(c.host)) ?? eligible[0]
+        if (next) questionIndex = next.scores.indexOf(Math.max(...next.scores))
+      }
       if (!next) break
+      const question = questions[questionIndex]!
       candidates.splice(candidates.indexOf(next), 1)
       seenHosts.add(next.host)
       attemptsLeft--
       const readSignal = combinedSignal(signal, 8_000)
-      const work = withinBudget(readSearchPage(next.hit, query, chars, accept, readSignal), readSignal, undefined)
+      pendingQuestions.add(questionIndex)
+      const work = withinBudget(readSearchPage(next.hit, question.topic, chars, question.accept, readSignal), readSignal, undefined)
         .then(page => {
-          if (!page) return
+          if (!page || (multiple && !passageMentionsQuestion(page.excerpt, question))) return
+          if (multiple) page.question = questionIndex
+          covered.add(questionIndex)
           representedHosts.add(next.host)
           representedHosts.add(new URL(page.url).hostname.replace(/^www\./, ''))
           const key = canonicalUrlKey(page.url)
           const existing = pages.get(key)
           if (!existing || next.rank < existing.rank) pages.set(key, { rank: next.rank, page })
         })
-        .finally(() => { pending.delete(next.host) })
+        .finally(() => { pending.delete(next.host); pendingQuestions.delete(questionIndex) })
       pending.set(next.host, work)
     }
     if (!pending.size) break
@@ -1580,6 +1615,7 @@ export async function runWebResearch(
     .slice(0, preset.maxQueries)
 
   const lists: SearchHit[][] = []
+  const readingQuestions: ReadingQuestion[] = []
   const syntheses: { text: string; source: string }[] = []
   const networkErrors: Error[] = []
   let duckWasLimited = false
@@ -1598,14 +1634,21 @@ export async function runWebResearch(
     const local = primary ? scope : searchDomainScope(allQueries[qi]!, domains, excludeDomains)
     if (local.empty) continue
     const q = local.topic
-    const collect = (work: Promise<SearchHit[]>) => {
-      jobs.push(track(work, []).then(hits => {
-        const permitted = hits.filter(h => local.accept(h.url))
-        if (permitted.length) lists.push(permitted)
-      }))
+    const question: ReadingQuestion = { topic: q, terms: readingTerms(q), accept: local.accept, discovered: new Set() }
+    readingQuestions.push(question)
+    const retainHits = (hits: SearchHit[]) => {
+      const permitted = hits.filter(h => local.accept(h.url))
+      if (extractTop && allQueries.length > 1) {
+        for (const hit of permitted) question.discovered.add(canonicalUrlKey(hit.url))
+      }
+      if (permitted.length) lists.push(permitted)
     }
-    if (primary && recency === 'any' && ['code','general','reference'].includes(focus) && !privateMode) {
-      collect(officialDocs.search(q, acceptUrl, domains, deadlineSignal, lang))
+    const collect = (work: Promise<SearchHit[]>) => {
+      jobs.push(track(work, []).then(retainHits))
+    }
+    const documentLookup = primary || (extractTop > 0 && (scale === 'deep' || scale === 'exhaustive'))
+    if (documentLookup && recency === 'any' && ['code','general','reference'].includes(focus) && !privateMode) {
+      collect(officialDocs.search(q, local.accept, local.domains, deadlineSignal, lang))
     }
 
     // General web query
@@ -1615,8 +1658,7 @@ export async function runWebResearch(
           runGeneralWebQuery(q, { scale, focus, recency, lang, domains: local.domains, excludeDomains: local.excludeDomains, limit: maxResults }, gctx),
           { hits: [], sources: [], networkErrors: [] },
         ).then((r) => {
-          const permitted = r.hits.filter(h => local.accept(h.url))
-          if (permitted.length) lists.push(permitted)
+          retainHits(r.hits)
           const grounding = r.sources.find((source) => source === 'venice' || source === 'google-grounding')
           if (grounding && r.synthesis && !local.domains.length && !local.excludeDomains.length) syntheses.push({ text: r.synthesis, source: grounding })
           if (r.limited) duckWasLimited = true
@@ -1756,7 +1798,7 @@ export async function runWebResearch(
   }
 
   // Deep / Exhaustive parallel page extraction via `safeFetch`
-  const extracted = extractTop > 0 && ranked.length ? await extractTopPages(ranked, extractTop, req.query, acceptUrl, totalSignal) : []
+  const readings = extractTop > 0 && ranked.length ? await extractTopPages(ranked, extractTop, readingQuestions, acceptUrl, totalSignal, preset.maxChars) : []
   ctx.signal?.throwIfAborted()
 
   const sections: string[] = []
@@ -1766,24 +1808,55 @@ export async function runWebResearch(
   else if (redditStatus === 'unavailable') sections.push('La consulta complementaria a Reddit no produjo evidencia antes del cierre.')
 
 
-  if (synthesis) {
-    sections.push(synthesis)
+  // Allow for every question's label before assigning space to citations and their excerpts.
+  const coverageBudget = readingQuestions.length > 1 ? readingQuestions.length * 280 : 0
+  const readBudget = Math.max(0, preset.maxChars - sections.join('\n\n').length - coverageBudget - 100)
+  const extracted: ReadPage[] = []
+  let citationChars = 0
+  for (const page of readings) {
+    const title = page.title.slice(0, 240)
+    const frame = title.length + page.url.length + 36
+    if (citationChars + frame + (extracted.length + 1) * 160 > readBudget) continue
+    extracted.push({ ...page, title })
+    citationChars += frame
+  }
+  const excerptLimit = Math.floor((readBudget - citationChars) / Math.max(1, extracted.length))
+  for (const page of extracted) {
+    if (page.excerpt.length > excerptLimit) {
+      page.excerpt = searchPassage(page.excerpt, readingQuestions[page.question ?? 0]!.topic, excerptLimit)
+    }
   }
 
-  if (ranked.length) {
-    sections.push(ranked.map(formatHit).join('\n'))
+  if (extractTop > 0 && readingQuestions.length > 1) {
+    sections.push(readingQuestions.map((question, i) => {
+      const refs = extracted.flatMap((page, index) => page.question === i ? [`[${index + 1}]`] : [])
+      const state = refs.length ? 'pasaje ' + refs.join(', ') : 'sin pasaje recuperado'
+      return `Consulta ${i + 1} · ${truncate(question.topic, 180)} · ${state}`
+    }).join('\n'))
   }
 
-  if (extracted.length) {
-    sections.push(
-      '## Lectura profunda de fuentes principales\n\n' +
-        extracted.map((p, i) => `### [${i + 1}] ${p.title}\n${p.url}\n\n${p.excerpt}`).join('\n\n---\n\n'),
-    )
+  const allReadings = extracted.length ? '## Lectura profunda de fuentes principales\n\n' +
+    extracted.map((p, i) => `### [${i + 1}] ${p.title}\n${p.url}\n\n${p.excerpt}`).join('\n\n---\n\n') : ''
+  const summary = sections.join('\n\n')
+  let remaining = Math.max(0, preset.maxChars - summary.length - allReadings.length - 4)
+  const listings: string[] = []
+  if (synthesis && remaining > 80) {
+    const text = synthesis.length <= remaining ? synthesis : synthesis.slice(0, remaining - 1) + '…'
+    listings.push(text)
+    remaining -= text.length + 1
   }
+  for (const hit of ranked) {
+    let line = formatHit(hit)
+    if (line.length > remaining) line = formatHit({ ...hit, snippet: '' })
+    if (line.length > remaining) continue
+    listings.push(line)
+    remaining -= line.length + 1
+  }
+  const content = [summary, listings.join('\n'), allReadings].filter(Boolean).join('\n\n')
 
   const allUrls = searchUrlsOf([...ranked.map((h) => h.url), ...extracted.map((p) => p.url)])
   return {
-    content: truncate(sections.join('\n\n'), preset.maxChars),
+    content,
     urls: allUrls,
     hits: ranked,
     sourcesUsed: [...sourcesUsed],
