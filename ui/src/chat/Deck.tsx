@@ -1,4 +1,4 @@
-import { Children, useContext, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from 'react'
+import { Children, useContext, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from 'react'
 import { ControlArt } from '../art/ControlArt.tsx'
 import type { ControlName } from '../art/controls.ts'
 import { DOTS_MAX, pageAt, pageForKey } from '../components/chat/carousel.ts'
@@ -110,6 +110,7 @@ function Ruler({ index, count, title, onGo }: { index: number; count: number; ti
 function Strip({ slides, label, start, large, fresh: isFresh = false, onIndex, onLarge, handle }: { slides: ReactNode[]; label: string; start: number; large: boolean; fresh?: boolean; onIndex: (i: number) => void; onLarge: () => void; handle?: Ref<StripHandle> }) {
   const strip = useRef<HTMLOListElement>(null)
   const root = useRef<HTMLDivElement>(null)
+  const indexId = useId()
   const follow = useContext(FollowContext)
   const [index, setIndex] = useState(start)
   const shown = useRef(index)
@@ -163,6 +164,7 @@ function Strip({ slides, label, start, large, fresh: isFresh = false, onIndex, o
     if (i === index) return
     // A slide of another height must not drag the page she is reading.
     follow?.letGo()
+    if (strip.current?.children[index]?.contains(document.activeElement)) root.current?.focus({ preventScroll: true })
     setIndex(i)
     onIndex(i)
   }
@@ -265,6 +267,7 @@ function Strip({ slides, label, start, large, fresh: isFresh = false, onIndex, o
   // The index opens on her row: it scrolls itself (never the conversation) until the brush that says where she is is in
   // view. Where there are more rows than it shows, the paper fades over them, as at the foot of a sheet.
   const indexRef = useRef<HTMLElement>(null)
+  const focusIndex = useRef(false)
   const edges = (nav: HTMLElement) => {
     const mark = (name: string, on: boolean) => (on ? nav.setAttribute(name, '') : nav.removeAttribute(name))
     mark('data-above', nav.scrollTop > 2)
@@ -273,8 +276,11 @@ function Strip({ slides, label, start, large, fresh: isFresh = false, onIndex, o
   useLayoutEffect(() => {
     const nav = indexRef.current
     if (!overview || !nav) return
-    const row = nav.querySelector<HTMLElement>('[aria-current="step"]')?.closest('li')
+    const selected = nav.querySelector<HTMLElement>('[aria-current="step"]')
+    const row = selected?.closest('li')
     if (row && nav.scrollHeight > nav.clientHeight) nav.scrollTop = Math.max(0, Math.min(nav.scrollHeight - nav.clientHeight, row.offsetTop - (nav.clientHeight - row.offsetHeight) / 2))
+    if (focusIndex.current) selected?.focus({ preventScroll: true })
+    focusIndex.current = false
     edges(nav)
   }, [overview])
 
@@ -290,14 +296,14 @@ function Strip({ slides, label, start, large, fresh: isFresh = false, onIndex, o
         {slides.map((slide, i) => {
           const on = i >= mounted.from && i <= mounted.to
           return (
-            <li key={i} className="deck-page" aria-label={t('chat.diapositivaDe', { n: i + 1, total: count })} aria-hidden={on ? undefined : true} data-fresh={isFresh && i === 0 ? '' : undefined} data-arrive={large && i === arrived ? '' : undefined}>
+            <li key={i} className="deck-page" aria-label={t('chat.diapositivaDe', { n: i + 1, total: count })} inert={i !== index} aria-hidden={i !== index || undefined} data-fresh={isFresh && i === 0 ? '' : undefined} data-arrive={large && i === arrived ? '' : undefined}>
               {on && <PlotContext value={env}>{slide}</PlotContext>}
             </li>
           )
         })}
       </ol>
       {count > 1 && overview && (
-        <nav ref={indexRef} className="deck-index" aria-label={t('visual.indiceLaminas')} onScroll={(e) => edges(e.currentTarget)}>
+        <nav ref={indexRef} id={indexId} className="deck-index" aria-label={t('visual.indiceLaminas')} onScroll={(e) => edges(e.currentTarget)}>
           <ol className="deck-index-list">
             {data.map((s, i) => {
               const name = slideTitle(s) || t('visual.sinTitulo', { n: i + 1 })
@@ -360,10 +366,17 @@ function Strip({ slides, label, start, large, fresh: isFresh = false, onIndex, o
               className="deck-act deck-act-index"
               aria-label={t('visual.indiceLaminas')}
               title={t('visual.indiceLaminas')}
-              aria-pressed={overview}
-              onClick={() => (overview ? closeIndex() : setOverview(true))}
+              aria-expanded={overview}
+              aria-controls={overview ? indexId : undefined}
+              aria-description={t('chat.diapositivaDe', { n: index + 1, total: count })}
+              onClick={() => {
+                if (overview) return closeIndex()
+                focusIndex.current = true
+                setOverview(true)
+              }}
             >
               <SlideMark name="index" />
+              <span className="deck-index-count" aria-hidden="true">{index + 1} / {count}</span>
             </button>
           )}
           {large && anyNotes && act('notes', t('visual.notas'), () => setNotes(!notes), { 'aria-pressed': notes })}

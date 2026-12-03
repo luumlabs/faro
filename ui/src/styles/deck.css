@@ -8,6 +8,7 @@
  */
 .deck {
   display: grid;
+  container: deck / inline-size;
   /*
    * One column that is never wider than the page: left to `auto`, the strip's track grew to the width of its slides
    * (319 points) on a screen of 320, and the sheet's right edge fell outside the conversation.
@@ -74,7 +75,7 @@
 .slide[data-layout='closing'],
 .slide[data-layout='choice'],
 .slide[data-layout='callout'] {
-  justify-content: center;
+  justify-content: safe center;
 }
 /* The wash of a cover stays behind the words. */
 .slide > :not(.wash) {
@@ -1499,7 +1500,8 @@ button.slide-choice-opt:active:not(:disabled) {
   }
 }
 /* Lo que está puesto (las notas, la pantalla entera) lleva su pincelada de tinta debajo, no una caja. */
-.deck-act[aria-pressed='true']::after {
+.deck-act[aria-pressed='true']::after,
+.deck-act-index[aria-expanded='true']::after {
   content: '';
   position: absolute;
   left: 8px;
@@ -1518,6 +1520,9 @@ button.slide-choice-opt:active:not(:disabled) {
   display: flex;
   align-items: center;
   gap: 2px;
+}
+.deck-index-count {
+  display: none;
 }
 .deck-dots {
   display: inline-flex;
@@ -1598,25 +1603,27 @@ button.slide-choice-opt:active:not(:disabled) {
   font-variant-numeric: tabular-nums;
   color: var(--ink-soft);
 }
-/* Con el dedo se desliza: las flechas son para el puntero. */
+/* The arrows stay available alongside the native swipe gesture. */
 @media (pointer: coarse) {
-  .deck-act-prev,
-  .deck-act-next {
-    display: none;
+  .deck-bar {
+    justify-content: flex-start;
+  }
+  .deck-tools {
+    position: static;
+    margin-left: auto;
   }
   .deck-act {
     width: 44px;
     height: 44px;
   }
-  /* Cada punto, 44 de alto para el dedo; a lo ancho, los vecinos se reparten lo que hay: la fila entera es lo que se
-     toca, y lleva al punto más cercano al dedo (chat/Deck.tsx). */
+  /* A wide touch layout has room for a full hit target for each dot. */
   .deck-dots {
     touch-action: pan-y;
   }
-  .deck-dots button::before {
-    content: '';
-    position: absolute;
-    inset: -7px 0;
+  .deck-dots button,
+  .deck-dots [aria-current] {
+    width: 44px;
+    height: 44px;
   }
   /* La regla, igual: 44 de alto aunque mida 30. */
   .deck-ruler::before {
@@ -1738,11 +1745,6 @@ button.slide-choice-opt:active:not(:disabled) {
   }
   .deck-presenting .deck-ruler {
     min-width: 56px;
-  }
-}
-@media (max-width: 359px) {
-  .deck-presenting .deck-dots button {
-    width: 12px;
   }
 }
 
@@ -2070,26 +2072,60 @@ button.slide-choice-opt:active:not(:disabled) {
     min-width: 56px;
   }
 }
-@media (max-width: 359px) {
-  .deck-bar .deck-dots button {
-    width: 12px;
-  }
-}
-/* A pointer needs less than a finger: at 320 the presenter's drawings shrink to fit beside the ruler. A finger keeps
-   its 44 points, and the bar takes a second line if the drawings do not fit. */
-@media (max-width: 359px) and (pointer: fine) {
-  .deck-presenting .deck-tools .deck-act {
-    width: 36px;
-    height: 36px;
-  }
-}
-@media (max-width: 359px) and (pointer: coarse) {
-  .deck-presenting .deck-bar {
+/* In a narrow column the index gives direct access to every named slide. */
+@container deck (max-width: 800px) {
+  .deck .deck-bar {
+    justify-content: flex-start;
     flex-wrap: wrap;
   }
-  /* On its own line the drawings stay on the side they are on when they share one. */
-  .deck-presenting .deck-tools {
+  .deck-bar .deck-dots,
+  .deck-bar .deck-where {
+    display: none;
+  }
+  .deck-bar .deck-tools {
+    position: static;
     margin-left: auto;
+    flex-wrap: wrap;
+  }
+  .deck-bar .deck-act {
+    display: inline-grid;
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .deck-bar .deck-act-index {
+    width: auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .25em;
+    padding-inline: .4em;
+  }
+  .deck-index-count {
+    display: inline;
+    font: var(--t-small);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+}
+
+@media (max-height: 540px) and (pointer: coarse) {
+  .deck-large .slide {
+    width: 100cqw;
+    height: 100cqh;
+    max-height: none;
+    aspect-ratio: auto;
+    font-size: 1rem;
+    padding: 1em min(5cqw, 2em);
+  }
+}
+@supports (font: -apple-system-body) {
+  @media (any-pointer: coarse) {
+    .deck .slide,
+    .deck-large .slide {
+      font: -apple-system-body;
+      font-family: var(--sans);
+      --px: min(7vw, 2.25em);
+    }
   }
 }
 

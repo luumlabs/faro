@@ -177,7 +177,7 @@ test('forty slides open at once: three sheets at most are drawn, the rest are em
   assert.ok(took <= 100, `${took.toFixed(1)} ms`)
   assert.equal((out.match(/class="slide"/g) ?? []).length, 2, 'the first and its neighbour')
   assert.equal((out.match(/class="deck-page"/g) ?? []).length, 40)
-  assert.equal((out.match(/<li class="deck-page"[^>]*aria-hidden="true"/g) ?? []).length, 38)
+  assert.equal((out.match(/<li class="deck-page"[^>]*inert=""[^>]*aria-hidden="true"/g) ?? []).length, 39, 'only the visible slide can take focus, including when a neighbour is mounted')
   // Beyond ten, the ruler (with its words for a screen reader) instead of a button per slide; drawn controls, no Icon.
   assert.match(out, /role="slider"[^>]*aria-valuetext="Diapositiva 1 de 40: Lámina 1"/)
   assert.doesNotMatch(out, /deck-dots/)
