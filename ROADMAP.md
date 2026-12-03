@@ -4,8 +4,15 @@
 
 **Current cycle, December 2, 2026.** Development focuses on the Mac base, iPhone and iPad. The detailed working plan tracks task isolation, reconnection, web research and Reddit, memory, tool use, skills and editable voice dictation. [Active roadmap and acceptance criteria in Spanish](ROADMAP.es.md#plan-de-trabajo)
 
-## Earlier release work
+**Voice dictation in review.** A tap starts recording in chat. Done puts the transcript in the editable draft. The user can also hold and release. Cancel keeps earlier typing. The Mac quick panel supports keyboard cancellation. An independent review exercised nine WebKit flows at phone and tablet sizes. The packaged local recognizer took 1.32–2.63 seconds on six synthetic Spanish and English utterances. Physical microphone and VoiceOver verification is pending.
 
+**Recovery measurements.** With an isolated Mac base, the iPhone simulator sent once after five seconds away. The iPhone also recovered after 75 seconds with a base restart and authenticated in 1.02 seconds on its first attempt. The iPad simulator sent once after thirty seconds away with the base restarted on return. After five minutes the iPad kept its draft but six socket attempts failed, and both direct IP and hostname health probes timed out. The Mac-to-Mac control recovered in 10.03 seconds. The iOS recovery case remains open.
+
+**Ambiguous follow-ups.** When several accessible tasks share a title, the trunk keeps the correction editable until the user picks a task. A changed draft or a revoked selection cannot silently be delivered to another conversation.
+
+**Research quality.** In a repeatable set of twenty public Spanish and English queries with no API credentials or local metasearch command, the expected publisher or community ranked first in fourteen cases, up from four. Median latency rose from 2.25 to 2.88 seconds, with a 95th percentile of 3.75 seconds. A separate six-query test found the expected page in five cases and returned an excerpt from it in four.
+
+## Earlier release work
 
 **Updated November 30, 2026.** The payment check and the official Claude Code launcher ship in the Mac, Linux and container builds. The physical iPhone reconnected to Linux over Wi-Fi and cellular. The table tracks installed builds and pending release channels.
 
