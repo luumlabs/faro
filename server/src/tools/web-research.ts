@@ -23,7 +23,8 @@ import { searchPassage } from './search-passage.ts'
 import { rssItems } from './rss.ts'
 import { explicitNewsDay, mentionedNewsDays, newsCardsForDay, newsEditionRank, requestedEcb, searchEcbDecisions } from './news-editions.ts'
 import { editorialLookup, editorialPageMatches, isPublisherHit, resolveNewsOriginal } from './news-original.ts'
-import { revisionComparison, verifiedRevisionDay, newsCardsForMonths, searchPayrollNotices, namesBls, type RevisionComparison } from './news-revisions.ts'
+import { agenciesInQuery, articleAgency, newsAccessGate, newsAttribution, type NewsAgency } from './news-attribution.ts'
+import { revisionComparison, revisionCoverage, verifiedRevisionDay, newsCardsForMonths, searchPayrollNotices, namesBls, type RevisionComparison } from './news-revisions.ts'
 import { publisherNews, requestedPublisher } from './publisher-news.ts'
 import { articleHeaders, safeFetch } from './netguard.ts'
 import { faroPorts, sandboxAvailable, sandboxed } from './seatbelt.ts'
@@ -1348,7 +1349,7 @@ export function fuseAndRank(
 
 const SKIP_DEEP_FETCH = /\.(pdf|zip|dmg|pkg|exe|mp4|mp3|mov|png|jpg|jpeg|webp|gif)(?:[?#]|$)|news\.google\.com\/rss\/articles\/|youtube\.com\/watch|youtu\.be\/|reddit\.com\/r\/[^/]+\/comments\//i
 
-interface ReadPage { url: string; title: string; excerpt: string; question?: number; requestedUrl?: string; verifiedForDay?: string }
+interface ReadPage { url: string; title: string; excerpt: string; question?: number; requestedUrl?: string; verifiedForDay?: string; newsAgency?: NewsAgency }
 interface PageReadings {
   pages: ReadPage[]
   missed: Map<string, string>
@@ -1374,7 +1375,7 @@ function verifiedGuideHits(hits: SearchHit[], readings: { requestedUrl?: string;
   return [...result.values()]
 }
 
-async function readSearchPage(hit: SearchHit, query: string, chars: number, accept: (url: string) => boolean, signal: AbortSignal, newsDay?: string, revision?: RevisionComparison): Promise<ReadPage | { missed: string } | undefined> {
+async function readSearchPage(hit: SearchHit, query: string, chars: number, accept: (url: string) => boolean, signal: AbortSignal, newsDay?: string, revision?: RevisionComparison, news = false): Promise<ReadPage | { missed: string } | undefined> {
   try {
     const datedNews = Boolean(newsDay || revision)
     if (datedNews && (hit.source === localSwiftSource || swiftRenderUrl(hit.url) || isAppleGuide(hit.url))) return
@@ -1400,22 +1401,24 @@ async function readSearchPage(hit: SearchHit, query: string, chars: number, acce
       return finalTarget && type.includes('html') ? appleGuidePassage(body, url, finalTarget, query, chars) : undefined
     }
     const fragment = type.includes('html') && new URL(hit.url).hash ? htmlFragmentPassage(body, hit.url, url, query, chars) : undefined
-    if (fragment && !datedNews) return { ...fragment, title: hit.title }
+    if (fragment && !news && !datedNews) return { ...fragment, title: hit.title }
     // Article extraction may select one unrelated subsection of a reference manual.
-    const mode = hit.source.startsWith('official-docs:') ? 'full' : 'article'
+    const mode = hit.source.startsWith('official-docs:') ? 'full' : news ? 'news' : 'article'
     const parsed = type.includes('html') ? extractPageMarkdown(body, url, mode, Boolean(newsDay || revision)) : undefined
     const text = (parsed?.text ?? body).trim()
+    if (parsed?.restricted || (news && parsed && newsAccessGate(parsed.title, text))) return { missed: 'lectura sin pasaje · acceso limitado por el editor' }
     if (!text || (parsed && text.length < 120)) return
-    if (parsed?.restricted) return { missed: 'lectura sin pasaje · acceso limitado por el editor' }
-    if (editorial && (!parsed || !editorialPageMatches(hit, parsed.title ?? '', text))) return { missed: 'lectura sin pasaje · artículo sin confirmar' }
+    if (editorial && (!parsed || !editorialPageMatches(hit, parsed.title ?? ''))) return { missed: 'lectura sin pasaje · artículo sin confirmar' }
     if (type.includes('json') && /^(?:null|\{\s*\}|\[\s*\]|"")$/.test(text)) return
     const citation = new URL(url)
     citation.hash = ''
     const excerpt = fragment?.excerpt ?? searchPassage(text, query, chars)
+    const credit = news && parsed ? articleAgency(parsed.facts?.byline, text) : undefined
+    const attribution = credit ? {newsAgency: credit} : {}
     if (revision) {
       const day = verifiedRevisionDay(revision, query, hit, parsed?.edition?.published, excerpt)
       if (!day) return { missed: 'lectura sin pasaje · edición del archivo sin confirmar' }
-      return { url: fragment?.url ?? citation.href, title: parsed?.title || hit.title, excerpt, verifiedForDay: day }
+      return { url: fragment?.url ?? citation.href, title: parsed?.title || hit.title, excerpt, verifiedForDay: day, ...attribution }
     }
     if (hit.source === 'publisher-archive' && newsDay) {
       const lang = /\.(es|en)\.html$/.exec(new URL(hit.url).pathname)?.[1]
@@ -1427,7 +1430,7 @@ async function readSearchPage(hit: SearchHit, query: string, chars: number, acce
     if (newsDay && !(parsed?.edition?.published ?? hit.published)?.startsWith(newsDay) && !mentionedNewsDays(excerpt).has(newsDay)) {
       return { missed: 'lectura sin pasaje · no se pudo confirmar la fecha solicitada' }
     }
-    return { url: fragment?.url ?? citation.href, title: parsed?.title || hit.title, excerpt, ...(newsDay ? { verifiedForDay: newsDay } : {}) }
+    return { url: fragment?.url ?? citation.href, title: parsed?.title || hit.title, excerpt, ...(newsDay ? { verifiedForDay: newsDay } : {}), ...attribution }
   } catch (err) {
     if (err instanceof SearchHttpError) return { missed: `lectura sin pasaje · HTTP ${err.status}` }
     return
@@ -1466,7 +1469,7 @@ async function extractTopPages(hits: SearchHit[], count: number, questions: Read
     if (rank < 0 || !question || !question.accept(reading.requestedUrl) || !question.accept(reading.url) ||
       (multiple && hits[rank]?.source === localSwiftSource && !question.discovered.has(canonicalUrlKey(reading.requestedUrl))) ||
       (multiple && !passageMentionsQuestion(reading.excerpt, question))) continue
-    const page = {url:reading.url, title:reading.title, excerpt:reading.excerpt, question:reading.question, requestedUrl:reading.requestedUrl, verifiedForDay:reading.verifiedForDay}
+    const page = {url:reading.url, title:reading.title, excerpt:reading.excerpt, question:reading.question, requestedUrl:reading.requestedUrl, verifiedForDay:reading.verifiedForDay, newsAgency:reading.newsAgency}
     pages.set(canonicalUrlKey(page.url), {rank, page})
     finished.add(reading.requestedUrl)
     covered.add(reading.question)
@@ -1514,7 +1517,7 @@ async function extractTopPages(hits: SearchHit[], count: number, questions: Read
       journal?.attempt(next.hit.url)
       const readSignal = combinedSignal(signal, 8_000)
       pendingQuestions.add(questionIndex)
-      const work = withinBudget(readSearchPage(next.hit, question.topic, chars, question.accept, readSignal, news ? explicitNewsDay(question.topic) : undefined, revision), readSignal, undefined)
+      const work = withinBudget(readSearchPage(next.hit, question.topic, chars, question.accept, readSignal, news ? explicitNewsDay(question.topic) : undefined, revision, news), readSignal, undefined)
         .then(page => {
           if (signal.aborted) return
           if (page && 'missed' in page) {
@@ -1757,6 +1760,7 @@ export async function runWebResearch(
   const revision = focus === 'news' && recency === 'any' && localScopes.length === 1 ? revisionComparison(localScopes[0].topic) : undefined
   const dateHint = !revision && focus === 'news' && localScopes.length === 1 ? explicitNewsDay(localScopes[0].topic) : undefined
   const months = revision?.editions.map(e => e.month)
+  const requestedAgencies = focus === 'news' ? agenciesInQuery(allQueries.join(' ')) : []
   const restored = ctx.recovery?.previous && parseResearchSnapshot(ctx.recovery.previous)
   const previous = restored && snapshotForNewsEditions(restored, dateHint, months)
   if (ctx.recovery?.previous && (!previous || previous.requestKey !== requestKey || privacy === 'incognito')) {
@@ -1777,7 +1781,7 @@ export async function runWebResearch(
       sourcesUsed:[...new Set(results.map(r=>r.source))], limited:true, scale, focus}
   }
   let journal = ctx.recovery && privacy !== 'incognito'
-    ? new ResearchJournal(requestKey, localScopes.length, ctx.recovery.save, previous, dateHint, months) : undefined
+    ? new ResearchJournal(requestKey, localScopes.length, ctx.recovery.save, previous, dateHint, months, requestedAgencies) : undefined
   if (journal && !journal.opened) {
     if (previous) return {content:'Ya no se puede reanudar esta investigación.', urls:[], hits:[], sourcesUsed:[], limited:true, scale, focus}
     journal = undefined
@@ -2225,13 +2229,8 @@ export async function runWebResearch(
   const sections: string[] = []
   const metaHeader = `[escala: ${scale} · foco: ${focus}${recency !== 'any' ? ` · ventana: ${recency}` : ''} · fuentes: ${[...evidenceProviders].join(', ') || 'web'} · ${results.length} ${results.length === 1 ? 'resultado' : 'resultados'}]`
   sections.push(metaHeader)
-  if (revision) {
-    const stages = revision.editions.map(e => {
-      const read = readings.some(p => p.verifiedForDay?.startsWith(e.month))
-      const indexed = results.some(hit => hit.published?.startsWith(e.month))
-      const evidence = read ? 'pasaje recuperado' : indexed ? 'sólo ficha' : 'sin evidencia'
-      return (e.stage === 'preliminary' ? 'Estimación preliminar' : 'Revisión definitiva') + ' · ' + e.month + ' · ' + evidence
-    })
+  if (revision && months) {
+    const stages = revisionCoverage(months, results, readings)
     if (revision.references.length) stages.push('Periodo al que se refiere la comparación · ' + revision.references.join(', '))
     sections.push(stages.join('\n'))
   }
@@ -2256,7 +2255,8 @@ export async function runWebResearch(
 
   // Allow for every question's label before assigning space to citations and their excerpts.
   const coverageBudget = extractTop > 0 ? readingQuestions.length * 280 : 0
-  const readBudget = Math.max(0, preset.maxChars - sections.join('\n\n').length - coverageBudget - 100)
+  const creditBudget = focus === 'news' ? newsAttribution(readings, results, requestedAgencies).reduce((n, line) => n + line.length + 2, 0) : 0
+  const readBudget = Math.max(0, preset.maxChars - creditBudget - sections.join('\n\n').length - coverageBudget - 100)
   const extracted: ReadPage[] = []
   let citationChars = 0
   for (const page of readings) {
@@ -2281,6 +2281,7 @@ export async function runWebResearch(
     }).join('\n'))
   }
 
+  if (focus === 'news') sections.push(...newsAttribution(extracted, results, requestedAgencies))
   const allReadings = extracted.length ? '## Lectura profunda de fuentes principales\n\n' +
     extracted.map((p, i) => `### [${i + 1}] ${p.title}\n${p.url}\n\n${p.excerpt}`).join('\n\n---\n\n') : ''
   const heading = extractTop > 0 ? '## Fichas de los proveedores\n' : ''

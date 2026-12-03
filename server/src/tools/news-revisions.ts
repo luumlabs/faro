@@ -44,6 +44,15 @@ export function revisionComparison(query: string): RevisionComparison | undefine
   return { editions, references: [...new Set(references.map(m => m.month))] }
 }
 
+export function revisionCoverage(months: string[], hits: SearchHit[], readings: {verifiedForDay?: string}[]): string[] {
+  return months.map((month, index) => {
+    const read = readings.some(p => p.verifiedForDay?.startsWith(month))
+    const indexed = hits.some(hit => hit.published?.startsWith(month))
+    const evidence = read ? 'pasaje recuperado' : indexed ? 'sólo ficha' : 'sin evidencia'
+    return (index === 0 ? 'Estimación preliminar' : 'Revisión definitiva') + ' · ' + month + ' · ' + evidence
+  })
+}
+
 export function newsCardsForMonths(hits: SearchHit[], readings: {url: string; requestedUrl?: string; verifiedForDay?: string}[], periods?: string[]) {
   if (!periods?.length) return hits
   const covered = new Set(readings.flatMap(r => r.verifiedForDay ? [r.verifiedForDay.slice(0, 7)] : []))

@@ -181,30 +181,34 @@ export interface ExtractedPage {
  * sidebars and cookie boilerplate while preserving author, date, headings, quotes, lists and code blocks; falls back
  * to `htmlToText` for non-article pages (directories, catalogs, dashboards, short pages).
  */
-export function extractPageMarkdown(html: string, base: string, mode: 'article' | 'full' = 'article', includeEdition = false): ExtractedPage {
+export function extractPageMarkdown(html: string, base: string, mode: 'article' | 'full' | 'news' = 'article', includeEdition = false): ExtractedPage {
   let edition: ExtractedPage['edition']
   let restricted: true | undefined
-  if (mode === 'article' && html.length <= 2_000_000) {
+  let fallbackFacts: ArticleFacts | undefined
+  if (mode !== 'full' && html.length <= 2_000_000) {
     try {
-      const result = extractArticle(html, base)
+      const result = extractArticle(html, base, Date.now(), mode === 'news')
       const { facts, doc } = result
+      if (mode === 'news') fallbackFacts = facts
       restricted = result.restricted
       if (includeEdition) edition = { published: result.publicationDate, lang: facts.lang }
-      if (facts.readable && doc && doc.blocks.length >= 2) {
+      // Short news dispatches still carry an author, block quotations and photo captions.
+      const shortNews = mode === 'news' && doc?.blocks.some(block => block.t === 'p' || block.t === 'quote')
+      if (doc && (shortNews || (facts.readable && doc.blocks.length >= 2))) {
         const meta: string[] = []
         if (facts.byline) meta.push(`Autor: ${facts.byline}`)
         if (facts.published) meta.push(`Fecha: ${facts.published.slice(0, 10)}`)
         if (facts.minutes) meta.push(`${facts.minutes} min de lectura`)
         const body = doc.blocks.map(renderBlock).filter(Boolean).join('\n\n')
         const header = meta.length ? `${meta.join(' · ')}\n\n` : ''
-        if (body.length >= 240) {
-          return { title: doc.title, text: `${header}${body}`.trim(), article: true, facts, ...(restricted ? { restricted } : {}), ...(edition ? { edition } : {}) }
+        if (body.length >= 240 || shortNews) {
+          return { title: doc.title, text: `${header}${body}`.trim(), article: facts.readable, facts, ...(restricted ? { restricted } : {}), ...(edition ? { edition } : {}) }
         }
       }
     } catch {}
   }
   const plain = htmlToText(html, base)
-  return { title: plain.title, text: plain.text, article: false, ...(restricted ? { restricted } : {}), ...(edition ? { edition } : {}) }
+  return { title: plain.title, text: plain.text, article: false, ...(fallbackFacts ? { facts: fallbackFacts } : {}), ...(restricted ? { restricted } : {}), ...(edition ? { edition } : {}) }
 }
 
 export type { ArticleDoc, ArticleFacts }

@@ -349,9 +349,9 @@ function attributes(tag: string): Record<string, string> {
 }
 
 /** Whether a class or an id says «not the article». */
-function noisy(a: Record<string, string>): boolean {
+function noisy(a: Record<string, string>, news: boolean): boolean {
   const words = `${a.class ?? ''} ${a.id ?? ''}`.toLowerCase().split(/[\s_-]+/)
-  return words.some((w) => NOISE.has(w)) && !words.some((w) => KEEP.has(w))
+  return words.some((w) => NOISE.has(w) && !(news && (w === 'byline' || w === 'dateline'))) && !words.some((w) => KEEP.has(w))
 }
 
 const hidden = (a: Record<string, string>) => 'hidden' in a || a['aria-hidden'] === 'true' || /(display\s*:\s*none|visibility\s*:\s*hidden)/i.test(a.style ?? '')
@@ -427,7 +427,7 @@ function tagEnd(html: string, lt: number, limit: number): number {
 
 const TAG_LIMIT = 65_536
 
-function walk(html: string, pageBase: string): Walked {
+function walk(html: string, pageBase: string, news: boolean): Walked {
   let base = pageBase
   const lower = lowerAscii(html)
   const n = html.length
@@ -530,6 +530,7 @@ function walk(html: string, pageBase: string): Walked {
     // Everything above and including `to` leaves the stack.
     while (stack.length > to) {
       const el = stack.pop()!
+      if (news && el.name === 'q') text('”')
       if (!INLINE.has(el.name)) flush()
       if (el.bold) bold--
       if (el.italic) italic--
@@ -718,7 +719,7 @@ function walk(html: string, pageBase: string): Walked {
 
     const el: El = { name, box: -1 }
     const role = (a.role ?? '').toLowerCase()
-    if (drop < 0 && name !== 'body' && name !== 'html' && name !== 'main' && name !== 'article' && (DROP.has(name) || DROP_ROLES.has(role) || hidden(a) || noisy(a))) drop = stack.length
+    if (drop < 0 && name !== 'body' && name !== 'html' && name !== 'main' && name !== 'article' && (DROP.has(name) || DROP_ROLES.has(role) || hidden(a) || noisy(a, news))) drop = stack.length
     if (drop < 0 && (CONTAINERS.has(name) || role === 'main' || /articlebody/i.test(a.itemprop ?? ''))) {
       el.box = boxes.length
       boxes.push({ name: role === 'main' ? 'main' : name, start: blocks.length, end: blocks.length, parent: boxNow(), itemBody: /articlebody/i.test(a.itemprop ?? ''), main: name === 'main' || role === 'main', score: 0 })
@@ -749,6 +750,7 @@ function walk(html: string, pageBase: string): Walked {
     }
     else if (name === 'figcaption' && figure) figure.inCaption++
     else if (name === 'picture') picture = undefined
+    if (news && name === 'q') text('“')
     stack.push(el)
   }
   if (tags <= ARTICLE.tags) text(html.slice(at))
@@ -907,8 +909,8 @@ function densest(w: Walked): Box | undefined {
  * What a page is and, when it has one, its body. `now` bounds the dates a page may claim. Never throws on what a
  * page sends; the caller runs it in a thread of its own with a time and memory ceiling.
  */
-export function extractArticle(html: string, base: string, now = Date.now()): { facts: ArticleFacts; doc?: ArticleDoc; restricted?: true; publicationDate?: string } {
-  const w = walk(html.length > ARTICLE.htmlChars ? html.slice(0, ARTICLE.htmlChars) : html, base)
+export function extractArticle(html: string, base: string, now = Date.now(), news = false): { facts: ArticleFacts; doc?: ArticleDoc; restricted?: true; publicationDate?: string } {
+  const w = walk(html.length > ARTICLE.htmlChars ? html.slice(0, ARTICLE.htmlChars) : html, base, news)
   const ld = described(w.ld)
   const meta = (...keys: string[]) => keys.map((k) => w.metas.get(k)).find((v) => v && v.trim())
   const ogType = (meta('og:type') ?? '').toLowerCase()

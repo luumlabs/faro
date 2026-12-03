@@ -53,3 +53,13 @@ test('exclude unrelated editions after both verified releases, identify uncertai
   assert.deepEqual(newsCardsForMonths([hit, final, unrelated], [july, {url: final.url, verifiedForDay:final.published}], months), [hit,final])
   assert.match(newsCardsForMonths([unrelated], [july], months)[0].meta!, /sin confirmar/)
 })
+
+test('an interrupted comparison reports each edition and preserves the verified figure late in its passage', async () => {
+  const {partialResearchContent} = await import('../src/tools/research-snapshot.ts')
+  const text = partialResearchContent({version:1, requestKey:'a'.repeat(64), questionCount:1, newsMonths:phases.editions.map(e => e.month),
+    stage:'reading', resumed:true, hits:[hit,final].map(h => ({hit:h,questions:[0]})), attempts:[{url:hit.url,status:'started'}],
+    readings:[{requestedUrl:hit.url,url:hit.url,title:hit.title,excerpt:'Background. '.repeat(140) + report,question:0,verifiedForDay:hit.published}]})
+  assert.ok(text.includes(report))
+  assert.match(text, /Estimación preliminar · 2022-08 · pasaje recuperado/)
+  assert.match(text, /Revisión definitiva · 2023-02 · sólo ficha/)
+})

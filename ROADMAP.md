@@ -4,7 +4,7 @@
 
 **Current cycle, December 2, 2026.** Development focuses on the Mac base, iPhone and iPad. The detailed working plan tracks task isolation, reconnection, web research and Reddit, memory, tool use, skills and editable voice dictation. [Active roadmap and acceptance criteria in Spanish](ROADMAP.es.md#plan-de-trabajo)
 
-**Current step B7.4.2.** Verify the preliminary estimate and final revision for the same employment reference month in the signed chat. Mac build 2612031417 has passed the ECB edition and effective-date tests. [Detailed checklist](ROADMAP.es.md#seguimiento-paso-a-paso)
+**Current step B7.4.2.** Verify wire attribution across newspapers and subscriber-only pages. Candidate 2612031434 recovered the two original employment releases and the judge checked both final figures against the BLS. [Detailed checklist](ROADMAP.es.md#seguimiento-paso-a-paso)
 
 - [x] B7.3.1. On build 2612031040, the public chat searches found archived passages on one of the three topics.
 - [x] B7.3.2. Across 30 chat turns, six of 18 synthetic scenarios met all criteria on the earlier build. The failures included showing archived text after a removal and retrying too soon after a rate limit.

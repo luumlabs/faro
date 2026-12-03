@@ -10,15 +10,12 @@ const clean = (text: string) => htmlToText(text).text.replace(/\s+/g, ' ').trim(
 const titleKey = (text: string) => clean(text).normalize('NFKC').toLowerCase().replace(/[’‘]/g, "'")
 export const isPublisherHit = (hit: SearchHit) => ['publisher-index', 'publisher-feed', 'publisher-archive'].includes(hit.source)
 
-export function editorialPageMatches(hit: SearchHit, title: string, body: string) {
+export function editorialPageMatches(hit: SearchHit, title: string) {
   const name = hit.meta?.split(' · ')[0] ?? ''
   const page = titleKey(title)
   const expected = titleKey(hit.title)
   const suffix = /^(.*) (?:[-–—|]) (.+)$/u.exec(page)
-  if (page !== expected && !(suffix && suffix[1] === expected && suffix[2] === titleKey(name))) return false
-  // Some publishers return their subscriber gate with HTTP 200 and keep the article's original title.
-  const text = body.slice(0, 1200)
-  return !/(?:subscribe|sign in|log in) to (?:continue reading|read (?:the |this |full )?(?:article|story))|(?:suscr[ií]bete|inicia sesi[oó]n) para (?:seguir|continuar) leyendo/i.test(text)
+  return page === expected || Boolean(suffix && suffix[1] === expected && suffix[2] === titleKey(name))
 }
 
 const readIndex = async (url: string, signal: AbortSignal) => {

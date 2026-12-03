@@ -1,4 +1,5 @@
-import { newsCardsForMonths } from './news-revisions.ts'
+import { newsAgencies, newsAttribution, type NewsAgency } from './news-attribution.ts'
+import { newsCardsForMonths, revisionCoverage } from './news-revisions.ts'
 import { newsCardsForDay } from './news-editions.ts'
 import { isIP } from 'node:net'
 import { isPrivateAddress } from './netguard.ts'
@@ -16,13 +17,14 @@ export interface ResearchSnapshot {
   questionCount?: number
   newsDay?: string
   newsMonths?: string[]
+  requestedAgencies?: NewsAgency[]
   completed?: { source: RecoverySource; question: number }[]
   elapsedMs?: number
   withdrawnReddit?: string[] | 'all'
   redditStatus?: 'matched' | 'empty' | 'unavailable' | 'excluded'
   hits: { hit: SearchHit; questions: number[] }[]
   attempts: { url: string; status: 'started' | 'missed'; detail?: string }[]
-  readings: { requestedUrl: string; url: string; title: string; excerpt: string; question: number; verifiedForDay?: string }[]
+  readings: { requestedUrl: string; url: string; title: string; excerpt: string; question: number; verifiedForDay?: string; newsAgency?: NewsAgency }[]
 }
 export interface ResearchRecovery {
   previous?: ResearchSnapshot
@@ -124,6 +126,7 @@ export function parseResearchSnapshot(input: unknown): ResearchSnapshot | undefi
       'questionCount',
       'newsDay',
       'newsMonths',
+      'requestedAgencies',
       'completed',
       'elapsedMs',
       'redditStatus',
@@ -133,6 +136,8 @@ export function parseResearchSnapshot(input: unknown): ResearchSnapshot | undefi
       'readings',
     ]) ||
     input.version !== 1 ||
+    (input.requestedAgencies !== undefined && (!Array.isArray(input.requestedAgencies) || input.requestedAgencies.length > newsAgencies.length ||
+      !input.requestedAgencies.every(a => newsAgencies.some(agency => a === agency)) || new Set(input.requestedAgencies).size !== input.requestedAgencies.length)) ||
     (input.newsMonths !== undefined && (input.newsDay !== undefined || input.questionCount !== 1 || !Array.isArray(input.newsMonths) ||
       input.newsMonths.length !== 2 || !input.newsMonths.every(m => typeof m === 'string' && /^\d{4}-(?:0[1-9]|1[0-2])$/.test(m)) ||
       input.newsMonths[0] >= input.newsMonths[1])) ||
@@ -198,7 +203,8 @@ export function parseResearchSnapshot(input: unknown): ResearchSnapshot | undefi
   if (
     !input.readings.every(
       (row) =>
-        object(row, ['requestedUrl', 'url', 'title', 'excerpt', 'question', 'verifiedForDay']) &&
+        object(row, ['requestedUrl', 'url', 'title', 'excerpt', 'question', 'verifiedForDay', 'newsAgency']) &&
+        (row.newsAgency === undefined || newsAgencies.some(agency => agency === row.newsAgency)) &&
         (row.verifiedForDay === undefined || (typeof row.verifiedForDay === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(row.verifiedForDay))) &&
         safeUrl(row.requestedUrl) &&
         safeUrl(row.url) &&
@@ -226,11 +232,12 @@ export class ResearchJournal {
   private readonly store: ResearchRecovery['save']
   private readonly start = performance.now()
   private readonly priorMs: number
-  constructor(requestKey: string, total: number, store: ResearchRecovery['save'], previous?: ResearchSnapshot, newsDay?: string, months?: string[]) {
+  constructor(requestKey: string, total: number, store: ResearchRecovery['save'], previous?: ResearchSnapshot, newsDay?: string, months?: string[], requestedAgencies: NewsAgency[] = []) {
     this.state = previous
       ? structuredClone(previous)
       : { version: 1, requestKey, stage: 'discovery', resumed: false, hits: [], attempts: [], readings: [] }
     this.state.questionCount = Math.max(1, total)
+    if (requestedAgencies.length) this.state.requestedAgencies = requestedAgencies
     if (newsDay && total === 1) this.state.newsDay = newsDay
     else if (months && total === 1) this.state.newsMonths = months
     if (previous) this.state.resumed = true
@@ -355,7 +362,7 @@ export class ResearchJournal {
       this.publish()
     }
   }
-  read(requestedUrl: string, page: { url: string; title: string; excerpt: string; verifiedForDay?: string }, question: number) {
+  read(requestedUrl: string, page: { url: string; title: string; excerpt: string; verifiedForDay?: string; newsAgency?: NewsAgency }, question: number) {
     if (
       !this.state.attempts.some((row) => row.url === requestedUrl) ||
       !safeUrl(page.url) || withdrawnRedditUrl(this.state.withdrawnReddit, page.url) ||
@@ -364,7 +371,7 @@ export class ResearchJournal {
       !safeText(page.title.slice(0, 240), 240)
     )
       return
-    const row = { requestedUrl, url: page.url, title: page.title.slice(0, 240), excerpt: page.excerpt, question, ...(page.verifiedForDay ? { verifiedForDay: page.verifiedForDay } : {}) }
+    const row = { requestedUrl, url: page.url, title: page.title.slice(0, 240), excerpt: page.excerpt, question, ...(page.newsAgency ? {newsAgency: page.newsAgency} : {}), ...(page.verifiedForDay ? { verifiedForDay: page.verifiedForDay } : {}) }
     if (this.state.readings.length >= maxReads || this.state.readings.some((r) => r.url === page.url)) return
     this.state.readings.push(row)
     if (Buffer.byteLength(JSON.stringify(this.state)) > MAX_RESEARCH_SNAPSHOT_BYTES - 1024) this.state.readings.pop()
@@ -399,19 +406,25 @@ function renderPartial(snapshot: ResearchSnapshot): { content: string; urls: str
   const blocks: string[] = []
   const cited = new Set<number>()
   const known = new Set<string>()
-  let left = limit - headings[0]!.length - total * 100 - 10
+  const displayed: ResearchSnapshot['readings'] = []
+  const creditRoom = newsAttribution(verified.readings, verified.hits.map(row => row.hit), verified.requestedAgencies).reduce((n,line) => n + line.length + 2, 0)
+  let left = limit - creditRoom - headings[0]!.length - total * 100 - (verified.newsMonths ? 240 : 0) - 10
   for (const r of verified.readings) {
     const prefix = 'Pasaje · consulta ' + (r.question + 1) + ' · ' + r.url + '\n' + (r.title ? r.title + '\n' : '')
-    const excerpt = r.excerpt.slice(0, Math.max(0, Math.min(1100, left - prefix.length - 2)))
+    const room = verified.newsMonths || verified.newsDay ? Math.floor(left / Math.max(1, verified.readings.length - displayed.length)) : 1100
+    const excerpt = r.excerpt.slice(0, Math.max(0, Math.min(room, left - prefix.length - 2)))
     if (!excerpt) continue
     const block = prefix + excerpt
     blocks.push(block)
     left -= block.length + 2
+    displayed.push({...r, excerpt})
     cited.add(r.question)
     known.add(r.requestedUrl)
     known.add(r.url)
     urls.add(r.url)
   }
+  headings.push(...newsAttribution(displayed, verified.hits.map(row => row.hit), verified.requestedAgencies))
+  if (verified.newsMonths) headings.push(...revisionCoverage(verified.newsMonths, verified.hits.map(row => row.hit), displayed))
   for (let i = 0; i < total; i++) if (!cited.has(i)) headings.push('Consulta ' + (i + 1) + ' pendiente de pasaje.')
   for (const { hit } of verified.hits) {
     if (known.has(hit.url)) continue
