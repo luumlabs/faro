@@ -39,6 +39,21 @@ import TailscaleKit
         let final = await controller.current
         precondition(final == replacement && final.state == .running && final.hostname == second.hostname)
         await controller.stop()
-        print("PASS node lifecycle: serialized close/restart and interrupted handle acquisition")
+        let beforeRemoval = try await controller.start(first)
+        precondition(beforeRemoval.state == .running)
+        await stage.hold("close-first")
+        let logout = Task { await controller.logout() }
+        await stage.waitForArrival("close-first")
+        do {
+            _ = try await controller.start(second)
+            fatalError("Reconnect reopened a revoked identity during logout")
+        } catch FaroTailscaleError.stopped {}
+        await stage.release("close-first")
+        await logout.value
+        precondition(!FileManager.default.fileExists(atPath: dir.path), "The revoked node key directory survived")
+        let pairedAgain = try await controller.start(second)
+        precondition(pairedAgain.state == .running && FileManager.default.fileExists(atPath: dir.path))
+        await controller.stop()
+        print("PASS node lifecycle: serialized close/restart, interrupted handle acquisition, logout and fresh pairing")
     }
 }

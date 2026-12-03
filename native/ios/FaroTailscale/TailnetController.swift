@@ -249,6 +249,8 @@ actor TailnetController {
     private let foregroundGate = ForegroundGate()
 
     private var closing: Task<Void, Never>?
+    private var loggingOut: Task<Void, Never>?
+    private var identityRevision: UInt64 = 0
     private var node: TailscaleNode?
     private var handle: TailscaleHandle?
     private var logSink: FaroLogSink?
@@ -303,6 +305,8 @@ actor TailnetController {
     /// Starts the node (or returns the current state if already started) and
     /// waits until it is running or needs login.
     func start(_ opts: StartOptions) async throws -> TailnetSnapshot {
+        let identity = identityRevision
+        guard loggingOut == nil else { throw FaroTailscaleError.stopped }
         if node != nil && snapshot.state == .error {
             await stop() // a failed node is not reusable; start over
         }
@@ -315,9 +319,12 @@ actor TailnetController {
                 throw FaroTailscaleError.stopped
             }
         }
+        // An older reconnect must never recreate a node while its identity is being removed.
+        guard loggingOut == nil, identity == identityRevision else { throw FaroTailscaleError.stopped }
         if node == nil {
             try await startNode(opts)
         }
+        guard loggingOut == nil, identity == identityRevision else { throw FaroTailscaleError.stopped }
         if let settled = settledResult() {
             return try settled.get()
         }
@@ -337,21 +344,24 @@ actor TailnetController {
     /// request, so a port that moved (after a possible suspension) is never
     /// used stale.
     func connect(host: String, port: UInt16, reset: Bool = false) async throws -> (port: UInt16, secret: String) {
-        guard node != nil else { throw FaroTailscaleError.notStarted }
+        guard loggingOut == nil, node != nil else { throw FaroTailscaleError.notStarted }
+        let gen = generation
         // A node that is being told it woke is not dialed through until it has heard (two seconds at most).
         await foregroundGate.waitIfWakePending()
         await waking?.value
-        guard node != nil else { throw FaroTailscaleError.notStarted }
+        guard gen == generation, loggingOut == nil, node != nil else { throw FaroTailscaleError.stopped }
         let key = "\(host.lowercased()):\(port)"
         if reset {
             forwarders[key]?.resetConnections()
             if pathOnline {
                 await woke(front: true, forceReset: false)
             }
-            guard node != nil else { throw FaroTailscaleError.notStarted }
+            guard gen == generation, loggingOut == nil, node != nil else { throw FaroTailscaleError.stopped }
         }
         if let existing = forwarders[key], existing.isListening {
-            return try await existing.endpoint()
+            let endpoint = try await existing.endpoint()
+            guard gen == generation, loggingOut == nil, forwarders[key] === existing else { throw FaroTailscaleError.stopped }
+            return endpoint
         }
         forwarders[key]?.stop()
         forwarders[key] = nil
@@ -368,6 +378,7 @@ actor TailnetController {
         forwarders[key] = fwd
         do {
             let ep = try await fwd.endpoint()
+            guard gen == generation, loggingOut == nil, forwarders[key] === fwd else { throw FaroTailscaleError.stopped }
             log.info("forwarding 127.0.0.1:\(ep.port, privacy: .public) -> \(host, privacy: .public):\(port, privacy: .public)")
             return ep
         } catch {
@@ -541,6 +552,18 @@ actor TailnetController {
     /// few seconds at most), stop it, and delete its state, so the phone no
     /// longer holds a key to the person's tailnet.
     func logout() async {
+        if let loggingOut {
+            await loggingOut.value
+            return
+        }
+        identityRevision &+= 1
+        let removal = Task { await self.removeIdentity() }
+        loggingOut = removal
+        await removal.value
+    }
+
+    private func removeIdentity() async {
+        defer { loggingOut = nil }
         if let node, snapshot.state == .running {
             let client = LocalAPIClient(localNode: node, logger: logSink)
             await Self.bounded(seconds: 5) {
