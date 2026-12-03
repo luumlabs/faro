@@ -4,7 +4,7 @@
 
 **Current cycle, December 2, 2026.** Development focuses on the Mac base, iPhone and iPad. The detailed working plan tracks task isolation, reconnection, web research and Reddit, memory, tool use, skills and editable voice dictation. [Active roadmap and acceptance criteria in Spanish](ROADMAP.es.md#plan-de-trabajo)
 
-**Current step C5.2.** Track publication and update dates from the publisher through the saved article card and reader. C5.1 passed on the signed Mac server. On iPhone and iPad simulators, opening the iPadOS 18 citation and closing its reader returned focus to the same source in the same stored reply. [Detailed checklist](ROADMAP.es.md#seguimiento-paso-a-paso)
+**Current step C5.3.** Measure whether closing an article or source returns to the same passage in a long chat. C5.2 passed 15 editorial date cases on signed Mac build 2612031844. Eight iPhone and iPad simulator runs checked midnight rollover and text scaling. Six simulator and desktop runs verified how a moved article is presented. The Mac and mobile build 2612031839 share all 43 interface files. [Detailed checklist](ROADMAP.es.md#seguimiento-paso-a-paso)
 
 - [x] B7.3.1. On build 2612031040, the public chat searches found archived passages on one of the three topics.
 - [x] B7.3.2. Across 30 chat turns, six of 18 synthetic scenarios met all criteria on the earlier build. The failures included showing archived text after a removal and retrying too soon after a rate limit.

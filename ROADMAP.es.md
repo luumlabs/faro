@@ -6,7 +6,7 @@
 
 ## Seguimiento paso a paso
 
-**Paso actual C5.2.** Auditar la fecha y el tipo que aparecen en las fichas de artículos. C5.1 se comprobó desde la búsqueda del capítulo de iPadOS 18 hasta abrir la fuente y volver al mismo mensaje en iPhone y iPad simulados.
+**Paso actual C5.3.** Medir si, al cerrar un artículo o una fuente, se vuelve a la frase que se estaba leyendo en una conversación larga. C5.2 se verificó con el servidor Mac firmado, iPhone e iPad simulados y Chromium de escritorio.
 
 Una casilla marcada significa que existe la prueba indicada. Para cada cambio, reproducir el fallo, corregirlo y pedir a un juez independiente que repita el caso. Si el juez encuentra un contraejemplo, reabrir ese mismo paso. Las áreas de la tabla posterior conservan sus números para poder consultar el alcance original.
 
@@ -145,19 +145,19 @@ Una casilla marcada significa que existe la prueba indicada. Para cada cambio, r
       - [x] Una búsqueda mixta conservó la cita de cada pregunta después de dos cierres forzados, incluso con una subpregunta duplicada y otra fuera de los dominios permitidos. El archivo de Reddit conservó el pasaje y el enlace individual cuando el propio comentario identificaba la versión.
       - [x] En cuatro chats con la app Mac firmada 2612031810, las fichas de iPhone sin evidencia de iPadOS 18 se descartaron. Una comparativa con pasos comprobados los conservó. Una ficha pertinente que sólo nombraba el iPad quedó como pista. Los cuatro resultados coincidieron con los del servidor de desarrollo y con el mensaje guardado en SQLite.
     - [x] C5.1.3. El pasaje oficial llegó al modelo en 3,81 s y al chat guardado en 3,89 s. En iPhone y iPad simulados, cuatro toques abrieron y cerraron el lector desde la cita del mensaje. Se comprobaron el idioma inglés, la dirección exacta de la edición 18, el procedimiento y el regreso al mismo mensaje con el foco en la misma ficha.
-  - [ ] C5.2. Distinguir publicación y actualización en la ficha de artículos.
+  - [x] C5.2. Distinguir publicación y actualización en la ficha de artículos. [Revisión de fechas y lector](https://github.com/luumlabs/faro/pull/25)
     - [x] C5.2.1. En nueve chats, el servidor firmado presentó una modificación y la fecha de un concierto como publicación. La modificación se perdió cuando había dos fechas y una ficha antigua ocultó la publicación actual del editor. En cuatro recorridos sobre iPhone y iPad simulados, en español e inglés, la etiqueta «hoy» permaneció en la tarjeta y en el lector abierto después de medianoche. Una reseña declarada como Review perdió autor y fechas. La mención de un precio mantuvo su tratamiento editorial.
-    - [ ] C5.2.2. Corregir la extracción y la presentación que fallen. Verificar también un artículo abierto al cambiar el día, las traducciones y los datos guardados por versiones anteriores.
+    - [x] C5.2.2. Corregir la extracción y la presentación. Los 15 controles de lectura pasaron, incluidas las fechas incoherentes, la reseña editorial y la atribución a la página abierta.
       - [x] Reproducir la atribución incorrecta de una fecha de comentario y la selección de otro artículo del mismo grafo editorial. Verificar en los dos casos el dato que recibe el modelo y el que queda en el chat.
       - [x] Verificar la actualización al cruzar medianoche con el lector abierto. Pasaron los ocho recorridos de la primera corrección, en español e inglés con iPhone y iPad simulados.
       - [x] Al abrir la página original, SQLite corrigió únicamente las fechas de la ficha elegida. Se conservaron la nota y la segunda ficha. Tras un 503 se pudo leer la copia antigua y una respuesta 200 posterior permitió corregirla.
       - [x] Al trasladar la página a otro editor o a otra edición del mismo sitio, ficha, adelanto y lector conservaron la cita y devolvieron el sitio de destino. Se comprobó por HTTP que las fechas y el cuerpo del otro artículo quedaban fuera de las tres respuestas. Una barra final y un parámetro de seguimiento mantuvieron la lectura.
-    - [ ] C5.2.3. Verificar el resultado en cada superficie.
+    - [x] C5.2.3. Verificar el resultado en cada superficie.
       - [x] Medir el tamaño de los rótulos con letra normal y ampliada. En la primera corrección se quedaron en 12, 13 y 11 px. El panel recortó la fecha en cuatro recorridos del iPhone de 320 pt.
       - [x] En ocho recorridos WebKit se cotejaron 48 presentaciones editoriales en los dos idiomas. Con el cuerpo del sistema de 17 a 40 pt, los rótulos del iPhone pasaron de 12 a 32 px en ficha, de 13 a 33 en lector y de 11 a 29 en adelanto. La comprobación de cada carácter no encontró recortes ni cruces con «Cerrar».
-      - [ ] Reabrir la ficha, fuente y adelanto cuando el editor restablezca el enlace original. Repetir con una caché creada en la versión anterior y contar las peticiones.
-      - [ ] Comprobar el aviso de traslado y las acciones de abrir y cerrar en español e inglés en el teléfono, la tableta y Chromium de escritorio.
-      - [ ] Cotejar los recursos de la base Mac y del paquete móvil firmado con los que probaron los jueces y registrar las instalaciones verificables.
+      - [x] Al volver el editor a servir el original, las tres rutas se recuperaron tras una sola petición 200. Con una caché de traslado creada por el Mac firmado 1839, Faro reparó la ficha al reconectar y volvió a abrir el original sin red.
+      - [x] En seis recorridos en español e inglés por iPhone e iPad simulados y Chromium de escritorio, el aviso nombró el sitio de destino. Las dos acciones explícitas abrieron el enlace original. Cerrar devolvió al mismo mensaje y el artículo de control se abrió dentro de Faro.
+      - [x] El Mac firmado 2612031844 y la IPA 2612031839 coinciden en sus 43 recursos de interfaz. Un juez repitió los 15 casos editoriales, las redirecciones y la recuperación con el servidor del paquete Mac. D14 registra por separado la versión instalada y la apertura en cada equipo.
   - [ ] C5.3. Abrir un artículo, una referencia y una fuente no disponible. Verificar el regreso a la posición de lectura y el enlace original. Reutilizar la prueba de B7.2 para las citas por apartado. En C5.1 la caja del mensaje se desplazó 18 pt en iPhone y 17 pt en iPad entre las dos mediciones pese a conservar el foco. Aislar el efecto del banco de pruebas y repetir en una conversación larga.
     - [ ] C5.3.1. Guardar en un chat de prueba una conversación larga con un artículo, una referencia a un pasaje y una fuente que deja de responder. Elegir un mensaje a mitad del historial y registrar su posición relativa al área visible y el elemento con foco.
     - [ ] C5.3.2. Abrir y cerrar el lector desde cada entrada en iPhone e iPad. Medir al estabilizarse el diseño y usar también una apertura y cierre sin lector como control. Comprobar si al regresar se ve la misma frase que se estaba leyendo.
