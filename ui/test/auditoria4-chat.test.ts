@@ -103,6 +103,7 @@ test('C097: real deck keyboard handler leaves a nested scroll region alone', asy
   const button = { tagName: 'BUTTON', scrollWidth: 36, clientWidth: 36, scrollHeight: 36, clientHeight: 36, parentElement: bar, style: {} }
   const field = { tagName: 'TEXTAREA', scrollWidth: 36, clientWidth: 36, scrollHeight: 36, clientHeight: 36, parentElement: deck, style: {} }
   const c = component('chat/Deck.tsx', {
+    './plot/Large.tsx': { openFromButton: (open: () => void) => open },
     '../components/chat/carousel.ts': { DOTS_MAX: 10, pageAt: () => 0, pageForKey },
     '../components/chat/visual/deck.ts': deckMath,
     '../components/explore/motion.ts': { fresh: () => false, stillNow: () => true },

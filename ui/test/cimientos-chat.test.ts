@@ -241,7 +241,7 @@ const deckDeps = (Large: unknown, PlotContext: unknown = { name: 'PlotContext' }
   '../i18n/index.ts': { t: (k: string) => k },
   './context.ts': { VisualContext: { name: 'VisualContext' } },
   './plot/context.ts': { PlotContext, IN_DECK },
-  './plot/Large.tsx': { Large },
+  './plot/Large.tsx': { Large, openFromButton: (open: () => void) => open },
 })
 
 test('a chart knows the place it is drawn in: the conversation by default, a deck on a slide, large over the window', () => {
