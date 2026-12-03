@@ -1,5 +1,5 @@
 import { offerDeadline } from '../../../shared/product-offer.ts'
-import { useContext, useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type SyntheticEvent } from 'react'
+import { Fragment, useContext, useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type SyntheticEvent } from 'react'
 import { haptic, openExternal } from '../api/platform.ts'
 import { ControlArt } from '../art/ControlArt.tsx'
 import { Mark } from '../art/Marks.tsx'
@@ -8,6 +8,7 @@ import { Wash } from '../art/Wash.tsx'
 import { cardSeed, cleanPageDescription, metaParts, nextInShelf, opensHere, publisherName, readMinutesOf, shelve, splitEditorialNote, storyPhoto, type Placed, type StoryPhoto } from '../components/chat/articles.ts'
 import { refsFrom } from '../components/chat/refs.ts'
 import type { LinkCard } from '../components/chat/visual/types.ts'
+import { shopPriceParts } from '../fmt.ts'
 import { GESTURE } from '../components/explore/gesture.ts'
 import { fresh } from '../components/explore/motion.ts'
 import { copyText } from '../components/take.ts'
@@ -111,7 +112,11 @@ function ProductOffer({ item, id }: { item: LinkCard; id: string }) {
   return (
     <div className="ac-offer" id={id}>
       <span className="ac-shop">{item.seller && item.seller !== item.site ? item.seller + ' · ' : ''}{item.site}</span>
-      {!expired && item.price && <span className="ac-figure">{item.price}</span>}
+      {!expired && item.price && (
+        <span className="ac-figure">
+          {shopPriceParts(item.price, !!item.offerReadAt).map((part, i) => <Fragment key={i}>{i > 0 && <wbr />}{part}</Fragment>)}
+        </span>
+      )}
       {expired ? <span>{t('articulos.ofertaCaducada')}</span> : item.availability && <span>{t(`articulos.${item.availability}`)}</span>}
       {date && (item.price || item.availability || expired) && <span>{t('articulos.consultado', { date })}</span>}
     </div>

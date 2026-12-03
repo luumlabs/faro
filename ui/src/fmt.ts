@@ -27,6 +27,21 @@ function numberFormat(key: string, opts: Intl.NumberFormatOptions): Intl.NumberF
 /** Thousands always grouped («1.084», «1,084»): es-ES leaves 4-digit numbers alone otherwise. */
 const ALWAYS = { useGrouping: 'always' } as unknown as Intl.NumberFormatOptions
 
+/** Parts that may wrap on a product card. Keep every decimal the shop supplied, including trailing zeroes. */
+export function shopPriceParts(price: string, fromShop: boolean): string[] {
+  const parsed = fromShop && /^(\d{1,14})(?:\.(\d{1,8}))? ([A-Z]{3})$/.exec(price)
+  let display = price
+  if (parsed) {
+    const [, whole, fraction = '', code] = parsed
+    const options = { ...ALWAYS, style: 'currency', currency: code, currencyDisplay: 'code',
+      minimumFractionDigits: fraction.length, maximumFractionDigits: fraction.length } as const
+    const fmt = numberFormat('offer-' + code + '-' + fraction.length, options)
+    display = fmt.formatToParts(BigInt(whole!)).map(part => part.type === 'fraction' ? fraction : part.value).join('')
+  }
+  // Preserve legacy display strings. Each break is after a grouping separator or next to the currency.
+  return display.split(/(?<=\d[.,’'\u00a0\u202f ])(?=\d{3}(?:\D|$))|(?<=\d)(?=\s+[A-Z€£$¥])|(?<=[A-Z€£$¥]\s)(?=\d)/u)
+}
+
 /**
  * Dollars as a person reads them: «0,06 $» · «0,003 $» · «1.084 $» in Spanish, «$0.06» · «$0.003» · «$1,084» in English
  * (3 significant figures under 0.01; whole amounts of 100 or more drop the cents).

@@ -147,3 +147,15 @@ test('a card is an article with its title as a button, never a link around it, a
   assert.doesNotMatch(links, /<a\s/, 'the card is not a link')
   assert.doesNotMatch(links, /ui\/Icon/, 'its controls are drawn by hand')
 })
+
+test('product prices can wrap between thousands groups while preserving the shop’s precise cents', async () => {
+  const { shopPriceParts } = await import('../src/fmt.ts')
+  const legacy = '12.999.999,95 USD'
+  const chunks = shopPriceParts(legacy, false)
+  assert.equal(chunks.join(''), legacy)
+  assert.ok(chunks.includes('999,95'))
+  const exact = shopPriceParts('99999999999999.90000001 CAD', true)
+  assert.equal(exact.join('').replace(/[^0-9]/g, ''), '9999999999999990000001')
+  assert.ok(exact.join('').includes('CAD'))
+  assert.equal(shopPriceParts('0 EUR', true).join('').replace(/[^0-9]/g, ''), '0')
+})
