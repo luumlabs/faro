@@ -14,7 +14,7 @@ test('the standalone research command flushes its result before leaving idle pro
   assert.deepEqual(JSON.parse(result.stdout).hits, [])
   const scale = 'x'.repeat(64 * 1024)
   const invalid = run('web', 'sample', '--scale', scale)
-  assert.equal(invalid.status, 2, invalid.error?.message)
+  assert.equal(invalid.status, 2, invalid.error?.message ?? invalid.stderr)
   assert.ok(invalid.stderr.includes(scale))
   assert.ok(invalid.stderr.trimEnd().endsWith(')'))
 })
