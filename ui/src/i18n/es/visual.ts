@@ -10,6 +10,7 @@ export default {
   acumulado: 'Acumulado',
   sinDato: 'sin dato',
   celdaVacia: 'celda vacía',
+  verEjes: 'Ver ejes',
   hito: 'Hito: {label}',
   delTotal: '{pct} del total',
   deOrigen: '{pct} de {name}',

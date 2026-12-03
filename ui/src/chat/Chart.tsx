@@ -17,6 +17,7 @@ import { useWidth } from '../explore/useWidth.ts'
 import { t } from '../i18n/index.ts'
 import '../styles/plot.css'
 import { CalendarLight, CalendarPlot } from './plot/Calendar.tsx'
+import { CategoryBars } from './plot/CategoryBars.tsx'
 import { usePlotEnv } from './plot/context.ts'
 import { DiagramLight, DiagramPlot } from './plot/Diagram.tsx'
 import { DialPlot } from './plot/Dial.tsx'
@@ -72,6 +73,7 @@ interface Plan {
   legend: LegendItem[]
   /** The legend's names are series she can leave alone. */
   solos: boolean
+  categoryRows?: boolean
   /** A ring (legend beside it) or one bar split in its parts (legend under it). */
   parts?: 'ring' | 'split'
   /** Each series' point at category `i` on a line of several: the light shows them all. */
@@ -151,6 +153,9 @@ function plan(c: Chart, locale: string, W: number, label: string, { focus, seed,
       const L = layoutUpright(m, W, locale, { window: win, left: win && left, tall })
       return {
         ...none,
+        categoryRows: c.type === 'bar' && !c.stacked && !c.target && !c.marks?.length && names.length <= 4 && names.length > 0 &&
+          m.labels.length >= 4 && m.labels.length <= ZOOM_FROM && !c.labels.every((s) => /^\d{4}(?:-\d{2}){0,2}$/.test(s)) &&
+          (L.names.length < m.labels.length || (!L.say && W / m.labels.length < 80)),
         picture: <UprightPlot m={m} W={W} locale={locale} label={label} focus={shown} names={names.map((x) => x.label)} seed={seed} fresh={fresh && !win} window={win} left={win && left} tall={tall} />,
         frame: uprightHits(m, L, W, names.length, shown),
         legend,
@@ -267,6 +272,7 @@ export function Plot({ chart: c, locale, width }: { chart: Chart; locale: string
   // What has just arrived draws itself in once: zoomed, it is a chart she is looking at, and the whole of it comes
   // back already drawn.
   const [looked, setLooked] = useState(false)
+  const [axes, setAxes] = useState(false)
   const fresh = env.fresh && !looked
   const focus = peek ?? solo
   const label = useMemo(() => summary(c, locale), [c, locale])
@@ -334,7 +340,12 @@ export function Plot({ chart: c, locale, width }: { chart: Chart; locale: string
   // The legend and the ruler are the chart's own: touching them does not let go of what she picked (explore/Explore.tsx).
   return (
     <div ref={ref} className="plot-box" data-scale={k > 1 ? '' : undefined} data-ex-scope="">
-      {k > 1 ? (
+      {p.categoryRows && env.where !== 'deck' && (
+        <button type="button" className="pl-category-mode" aria-pressed={axes} onClick={() => setAxes(!axes)}>{t('visual.verEjes')}</button>
+      )}
+      {p.categoryRows && env.where !== 'deck' && !axes && c.type === 'bar' ? (
+        <CategoryBars chart={c} locale={locale} seed={seed} label={label} />
+      ) : k > 1 ? (
         <Scaled k={k} width={W}>
           {body}
         </Scaled>

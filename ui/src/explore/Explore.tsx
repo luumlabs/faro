@@ -92,11 +92,14 @@ export function Explore(p: ExploreProps) {
   props.current = p
 
   // One series along time is a slider; anything with more than one way to walk is a group.
-  const slider = useMemo(() => {
-    if (kind !== 'continuous') return false
+  const sliderRange = useMemo(() => {
+    if (kind !== 'continuous') return undefined
     const first = hits.step(undefined, 'first')
-    return !!first && !hits.step(first, 'up') && !hits.step(first, 'down')
+    const last = hits.step(undefined, 'last')
+    if (first?.k === 'cat' && last?.k === 'cat' && !hits.step(first, 'up') && !hits.step(first, 'down')) return { first, last }
+    return undefined
   }, [hits, kind])
+  const slider = !!sliderRange
 
   const sliding = useRef(slider)
   sliding.current = slider
@@ -299,9 +302,9 @@ export function Explore(p: ExploreProps) {
   // A stretch's ficha stands by the stretch, under its two drawings; anything else, by what is lit or picked.
   const anchor = span ? { x: (Math.max(area.x0, span.x0) + Math.min(area.x1, span.x1)) / 2, y: area.y0, box: { x0: span.x0, y0: area.y0, x1: span.x1, y1: area.y1 } } : shown ? hits.anchor(shown) : undefined
   const count = hits.span?.count ?? 0
-  const value = slider ? (lit && lit.k === 'cat' ? lit.i : (hits.step(undefined, 'last') as { i?: number } | undefined)?.i ?? 0) : undefined
-  const standing = slider && !lit ? hits.step(undefined, 'last') : undefined
-  const valuetext = slider ? (lit ? readout?.spoken : standing ? read({ ...s, lit: { spot: standing, by: 'key' } })?.spoken : undefined) : undefined
+  const standing = sliderRange && (lit?.k !== 'cat' || lit.i > sliderRange.last.i ? sliderRange.last : lit.i < sliderRange.first.i ? sliderRange.first : undefined)
+  const value = standing?.i ?? (slider && lit?.k === 'cat' ? lit.i : undefined)
+  const valuetext = slider ? (standing ? read({ ...s, lit: { spot: standing, by: 'key' } })?.spoken : readout?.spoken) : undefined
   const how = zoom ? `${t('explorar.comoRecorrer')} ${t('explorar.comoAcercar')}` : t('explorar.comoRecorrer')
   const bare = (e: ReactPointerEvent) => e.stopPropagation()
   // A drawn control goes once used (its stretch or its window goes with it). If the focus was on it, it goes back to
@@ -329,8 +332,8 @@ export function Explore(p: ExploreProps) {
         aria-roledescription={slider ? undefined : t('explorar.grafica')}
         aria-label={label}
         aria-describedby={`${uid}how`}
-        aria-valuemin={slider ? 0 : undefined}
-        aria-valuemax={slider ? Math.max(0, count - 1) : undefined}
+        aria-valuemin={sliderRange?.first.i}
+        aria-valuemax={sliderRange?.last.i}
         aria-valuenow={value}
         aria-valuetext={valuetext}
         onPointerDown={(e) => {

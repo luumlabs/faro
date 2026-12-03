@@ -10,6 +10,7 @@ export default {
   acumulado: 'Running total',
   sinDato: 'no data',
   celdaVacia: 'empty cell',
+  verEjes: 'Show axes',
   hito: 'Milestone: {label}',
   delTotal: '{pct} of the total',
   deOrigen: '{pct} of {name}',

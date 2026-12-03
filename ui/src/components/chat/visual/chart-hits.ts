@@ -151,6 +151,13 @@ function inView(h: Hits, from: number, to: number, clamp: boolean): Hits {
   const keep = (i: number) => Math.min(to, Math.max(from, i))
   return {
     ...h,
+    step(spot, direction) {
+      let next: Spot | undefined
+      if (direction === 'first' || (!spot && direction === 'next')) next = h.step({ k: 'cat', i: from - 1 }, 'next')
+      else if (direction === 'last' || (!spot && direction === 'prev')) next = h.step({ k: 'cat', i: to + 1 }, 'prev')
+      else next = h.step(spot, direction)
+      return next?.k === 'cat' && next.i >= from && next.i <= to ? next : undefined
+    },
     at(x, y) {
       const s = h.at(x, y)
       if (!s || s.k !== 'cat' || (s.i >= from && s.i <= to)) return s
