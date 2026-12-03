@@ -482,6 +482,8 @@ export const PAUSED_REPLY = 'Estoy en pausa. Reanúdame cuando quieras.'
 
 interface Active {
   runId: string
+  /** A stop before or during the last item must not announce an answer. A later successful item clears it. */
+  stopped?: boolean
   /** When this run began (what run.started said): an app that comes back after a gap counts its clock from here. */
   startedAt?: string
   current?: AbortController
@@ -1338,6 +1340,7 @@ export class Runtime {
             safely(() => q.fail?.(err, true, !!q.opts.actedBefore, q.opts))
             this.store.remove(q.rowId)
           }
+          a.stopped = true
           a.burstWake?.()
           const also = withdrawn.length ? ` También retiré: ${withdrawn.map((t) => `«${t}»`).join(', ')}.` : ''
           safely(() => this.app.conversations.add(conversationId, { role: 'assistant', content: also ? `Detenido.${also}` : 'Detenido', source: 'stop' }))
@@ -1553,7 +1556,9 @@ export class Runtime {
             if (waiting) this.settleRoutine(waiting.id, () => this.app.branches.fileAssignment(waiting.id, text, beganTurn))
           }
           error = undefined
+          active.stopped = false
         } catch (e: any) {
+          active.stopped = controller.signal.aborted
           ledger?.(this.closing ? 'abandoned' : controller.signal.aborted ? 'stopped' : 'failed')
           if (!controller.signal.aborted) {
             error = e.message
@@ -1607,7 +1612,7 @@ export class Runtime {
       const finalProgress = began && wrote === began.shown ? began.stored : wrote
       this.activeProgress.delete(conversationId)
       // Nothing here may throw: this promise is awaited by nobody (enqueue), so it would be an unhandled rejection.
-      safely(() => bus.publish({ type: 'run.finished', conversationId, agentId, runId: active.runId, error, ...(finalProgress ? { taskProgress: finalProgress } : {}) }))
+      safely(() => bus.publish({ type: 'run.finished', conversationId, agentId, runId: active.runId, error, ...(active.stopped ? { stopped: true } : {}), ...(finalProgress ? { taskProgress: finalProgress } : {}) }))
       // Faro quitting cuts the work to go on with it at the next start: only work that ended leaves her Mac tidy.
       if (!this.closing) void this.tidy(conversationId)
       // A turn that outlived the database (Faro quitting while it wound down) has nothing left to schedule.

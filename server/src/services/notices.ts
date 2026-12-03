@@ -13,6 +13,8 @@ import { say } from '../i18n/index.ts'
 import { detectSecret } from '../memory/memory.ts'
 import { sensitiveCategory } from '../memory/sensitive.ts'
 import { herCodeIn } from '../tools/her-codes.ts'
+import { visibleTaskTitle } from '../memory/branch-evidence.ts'
+import { bankCarried } from './bank-context.ts'
 
 /** Where in Ajustes a notice sends her, as the app names it. */
 const TXT = {
@@ -60,7 +62,7 @@ export function watchNotices(app: App): () => void {
         // and its answer comes with the turn that ends it.
         if (Date.now() - since < WAIT_MAX_MS && waitsOnHer(app, conversationId)) return
         waiting.delete(conversationId)
-        if (e.error || Date.now() - since > WAIT_MAX_MS) return
+        if (e.error || e.stopped || Date.now() - since > WAIT_MAX_MS) return
         // A quick answer with her at one of her devices is seen on screen.
         if (Date.now() - since < LONG_RUN_MS && pushService(app).present()) return
         answerReady(app, conversationId, String(e.agentId ?? ''), since, String(e.runId ?? ''))
@@ -112,7 +114,9 @@ const fitForNotice = (sentence: string) => !detectSecret(sentence) && !herCodeIn
  */
 export function followUpDone(app: App, conversationId: string, agentId: string, since: number, taskId: string) {
   if (waitsOnHer(app, conversationId)) return
-  answerReady(app, conversationId, agentId, since, `task:${taskId}:${since}`)
+  const task = app.tasks.find(taskId)
+  if (!task || task.agentId !== agentId || task.conversationId !== conversationId || task.incognito) return
+  answerReady(app, conversationId, agentId, since, `task:${taskId}:${since}`, task)
 }
 
 /** The notices that say a chat has an answer waiting carry this thread: the newest stands for the ones before it. */
@@ -128,7 +132,7 @@ export function answersWaiting(db: App['db'], conversationId: string): number {
   return Number(db.get<{ n: number }>("SELECT COUNT(*) AS n FROM notifications WHERE kind = 'reply' AND thread = ? AND created_at > ?", thread, opened)?.n ?? 0)
 }
 
-function answerReady(app: App, conversationId: string, agentId: string, since: number, runId: string) {
+function answerReady(app: App, conversationId: string, agentId: string, since: number, runId: string, task?: Task) {
   // The agent already said something itself (notify_user, a question): one notice is enough. A handoff's own
   // notice was about the window, not the answer.
   if (app.db.get('SELECT 1 FROM notifications WHERE conversation_id = ? AND created_at >= ? AND alert = 1 AND (thread IS NULL OR thread != ?)', conversationId, new Date(since).toISOString(), handoffThread(conversationId))) return
@@ -137,7 +141,14 @@ function answerReady(app: App, conversationId: string, agentId: string, since: n
   // What it answered, in its first sentence; nothing of an incognito chat is kept, a notice's words included. A
   // sentence that is not fit for a notice (looked at whole, before it is cut to size) leaves the fixed words instead.
   const conversation = app.conversations.get(conversationId)
-  const answer = conversation.incognito ? undefined : [...app.conversations.messages(conversationId, { limit: 40 })].reverse().find((m) => m.role === 'assistant' && m.source === 'agent' && m.content.trim() && Date.parse(m.createdAt) >= since)
+  let title = say('notices.nameTermino', { name: agent.name })
+  let privateTask = false
+  if (task) {
+    privateTask = !!(conversation.incognito || bankCarried(app.db, conversationId) || conversation.tainted || task.bank || task.tainted ||
+      !visibleTaskTitle(app, task.title, task.createdAt) || !fitForNotice(task.title))
+    title = privateTask ? say('notices.tareaTerminada') : say('notices.terminoTarea', { title: task.title })
+  }
+  const answer = conversation.incognito || privateTask ? undefined : [...app.conversations.messages(conversationId, { limit: 40 })].reverse().find((m) => m.role === 'assistant' && m.source === 'agent' && m.content.trim() && Date.parse(m.createdAt) >= since)
   const said = answer && fitForNotice(firstSentence(answer.content, 2000)) ? firstSentence(answer.content) : ''
   // Identity of the fact (this run of this conversation), not a time window: the same run never notifies twice, and
   // two different runs of the same chat are two answers (docs/proactividad-v3.md §4).
@@ -149,7 +160,7 @@ function answerReady(app: App, conversationId: string, agentId: string, since: n
     conversationId,
     kind: 'reply',
     urgency: 'normal',
-    title: say('notices.nameTermino', { name: agent.name }),
+    title,
     body: said || say('notices.tuRespuestaEstaLista'),
     // An answer made after reading a page or an e-mail may carry its words: the lock screen shows less of it.
     tainted: conversation.tainted,

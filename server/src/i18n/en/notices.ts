@@ -4,6 +4,8 @@ export default {
   reminderTitle: "A reminder from Faro",
   reminderBody: "{name} is reminding you. Tap to open it.",
 
+  tareaTerminada: 'Task complete',
+  terminoTarea: 'Task complete · {title}',
   nameTermino: '{name} is done',
   tuRespuestaEstaLista: 'Your answer is ready.',
   nameNecesitaQueIniciesSesion: '{name} needs you to sign in',
