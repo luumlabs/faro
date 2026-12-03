@@ -6,7 +6,7 @@
 
 ## Seguimiento paso a paso
 
-**Paso actual D2.1b.** Al corregir el destinatario de una indicación, seguir la instrucción anterior desde su cola hasta el modelo que la recibe. D2.1a comprobó el destino de la aclaración, los títulos que lo distinguen y el reintento desde el tronco.
+**Paso actual D2.2a.** Seguir una tarea programada que termina mientras el tronco está trabajando. Identificar la sala que recibe el resultado y la ejecución que controla el botón de parar.
 
 Una casilla marcada significa que existe la prueba indicada. Para cada cambio, reproducir el fallo, corregirlo y pedir a un juez independiente que repita el caso. Si el juez encuentra un contraejemplo, reabrir ese mismo paso. Las áreas de la tabla posterior conservan sus números para poder consultar el alcance original.
 
@@ -179,17 +179,20 @@ Una casilla marcada significa que existe la prueba indicada. Para cada cambio, r
 
 - [x] D1. **Tronco y tareas.** En dos solicitudes simultáneas, el resultado de la tarea quedó en su sala y el tronco siguió disponible. Se comprobó el selector para destinos ambiguos.
 - [ ] D2. **Tronco y ramas.** Repetir con tres mensajes que aclaran el tema gradualmente, dos tareas plausibles y una corrección desde el tronco. Verificar lo que acaba archivado en cada rama.
-  - [ ] D2.1. Reproducir con ejemplos desidentificados de los chats locales una petición que sale del tronco, una aclaración en el segundo o tercer mensaje y una segunda tarea independiente. Verificar en el historial del modelo qué instrucción llegó a cada una.
+  - [x] D2.1. Reproducir con ejemplos desidentificados de los chats locales una petición que sale del tronco, una aclaración en el segundo o tercer mensaje y una segunda tarea independiente. Verificar en el historial del modelo qué instrucción llegó a cada una.
     - [x] Reproducido en 1917. Tras elegir la segunda de dos tareas con títulos parecidos, una corrección que nombraba su tema sin repetir todo el título terminó en el tronco. Una reformulación posterior siguió en el tronco. El control de cambio entre dos ramas ordinarias sí esperó a la tercera intervención y conservó su decisión tras reiniciar.
     - [x] D2.1a. Distinguir una aclaración con tema identificable, una que dependa del encargo seleccionado y otra que todavía admita dos destinos. Contrastar el identificador del mensaje, el contexto que recibe cada modelo y la respuesta a un reenvío desde otro dispositivo.
       - [x] El selector y el acuse distinguieron dos tareas de título largo aun cuando sólo cambiaban palabras del medio. El cliente conservó esos nombres al repetir las dos solicitudes después de perder las respuestas HTTP. SQLite guardó una sola copia en cada destino. La corrección de rama en presente y en pasado llega a la rama nombrada. [Cambios y controles](https://github.com/luumlabs/faro/pull/28)
-    - [ ] D2.1b. Si el usuario corrige el destinatario de una indicación anterior, distinguir una nota aún pendiente de otra que ya leyó el modelo. Verificar en ambas salas qué indicación se conservó, cuál se corrigió y cómo se informa al usuario.
+    - [x] D2.1b. Si el usuario corrige el destinatario de una indicación anterior, distinguir una nota aún pendiente de otra que ya leyó el modelo. Verificar en ambas salas qué indicación se conservó, cuál se corrigió y cómo se informa al usuario.
       - [x] Reproducir la pérdida del detalle en tres estados. La tarea original estaba pendiente, había leído el detalle o había terminado. En los tres, la nueva tarea carecía de la indicación anterior.
-      - [ ] Si la primera tarea sigue en espera, trasladar las palabras del usuario y comprobar que sólo el segundo modelo las lea. Reintentar ambos envíos tras perder una respuesta.
-      - [ ] Si el primer modelo ya leyó la indicación, conservar el historial y explicar qué ocurrió. Comprobar la siguiente aclaración tras archivar la primera tarea y reiniciar la base.
-      - [ ] Resolver «me refería al otro» cuando hay un único destino alternativo y pedir una elección si quedan dos. Una conversación nueva, una aprobación o un cambio de privacidad deben interrumpir el traslado.
-      - [ ] Contrastar de forma independiente la cola, la entrada real de cada modelo, el acuse visible y la compilación firmada. Anotar la versión instalada por equipo.
+      - [x] Si la primera tarea sigue en espera, trasladar las palabras del usuario y comprobar que sólo el segundo modelo las lea. Reintentar ambos envíos tras perder una respuesta.
+      - [x] Si el primer modelo ya leyó la indicación, conservar el historial y explicar qué ocurrió. Comprobar la siguiente aclaración tras archivar la primera tarea y reiniciar la base.
+      - [x] Resolver «me refería al otro» cuando hay un único destino alternativo y pedir una elección si quedan dos. Una conversación nueva, una aprobación o un cambio de privacidad deben interrumpir el traslado.
+      - [x] En la compilación firmada 2612032007, el juez del servidor verificó 16 casos. El juez de pantalla probó la nota en cola y ya leída, con y sin reinicio, y una elección desactualizada entre dos clientes. El selector devolvió el foco al borrador y se conservó una sola copia en el nuevo destino. D14 lleva las instalaciones. [Cambio y pruebas](https://github.com/luumlabs/faro/pull/29)
   - [ ] D2.2. Completar una tarea programada mientras el usuario escribe y otra herramienta sigue trabajando. Contrastar borrador, botón de parar, aprobación y destino de la notificación antes y después de reiniciar.
+    - [ ] D2.2a. Programar un encargo de prueba y dejar una respuesta en curso en el tronco. Al completarse el encargo, registrar el identificador de cada ejecución, el destino del resultado y qué ejecución controla el botón de parar.
+    - [ ] D2.2b. Repetir con un borrador sin enviar y con una aprobación pendiente en la conversación visible. Comprobar el texto, el foco y la asociación de la aprobación cuando llega el resultado de la tarea.
+    - [ ] D2.2c. Reiniciar la base entre el último paso y la notificación. Contar resultados y avisos, abrir el aviso, regresar al tronco y comprobar qué conversación y borrador se recuperan.
   - [ ] D2.3. Probar una continuación ambigua, una corrección explícita de rama y un tema sin historial. Comprobar que una decisión interna conserva el chat visible. Verificar que el usuario pueda entrar directamente a una rama y volver al tronco. Usar sólo ejemplos desidentificados en los recibos.
     - [ ] Abrir desde Temas la rama de una tarea ya terminada. En 1917 dos entradas con el mismo título podían llevar a una vista con sólo el resultado y a la sala que contenía todo el intercambio. Dos encargos de temas distintos recibieron el mismo título de seis palabras y se archivaron en la misma rama. Contrastar la vista, el historial y la continuación voluntaria en esa rama.
     - [ ] Contrastar los mismos indicios con el clasificador disponible, caído y con una respuesta repetida de permanecer en la rama. En 1917, dos indicios independientes permitieron corregir y trasladar el contexto con el clasificador caído. Un clasificador de prueba que siempre eligió permanecer impidió esa corrección.
