@@ -790,13 +790,15 @@ async function wikipediaSearch(query: string, lang: 'es' | 'en', limit: number, 
   })
 }
 
-async function googleNewsSearch(query: string, recency: SearchRecency, lang: 'es' | 'en', limit: number, signal?: AbortSignal, acceptOriginal?: (url: string) => boolean, excluded?: string[]): Promise<SearchHit[]> {
+type NewsPublisherFound = (indexed: SearchHit, sourceName: string, publisher: NonNullable<ReturnType<typeof editorialLookup>>) => void
+
+export async function googleNewsSearch(query: string, recency: SearchRecency, lang: 'es' | 'en', limit: number, signal?: AbortSignal, acceptOriginal?: (url: string) => boolean, excluded?: string[], onPublisher?: NewsPublisherFound): Promise<SearchHit[]> {
   const when = recency === 'day' ? ' when:1d' : recency === 'week' ? ' when:7d' : recency === 'month' ? ' when:30d' : ''
   const locale = lang === 'es' ? 'hl=es-419&gl=US&ceid=US:es-419' : 'hl=en-US&gl=US&ceid=US:en'
   const url = `https://news.google.com/rss/search?q=${encodeURIComponent(query + when)}&${locale}`
   const res = await fetch(url, { headers: { 'user-agent': RESEARCH_UA, accept: 'application/rss+xml, text/xml' }, signal: combinedSignal(signal, 7_000) })
   const xml = await searchFeed(res, 'rss')
-  const hits: Array<Promise<SearchHit> | SearchHit> = []
+  const hits: SearchHit[] = []
   let editorialSlots = 2
   const day = acceptOriginal && explicitNewsDay(query)
   const candidates = rssItems(xml, day ? 100 : limit * 2)
@@ -828,20 +830,22 @@ async function googleNewsSearch(query: string, recency: SearchRecency, lang: 'es
       weight: 1.15,
     }
     const publisher = acceptOriginal && editorialSlots > 0 && editorialLookup(item.sourceUrl, acceptOriginal)
-    if (publisher && acceptOriginal) {
+    hits.push(hit)
+    if (publisher && onPublisher && !signal?.aborted) {
       editorialSlots--
-      hits.push(resolveNewsOriginal(hit, sourceName, publisher, acceptOriginal, signal))
-    } else hits.push(hit)
+      onPublisher(hit, sourceName, publisher)
+    }
   }
-  return Promise.all(hits)
+  return hits
 }
 
 /** A retrospective with two dated releases gets one index query per release, each with the original scope. */
 async function searchNewsEditions(query: string, recency: SearchRecency, lang: 'es' | 'en', limit: number, signal: AbortSignal,
-  accept: (url: string) => boolean, excluded: string[], comparison?: RevisionComparison, domains: string[] = []) {
-  if (!comparison) return googleNewsSearch(query, recency, lang, limit, signal, accept, excluded)
+  accept: (url: string) => boolean, excluded: string[], comparison?: RevisionComparison, domains: string[] = [], onPublisher?: NewsPublisherFound) {
+  if (!comparison) return googleNewsSearch(query, recency, lang, limit, signal, accept, excluded, onPublisher)
   const lists = await Promise.allSettled(comparison.editions.map(async edition => {
-    const rows = await googleNewsSearch(applyDomainOperators(edition.search, domains, excluded), recency, lang, limit, signal, accept, excluded)
+    const rows = await googleNewsSearch(applyDomainOperators(edition.search, domains, excluded), recency, lang, limit, signal, accept, excluded,
+      (hit, name, publisher) => { if (hit.published?.startsWith(edition.month + '-')) onPublisher?.(hit, name, publisher) })
     return rows.filter(hit => hit.published?.startsWith(edition.month + '-'))
   }))
   const rows = lists.flatMap(result => result.status === 'fulfilled' ? result.value : [])
@@ -1793,7 +1797,9 @@ export async function runWebResearch(
   const collecting = new AbortController()
   const collectMs = scale === 'quick' ? 5_500 : scale === 'standard' ? 9_000 : preset.deadlineMs - (extractTop ? 6_000 : 0)
   const collectRemaining = Math.max(0, collectMs - (previous?.elapsedMs ?? 0))
-  const deadlineSignal = AbortSignal.any([combinedSignal(totalSignal, collectRemaining), collecting.signal])
+  const discoveryGraceMs = scale === 'quick' ? 400 : 900
+  const discoveryDeadline = combinedSignal(totalSignal, collectRemaining)
+  const deadlineSignal = AbortSignal.any([discoveryDeadline, collecting.signal])
   const acceptUrl = scope.accept
   const redditCommunities = communities
   const allowReddit = acceptUrl('https://www.reddit.com') ||
@@ -1956,6 +1962,7 @@ export async function runWebResearch(
   }
 
   const lists: SearchHit[][] = []
+  const editorLookups: Promise<{ indexed: SearchHit; original: SearchHit; question: ReadingQuestion }>[] = []
   const unassigned = previous?.hits.filter(row => !row.questions.length && inRestoreScope(row)).map(row => row.hit)
   if (unassigned?.length) lists.push(unassigned)
   const readingQuestions: ReadingQuestion[] = []
@@ -1979,6 +1986,13 @@ export async function runWebResearch(
     const question: ReadingQuestion = { topic: q, terms: readingTerms(q), accept: url => local.accept(url) && !withdrawn(url), discovered: new Set() }
     readingQuestions.push(question)
     const questionIndex = readingQuestions.length - 1
+    const onNewsPublisher: NewsPublisherFound = (indexed, name, publisher) => {
+      // The RSS response is already evidence. Verify its publisher concurrently under the hard deadline,
+      // independently of the short grace period for finding additional providers.
+      const verificationDeadline = scale === 'quick' ? combinedSignal(discoveryDeadline, discoveryGraceMs) : discoveryDeadline
+      const lookup = resolveNewsOriginal(indexed, name, publisher, local.accept, verificationDeadline)
+      editorLookups.push(lookup.then(original => ({ indexed, original, question })))
+    }
     const persist = (hits: SearchHit[], completed?: RecoverySource) => {
       if (!journal || deadlineSignal.aborted) return
       journal.remember(hits.filter(h => local.accept(h.url) && restoreHit(h)), questionIndex, completed)
@@ -2019,7 +2033,7 @@ export async function runWebResearch(
             if (focus === 'code') candidates.push(['stackoverflow', () => stackExchangeSearch(q, 6, deadlineSignal)])
             if (focus === 'community') candidates.push(['hackernews', () => hackerNewsSearch(q, recency, 8, deadlineSignal)])
             if (focus === 'reference') candidates.push(['wikipedia', () => wikipediaSearch(q,lang,5,deadlineSignal)])
-            candidates.push(['google-news', () => focus === 'news' ? searchNewsEditions(qualified,recency,lang,6,deadlineSignal,local.accept,local.excludeDomains,revision,local.domains) : googleNewsSearch(qualified,recency,lang,6,deadlineSignal,undefined,local.excludeDomains)])
+            candidates.push(['google-news', () => focus === 'news' ? searchNewsEditions(qualified,recency,lang,6,deadlineSignal,local.accept,local.excludeDomains,revision,local.domains,onNewsPublisher) : googleNewsSearch(qualified,recency,lang,6,deadlineSignal,undefined,local.excludeDomains)])
           }
           candidates.push(['duckduckgo', async () => {
             const duck = await duckSearch(qualified, deadlineSignal)
@@ -2084,7 +2098,7 @@ export async function runWebResearch(
       if (primary) collect(publisherNews.search(q, local.domains, local.accept, deadlineSignal))
       if (revision) collect(searchPayrollNotices(q, revision, local.domains, local.accept, deadlineSignal), 'publisher-archive')
       else if (recency === 'any') collect(searchEcbDecisions(q, lang, local.domains, local.accept, deadlineSignal), 'publisher-archive')
-      collect(searchNewsEditions(q, recency, lang, 8, deadlineSignal, local.accept, local.excludeDomains, revision, local.domains), 'google-news')
+      collect(searchNewsEditions(q, recency, lang, 8, deadlineSignal, local.accept, local.excludeDomains, revision, local.domains, onNewsPublisher), 'google-news')
       collect(bingNewsSearch(q, 8, deadlineSignal))
       if (primary) {
         collect(hackerNewsSearch(q, recency === 'any' ? 'month' : recency, 5, deadlineSignal), 'hackernews')
@@ -2153,7 +2167,7 @@ export async function runWebResearch(
     const coverage = fuseAndRank(lists, { ...rankScope, query: req.query, maxResults })
     if (coverage.length < (scale === 'quick' ? 3 : 6)) return
     if (new Set(coverage.map((h) => new URL(h.url).hostname)).size < (scale === 'quick' ? 2 : 3)) return
-    grace = setTimeout(() => collecting.abort(), scale === 'quick' ? 400 : 900)
+    grace = setTimeout(() => collecting.abort(), discoveryGraceMs)
   }
   try {
     await withinBudget(Promise.all(jobs.map((job) => job.then(observe))), deadlineSignal, [])
@@ -2162,6 +2176,31 @@ export async function runWebResearch(
     collecting.abort()
   }
   ctx.signal?.throwIfAborted()
+  if (editorLookups.length) {
+    const resolved = await Promise.all(editorLookups)
+    ctx.signal?.throwIfAborted()
+    // An index URL may be outside an explicit publisher-only scope. Keep the verified original
+    // in that case too. Each replacement belongs to the exact feed row and question that produced it.
+    const replacements = new Map<SearchHit, SearchHit>()
+    for (const { indexed, original, question } of resolved) {
+      if (original === indexed || !question.accept(original.url)) continue
+      replacements.set(indexed, original)
+      question.discovered.add(canonicalUrlKey(original.url))
+    }
+    if (replacements.size) {
+      const represented = new Set<SearchHit>()
+      for (const list of lists) {
+        for (const [rank, indexed] of list.entries()) {
+          const original = replacements.get(indexed)
+          if (original) {
+            list[rank] = original
+            represented.add(indexed)
+          }
+        }
+      }
+      for (const [indexed, original] of replacements) if (!represented.has(indexed)) lists.push([original])
+    }
+  }
   const incompleteDiscovery = previous?.stage === 'discovery'
   const recoveryNote = 'El descubrimiento de fuentes se interrumpió. Pueden faltar resultados de un proveedor pendiente.'
   // Questions answered by different sections can share a publisher. Reserve one verified section

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { editorialLookup, resolveNewsOriginal } from '../src/tools/news-original.ts'
 import { rssItems } from '../src/tools/rss.ts'
-import { fuseAndRank, type SearchHit } from '../src/tools/web-research.ts'
+import { fuseAndRank, googleNewsSearch, type SearchHit } from '../src/tools/web-research.ts'
 
 const allow = () => true
 const name = 'NASA (.gov)'
@@ -68,4 +68,26 @@ test('editor identity, UTC dates at midnight, and ownership of a canonical row s
   const wrongName = 'Another publication'
   const wrongLabel = { ...indexed, title: title + ' - ' + wrongName }
   assert.equal(await resolveNewsOriginal(wrongLabel, wrongName, press, allow, undefined, async () => [row]), wrongLabel)
+})
+
+test('the index returns both available headlines while the optional publisher lookup is pending', async t => {
+  const second = 'https://news.google.com/rss/articles/second'
+  const item = (url: string, label: string, source: string, root: string) =>
+    '<item><title>' + label + '</title><link>' + url + '</link><source url="' + root + '">' + source +
+    '</source><pubDate>Fri, 28 Feb 2025 11:00:00 GMT</pubDate></item>'
+  const xml = '<rss version="2.0"><channel>' + item(indexed.url, indexed.title, name, 'https://www.nasa.gov') +
+    item(second, 'Local telescope completes its first test', 'Local Desk', 'https://local.example') + '</channel></rss>'
+  t.mock.method(globalThis, 'fetch', async () => new Response(xml, { headers: { 'content-type': 'application/rss+xml' } }))
+  const waiting = Promise.withResolvers<void>()
+  const requested: string[] = []
+  try {
+    const hits = await googleNewsSearch('orbiter', 'any', 'en', 6, undefined, allow, [], async hit => {
+      requested.push(hit.url)
+      await waiting.promise
+    })
+    assert.deepEqual(requested, [indexed.url])
+    assert.deepEqual(hits.map(hit => [hit.url, hit.source]), [[indexed.url, 'google-news'], [second, 'google-news']])
+  } finally {
+    waiting.resolve()
+  }
 })
