@@ -197,7 +197,7 @@ export function parseResearchSnapshot(input: unknown): ResearchSnapshot | undefi
         object(row, ['url', 'status', 'detail']) &&
         safeUrl(row.url) &&
         (row.status === 'started' || row.status === 'missed') &&
-        (row.detail === undefined || (safeText(row.detail, 80) && /^lectura sin pasaje(?: · (?:HTTP [1-5]\d\d|acceso limitado por el editor|artículo sin confirmar|edición del archivo sin confirmar|edición de software sin confirmar|no se pudo confirmar la fecha solicitada))?$/.test(row.detail))),
+        (row.detail === undefined || (safeText(row.detail, 80) && /^lectura sin pasaje(?: · (?:(?:ruta abreviada del editor · )?HTTP [1-5]\d\d|acceso limitado por el editor|artículo sin confirmar|edición del archivo sin confirmar|edición de software sin confirmar|no se pudo confirmar la fecha solicitada))?$/.test(row.detail))),
     )
   )
     return
@@ -396,7 +396,7 @@ export function snapshotForSoftwareRelease(snapshot: ResearchSnapshot, topics: s
   const missed = new Map(snapshot.attempts.flatMap(a => a.detail ? [[a.url, a.detail] as const] : []))
   const hits = snapshot.hits.flatMap(row => {
     const indices = row.questions.length ? row.questions : topics.map((_, i) => i)
-    const choices = indices.flatMap(i => releases[i] ? releaseCards([row.hit], readings.filter(r => r.question === i), releases[i]!, missed) : [row.hit])
+    const choices = indices.flatMap(i => releases[i] ? releaseCards([row.hit], readings.filter(r => r.question === i), releases[i]!, missed, topics[i]!) : [row.hit])
     return choices.length ? [{ ...row, hit: { ...choices[0]!, url: row.hit.url } }] : []
   })
   const kept = new Set(hits.map(r => r.hit.url))

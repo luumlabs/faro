@@ -16,7 +16,7 @@ import { truncate } from '../util.ts'
 import { SearchHttpError, withinBudget } from './search-budget.ts'
 import { readSwiftChapter, swiftRenderUrl } from './swift-docc.ts'
 import { coversLocalSwift, isLocalSwiftUrl, localSwiftSource, readLocalSwift, searchLocalSwift } from './swift-local.ts'
-import { officialDocs } from './official-docs.ts'
+import { appleGuideLanguage, officialDocs } from './official-docs.ts'
 import { appleGuidePassage, appleGuideTarget, isAppleGuide } from './apple-guide.ts'
 import { withinDomain, matchesDomains, searchDomainScope } from './search-domains.ts'
 export { cleanDomainFilter } from './search-domains.ts'
@@ -1387,16 +1387,23 @@ async function readSearchPage(hit: SearchHit, query: string, chars: number, acce
   try {
     const datedNews = Boolean(newsDay || revision)
     if (datedNews && (hit.source === localSwiftSource || swiftRenderUrl(hit.url) || isAppleGuide(hit.url))) return
-    if (hit.source === localSwiftSource) return accept(hit.url) ? readLocalSwift(hit.url, query, chars) : undefined
-    // The public Swift book's HTML is a JavaScript shell. Its corresponding DocC render node contains the prose.
-    if (swiftRenderUrl(hit.url)) return await readSwiftChapter(hit.url,query,chars,accept,signal)
+    const release = requestedRelease(query)
+    if (hit.source === localSwiftSource || swiftRenderUrl(hit.url)) {
+      // DocC's HTML shell has no prose. Check the actual local or published chapter.
+      const page = hit.source === localSwiftSource ? (accept(hit.url) ? readLocalSwift(hit.url, query, chars) : undefined) :
+        await readSwiftChapter(hit.url, query, chars, accept, signal)
+      if (!release || !page) return page
+      const excerpt = releasePassage(release, query, page.title, page.url, page.excerpt, chars)
+      return excerpt ? { ...page, excerpt, verifiedRelease: releaseKey(release) } : { missed: releaseMiss }
+    }
     const manual = isAppleGuide(hit.url)
     let target = manual ? appleGuideTarget(hit.url, query, hit.source) : undefined
     if (manual && !target) return
     const editorial = isPublisherHit(hit)
     const editorialOrigin = editorial ? new URL(hit.url).origin : undefined
     const allowed = editorial ? (url: string) => accept(url) && new URL(url).origin === editorialOrigin : target ? (url: string) => accept(url) && Boolean(target?.accepts(url)) : accept
-    const request = { headers: articleHeaders, signal }
+    const headers = target ? { ...articleHeaders, 'accept-language': appleGuideLanguage(target.original.locale, target.original.lang) } : articleHeaders
+    const request = { headers, signal }
     let response = await safeFetch(target?.url ?? hit.url, request, 1_500_000, allowed)
     if (target && hit.source === 'official-docs:apple' && (response.res.status === 404 || response.res.status === 410)) {
       // A short current-edition URL may disappear while the chapter actually listed in the catalog still exists.
@@ -1413,7 +1420,6 @@ async function readSearchPage(hit: SearchHit, query: string, chars: number, acce
     requireSearchResponse(res)
     const type = (res.headers.get('content-type') ?? '').toLowerCase()
     if (!type.includes('html') && !type.includes('text/') && !type.includes('json')) return
-    const release = requestedRelease(query)
     if (target || isAppleGuide(url)) {
       if (datedNews) return
       const finalTarget = target ?? appleGuideTarget(url, query, 'redirect')
@@ -1425,7 +1431,7 @@ async function readSearchPage(hit: SearchHit, query: string, chars: number, acce
     if (fragment && !news && !datedNews && !release) return { ...fragment, title: hit.title }
     // Article extraction may select one unrelated subsection of a reference manual.
     const mode = hit.source.startsWith('official-docs:') ? 'full' : news ? 'news' : 'article'
-    const parsed = type.includes('html') ? extractPageMarkdown(body, url, mode, Boolean(newsDay || revision)) : undefined
+    const parsed = type.includes('html') ? extractPageMarkdown(body, url, mode, Boolean(newsDay || revision), Boolean(release)) : undefined
     const text = (parsed?.text ?? body).trim()
     if (parsed?.restricted || (news && parsed && newsAccessGate(parsed.title, text))) return { missed: 'lectura sin pasaje · acceso limitado por el editor' }
     if (!text || (parsed && text.length < 120)) return
@@ -1802,7 +1808,8 @@ export async function runWebResearch(
   const requestedAgencies = focus === 'news' ? agenciesInQuery(allQueries.join(' ')) : []
   // A new unrelated question in a multi-query research request keeps its own scope.
   const release = requestedRelease(localScopes.map(s => s.topic).join(' '))
-  const commonRelease = release && localScopes.every(s => requestedRelease(s.topic)?.product === release.product) ? release : undefined
+  const editions = localScopes.map(s => requestedRelease(s.topic))
+  const commonRelease = release && editions.every(r => r?.product === release.product) ? release : undefined
   const restored = ctx.recovery?.previous && parseResearchSnapshot(ctx.recovery.previous)
   const previous = restored && snapshotForSoftwareRelease(snapshotForNewsEditions(restored, dateHint, months), localScopes.map(s => s.topic))
   if (ctx.recovery?.previous && (!previous || previous.requestKey !== requestKey || privacy === 'incognito')) {
@@ -1949,9 +1956,10 @@ export async function runWebResearch(
     return redditSearchHits(result.posts, maxResults)
   }
 
+  const editionCards = (hits: SearchHit[]) => commonRelease ? releaseCards(hits, [], commonRelease, new Map(), scope.topic) : hits
   if (focus === 'reddit') {
     if (previous && (previous.stage === 'reading' || collectRemaining <= 0)) {
-      const hits = previous.hits.map(row=>row.hit).filter(restoreHit)
+      const hits = editionCards(previous.hits.map(row=>row.hit).filter(restoreHit))
       return {content:hits.map(hit=>formatHit(hit)).join('\n') || 'Sin hilos recuperables.', urls:hits.map(h=>h.url), hits,
         sourcesUsed:[...new Set(hits.map(h=>h.evidenceProvider ?? h.source))], redditStatus:hits.length?'matched':'empty', scale, focus}
     }
@@ -1960,13 +1968,15 @@ export async function runWebResearch(
     const fresh = redditSearchHits(result?.posts ?? [], maxResults)
     // A failed follow-up request cannot erase an earlier archive page. A later removal overrides every copy.
     const saved = (previous?.hits ?? []).filter(row => row.hit.redditEvidence === 'archive' && inRestoreScope(row)).map(row => row.hit)
-    const hits = previous ? fuseAndRank([fresh, saved], {
+    const merged = previous ? fuseAndRank([fresh, saved], {
       ...rankScope, query: req.query, maxResults, perDomainCap: maxResults,
     }) : fresh.filter(hit => !withdrawn(hit.url))
+    const hits = editionCards(merged)
     const status = !allowReddit ? 'excluded' : hits.length ? 'matched' : result?.limited ? 'unavailable' : 'empty'
     const interrupted = previous?.stage === 'discovery'
     const hasComments = result?.posts.some(post => post.topComments?.length)
-    const content = hits.length && (interrupted || hasComments || hits.length !== fresh.length) ? [
+    const content = commonRelease || (hits.length && (interrupted || hasComments || hits.length !== fresh.length)) ? [
+      commonRelease && !hits.some(hit => hit.redditEvidence === 'archive' && hit.snippet) ? 'Sin pasaje de archivo comprobado para ' + releaseName(commonRelease) + '.' : '',
       interrupted ? 'Investigación reanudada tras una interrupción.' : '',
       result?.note ?? (result?.limited ? 'La consulta a Reddit quedó incompleta.' : ''),
       ...hits.map(hit => formatHit(hit)),
@@ -1986,8 +1996,8 @@ export async function runWebResearch(
   // Dedicated duck-only mode (for rate-limit unit tests)
   if (webEngines.only === 'duck' && !journal) {
     const d = await duckSearch(applyDomainOperators(scope.topic,domains,excludeDomains), deadlineSignal)
-    const hits = d.hits.filter(h => scope.accept(h.url))
-    const content = (domains.length || excludeDomains.length) && !d.limited ? hits.map(hit => formatHit(hit)).join('\n') || 'Sin resultados.' : d.content
+    const hits = editionCards(d.hits.filter(h => scope.accept(h.url)))
+    const content = (commonRelease || domains.length || excludeDomains.length) && !d.limited ? hits.map(hit => formatHit(hit)).join('\n') || 'Sin resultados.' : d.content
     return {
       content: truncate(content, preset.maxChars),
       urls: searchUrlsOf(hits.map(h => h.url)),
@@ -2350,7 +2360,18 @@ export async function runWebResearch(
   ctx.signal?.throwIfAborted()
 
   const cards = newsCardsForMonths(newsCardsForDay(verifiedGuideHits(ranked, readings), readings, dateHint), readings, months)
-  const results = commonRelease ? releaseCards(cards, readings, commonRelease, missed) : cards
+  const results = !editions.some(Boolean) ? cards : localScopes.length === 1
+    ? releaseCards(cards, readings, editions[0]!, missed, scope.topic)
+    : cards.flatMap(hit => {
+    const key = canonicalUrlKey(hit.url)
+    const origins = readingQuestions.flatMap((q, i) => q.discovered.has(key) || readings.some(r => r.url === hit.url && r.question === i) ? [i] : [])
+    // Only questions that discovered or actually read this source can vouch for it.
+    const candidates = origins.flatMap(i => {
+      const edition = editions[i]
+      return edition ? releaseCards([hit], readings.filter(r => r.question === i), edition, missed, localScopes[i]!.topic) : [hit]
+    })
+    return candidates.find(card => card.snippet) ?? candidates[0] ?? []
+  })
   const sourcesUsed = new Set(results.map(h => h.source))
   const evidenceProviders = new Set(results.map(h => h.evidenceProvider ?? h.source))
   const synthesis = !localScopes.some(q => requestedRelease(q.topic)) && withdrawnIds !== 'all' && !withdrawnIds.size && !domains.length && !excludeDomains.length && recency === 'any'

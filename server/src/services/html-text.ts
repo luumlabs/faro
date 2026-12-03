@@ -85,7 +85,7 @@ function walkTags(html: string, tag: (lt: number, gt: number) => { text: string;
 }
 
 /** Readable text from HTML: drops scripts/styles/nav chrome, keeps headings, list items and link targets. */
-export function htmlToText(html: string, base?: string, onLink?: (label: string, url: string) => void, navigation: 'skip'|'include' = 'skip'): { title: string; text: string } {
+export function htmlToText(html: string, base?: string, onLink?: (label: string, url: string) => void, navigation: 'skip'|'include' = 'skip', markLinks = false): { title: string; text: string } {
   const lowerAll = lowerAscii(html)
   const titleAt = lowerAll.indexOf('<title')
   const titleOpen = titleAt === -1 ? -1 : lowerAll.indexOf('>', titleAt + 6)
@@ -115,7 +115,7 @@ export function htmlToText(html: string, base?: string, onLink?: (label: string,
           url = new URL(href, base).toString()
         } catch {}
         if (label && onLink && url.startsWith('http')) onLink(decodeEntities(label), url)
-        return { text: !label ? ' ' : url.startsWith('http') ? `${label} (${url})` : label, next: end + 4 }
+        return { text: !label ? ' ' : url.startsWith('http') ? (markLinks ? `[${label}](${url})` : `${label} (${url})`) : label, next: end + 4 }
       }
     }
     if (/^h[1-6]/.test(tag)) return { text: `\n\n${'#'.repeat(Number(tag[1]))} ` }
@@ -134,13 +134,13 @@ export function htmlToText(html: string, base?: string, onLink?: (label: string,
   return { title, text }
 }
 
-function renderRuns(runs: readonly Run[]): string {
+function renderRuns(runs: readonly Run[], markLinks: boolean): string {
   return runs
     .map((r) => {
       let t = r.s
       if (r.b) t = `**${t}**`
       if (r.i) t = `*${t}*`
-      if (r.href) return `${t} (${r.href})`
+      if (r.href) return markLinks ? `[${t}](${r.href})` : `${t} (${r.href})`
       return t
     })
     .join('')
@@ -148,16 +148,16 @@ function renderRuns(runs: readonly Run[]): string {
     .trim()
 }
 
-function renderBlock(b: Block): string {
+function renderBlock(b: Block, markLinks: boolean): string {
   switch (b.t) {
     case 'h':
-      return `${'#'.repeat(b.level)} ${renderRuns(b.runs)}`
+      return `${'#'.repeat(b.level)} ${renderRuns(b.runs, markLinks)}`
     case 'p':
-      return renderRuns(b.runs)
+      return renderRuns(b.runs, markLinks)
     case 'quote':
-      return `> ${renderRuns(b.runs)}`
+      return `> ${renderRuns(b.runs, markLinks)}`
     case 'li':
-      return `${'  '.repeat(b.depth)}${b.ordered ? '1.' : '-'} ${renderRuns(b.runs)}`
+      return `${'  '.repeat(b.depth)}${b.ordered ? '1.' : '-'} ${renderRuns(b.runs, markLinks)}`
     case 'pre':
       return `\`\`\`\n${b.s}\n\`\`\``
     case 'figure':
@@ -181,7 +181,7 @@ export interface ExtractedPage {
  * sidebars and cookie boilerplate while preserving author, date, headings, quotes, lists and code blocks; falls back
  * to `htmlToText` for non-article pages (directories, catalogs, dashboards, short pages).
  */
-export function extractPageMarkdown(html: string, base: string, mode: 'article' | 'full' | 'news' = 'article', includeEdition = false): ExtractedPage {
+export function extractPageMarkdown(html: string, base: string, mode: 'article' | 'full' | 'news' = 'article', includeEdition = false, markLinks = false): ExtractedPage {
   let edition: ExtractedPage['edition']
   let restricted: true | undefined
   let fallbackFacts: ArticleFacts | undefined
@@ -199,7 +199,7 @@ export function extractPageMarkdown(html: string, base: string, mode: 'article' 
         if (facts.byline) meta.push(`Autor: ${facts.byline}`)
         if (facts.published) meta.push(`Fecha: ${facts.published.slice(0, 10)}`)
         if (facts.minutes) meta.push(`${facts.minutes} min de lectura`)
-        const body = doc.blocks.map(renderBlock).filter(Boolean).join('\n\n')
+        const body = doc.blocks.map(block => renderBlock(block, markLinks)).filter(Boolean).join('\n\n')
         const header = meta.length ? `${meta.join(' · ')}\n\n` : ''
         if (body.length >= 240 || shortNews) {
           return { title: doc.title, text: `${header}${body}`.trim(), article: facts.readable, facts, ...(restricted ? { restricted } : {}), ...(edition ? { edition } : {}) }
@@ -207,7 +207,7 @@ export function extractPageMarkdown(html: string, base: string, mode: 'article' 
       }
     } catch {}
   }
-  const plain = htmlToText(html, base)
+  const plain = htmlToText(html, base, undefined, 'skip', markLinks)
   return { title: plain.title, text: plain.text, article: false, ...(fallbackFacts ? { facts: fallbackFacts } : {}), ...(restricted ? { restricted } : {}), ...(edition ? { edition } : {}) }
 }
 

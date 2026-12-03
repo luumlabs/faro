@@ -7,10 +7,13 @@ type Relevance = 'match' | 'other' | 'unknown' | 'mixed'
 
 // Only bind numbers directly attached to a named software product. Counts of devices and calendar years
 // in a search result are common, and carry no information about its software release.
-const releasePattern = /\b(iPad\s?OS|iOS|macOS|watchOS|tvOS|visionOS|Safari|Android|Windows|Python|Node(?:\.js)?|PostgreSQL|Ubuntu|Debian|Firefox|Chrome)\s*(?:(?:version|versión|release|edition|edición)\s*)?v?(\d{1,3}(?:\.\d{1,3}){0,2})(?!\w|\.\d)/giu
+const products = String.raw`iPad\s?OS|iOS|macOS|watchOS|tvOS|visionOS|Safari|Android|Windows|Python|Node(?:\.js)?|PostgreSQL|Ubuntu|Debian|Firefox|Chrome`
+const productPattern = new RegExp(String.raw`\b(${products})\b`, 'giu')
+const releasePattern = new RegExp(String.raw`\b(${products})\s*(?:(?:version|versión|release|edition|edición)\s*)?v?(\d{1,3}(?:\.\d{1,3}){0,2})(?!\w|\.\d)`, 'giu')
+const productKey = (s: string) => s.toLowerCase().replace(/\s|\.js/g, '')
 
 function releases(text: string): Release[] {
-  return Array.from(text.matchAll(releasePattern), m => ({ product: m[1]!.toLowerCase().replace(/\s|\.js/g, ''), version: m[2]! }))
+  return Array.from(text.matchAll(releasePattern), m => ({ product: productKey(m[1]!), version: m[2]! }))
 }
 
 export function requestedRelease(query: string): Release | undefined {
@@ -54,25 +57,28 @@ export function releasePassage(target: Release, topic: string, title: string, ur
   const newSection = () => { section = []; scoped.push(section) }
   if (source === 'match') newSection()
   // A version in a link target or a menu of editions is insufficient evidence for the surrounding instructions.
-  const prose = text.replace(/\[([^\]\n]{1,500})\]\([^\s)]{1,2000}\)/g, '$1')
-  for (const line of prose.split(/\n+|(?<=[.!?])\s+(?=[\p{Lu}\d])/u)) {
+  const link = /\[([^\]\n]{1,500})\]\([^\s)]{1,2000}\)/g
+  for (const line of text.split(/\n+|(?<=[.!?])\s+(?=[\p{Lu}\d])/u)) {
     const words = line.trim()
     if (!words) continue
-    const version = relevance(releases(words), target)
-    if (version === 'mixed' || version === 'other') { section = undefined; continue }
+    const observed = releases(words.replace(link, ' '))
+    const version = relevance(observed, target)
+    if (version === 'mixed' || version === 'other' || (observed.length && version === 'unknown')) {
+      section = undefined
+      continue
+    }
     if (version === 'match' && !section) newSection()
     if (section) section.push(words)
   }
-  // The page itself can supersede even an exact index title. A heading echoed from the index cannot
-  // outweigh the body of a page that now describes a different edition.
+  const wanted = matchedPassageTerms(detail, detail).size
   let best: { text: string; score: number } | undefined
   for (const block of scoped) {
-    const content = block.filter(line => line.replace(/^#+\s*/, '').trim().toLowerCase() !== title.trim().toLowerCase()).join('\n')
-    if (content.replace(releasePattern, '').trim().length < 40) continue
-    const matches = matchedPassageTerms(detail, content).size
-    const wanted = matchedPassageTerms(detail, detail).size
+    const lines = block.filter(line => line.replace(/^#+\s*/, '').trim().toLowerCase() !== title.trim().toLowerCase())
+    const prose = lines.filter(line => !/^#{1,6}\s/.test(line)).join('\n').replace(link, ' ')
+    if (prose.replace(releasePattern, '').trim().length < 40) continue
+    const matches = matchedPassageTerms(detail, prose).size
     if (matches < Math.min(2, wanted)) continue
-    const excerpt = searchPassage(content, topic, limit)
+    const excerpt = searchPassage(lines.join('\n').replace(link, '$1'), topic, limit)
     if (!best || matches > best.score) best = { text: excerpt, score: matches }
   }
   return best?.text
@@ -87,18 +93,48 @@ export const releaseMiss = 'lectura sin pasaje · edición de software sin confi
 
 interface EditionReading { url: string; requestedUrl?: string; title: string; excerpt: string; verifiedRelease?: string }
 
-/** Keep discovery leads separate from an edition actually checked against the body of the fetched page. */
-export function releaseCards(hits: SearchHit[], readings: EditionReading[], release: Release, missed: ReadonlyMap<string, string>) {
+const labels = ['pasaje comprobado', 'edición sin confirmar', 'pasaje de archivo']
+
+function editionMeta(hit: SearchHit, release: Release, status: string): string {
+  const name = releaseName(release)
+  const parts = hit.meta?.split(' · ') ?? []
+  if (parts[0] === name && labels.includes(parts[1] ?? '')) parts.splice(0, 2)
+  return [name, status, ...parts].join(' · ').slice(0, 320)
+}
+
+function relevantLead(hit: SearchHit, release: Release, topic: string): boolean {
+  const edition = indexRelease(hit, release)
+  if (edition !== 'unknown') return edition !== 'other'
+  const named = Array.from(hit.title.matchAll(productPattern), m => productKey(m[1]!))
+  if (named.length && !named.includes(release.product)) return false
+  const detail = topic.replace(releasePattern, '').trim()
+  const words = matchedPassageTerms(detail, detail)
+  if (!words.size) return false
+  return matchedPassageTerms(detail, hit.title).size >= Math.min(2, words.size)
+}
+
+/** A thread title also appears on each comment card. Only the archived speaker's own text establishes its edition. */
+function archivedPassage(hit: SearchHit, release: Release, topic: string) {
+  if (hit.redditEvidence !== 'archive') return
+  return releasePassage(release, topic, '', '', hit.snippet, 420)
+}
+
+/** Keep discovery leads separate from an edition actually checked against a page or an archived account. */
+export function releaseCards(hits: SearchHit[], readings: EditionReading[], release: Release, missed: ReadonlyMap<string, string>, topic: string) {
   const selected = new Map<string, SearchHit>()
-  const confirmed = readings.filter(r => r.verifiedRelease === releaseKey(release))
+  const confirmed = new Map<string, EditionReading>()
+  for (const reading of readings) {
+    if (reading.verifiedRelease !== releaseKey(release)) continue
+    confirmed.set(reading.url, reading)
+    if (reading.requestedUrl) confirmed.set(reading.requestedUrl, reading)
+  }
   for (const hit of hits) {
-    const page = confirmed.find(r => r.url === hit.url || r.requestedUrl === hit.url)
-    const status = page ? 'pasaje comprobado' : 'edición sin confirmar'
-    const tag = releaseName(release) + ' · ' + status
-    if (!page && (indexRelease(hit, release) === 'other' || missed.get(hit.url) === releaseMiss)) continue
+    const page = confirmed.get(hit.url)
+    const archive = archivedPassage(hit, release, topic)
+    if (!page && !archive && (missed.get(hit.url) === releaseMiss || !relevantLead(hit, release, topic))) continue
     const url = page?.url ?? hit.url
-    const meta = [tag, hit.meta?.replace(tag, '').replace(/^ · /, '')].filter(Boolean).join(' · ').slice(0, 320)
-    selected.set(url, { ...hit, url, title: page?.title || hit.title, snippet: page ? page.excerpt.slice(0, 420) : '', meta })
+    const status = page ? 'pasaje comprobado' : archive ? 'pasaje de archivo' : 'edición sin confirmar'
+    selected.set(url, { ...hit, url, title: page?.title || hit.title, snippet: page?.excerpt.slice(0, 420) ?? archive ?? '', meta: editionMeta(hit, release, status) })
   }
   return [...selected.values()]
 }
