@@ -1,3 +1,4 @@
+import { Parser } from 'htmlparser2'
 import { htmlToText } from '../services/html-text.ts'
 import { safeFetch } from './netguard.ts'
 import { searchDomainScope, withinDomain } from './search-domains.ts'
@@ -6,7 +7,75 @@ import { swiftBookIndex, swiftChapters, swiftSubjects, swiftHomonym, swiftHeadin
 import { pythonInventory, mdnInventory, pythonSymbols, mdnSymbols, symbolHits, symbolHomonym } from './official-symbols.ts'
 import type { SearchHit } from './web-research.ts'
 
-interface Catalog { name: string; brand: RegExp; index: string; page: RegExp; lang?: 'es'|'en'; bytes?: number; wcagEdition?: '2.1'|'2.2'; navigation?: 'include'; format?: 'swift-book'|'sphinx'|'mdn'; chapter?: string }
+type AppleGuide = 'ipad' | 'safari'
+
+export interface AppleGuideEdition {
+  guide: AppleGuide
+  application?: string
+  platform?: string
+  ambiguous?: boolean
+}
+
+const ipadMention = /\b(?:ipad(?:\s*os)?|apple pencil)(?=\b|\d)/i
+const macMention = /\b(?:mac(?:\s*os|book)?|imac)(?=\b|\d)/i
+
+/** Unqualified Safari is available on both platforms. A named device selects one guide. */
+export function appleGuidePlatform(query: string): AppleGuide | undefined {
+  const ipad = ipadMention.test(query)
+  const mac = macMention.test(query)
+  if (ipad === mac) return
+  return ipad ? 'ipad' : 'safari'
+}
+
+/** An edition explicitly requested by the reader. Unknown or conflicting versions must not fall back to the current guide. */
+export function appleGuideEdition(query: string): AppleGuideEdition | undefined {
+  const text = query.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    .replace(/\b(ipad|mac)\s+os(?=\b|\d)/g, '$1os')
+  const ipad = ipadMention.test(text)
+  const safari = /\bsafari(?=\b|\d)/.test(text)
+  if (!ipad && !safari) return
+  const edition: AppleGuideEdition = { guide: ipad ? 'ipad' : 'safari' }
+  if (ipad && macMention.test(text)) edition.ambiguous = true
+  const named = /\bmacos\s+(?:big sur|monterey|ventura|sonoma|sequoia|tahoe|golden gate|catalina|mojave|high sierra|sierra)\b/.test(text)
+  const versions = /\b(ipados|ipad|safari|macos|ios|version|release|edition|edicion)\s*(?:(?:version|release|edition|edicion)\s*)?[:=(#-]?\s*v?(\d+(?:\.\d+){0,2})(?![\w.])/g
+  let found = false
+  for (const match of text.matchAll(versions)) {
+    found = true
+    const [, product, value] = match
+    // Safari is also an app on the iPad. Only the iPadOS edition is evidenced by an iPad guide.
+    if (product === 'ios' || product === 'ipad' || (ipad && safari && product !== 'ipados')) edition.ambiguous = true
+    const axis = product === 'macos' || ipad ? 'platform' : 'application'
+    if (edition[axis] && edition[axis] !== value) edition.ambiguous = true
+    edition[axis] = value
+  }
+  if (!found && !named && !/\bv?\d+\.\d+(?:\.\d+)?\b|\b(?:19|20)\d{2}\b/.test(text)) return
+  if (!found || named || /\d\s*(?:a|to|and|y|o|or|versus|vs\.?|[-–—])\s*v?\d/i.test(text)) edition.ambiguous = true
+  return edition
+}
+
+export function appleGuidePage(raw: string) {
+  let url: URL
+  try { url = new URL(raw) } catch { return }
+  if (url.origin !== 'https://support.apple.com' || url.username || url.password) return
+  if ([...url.searchParams.keys()].some(name => !/^utm_[a-z0-9_]+$/i.test(name))) return
+  const path = /^\/(?:(es-[a-z]{2}|en-(?:[a-z]{2}|afri|asia|euro|mide))\/)?guide\/(ipad|safari)\/([a-z0-9-]+)\/(?:(\d+(?:\.\d+){0,2})\/)?(mac|ipados)(?:\/(\d+(?:\.\d+){0,2}))?\/?$/.exec(url.pathname)
+  if (!path || !!path[4] !== !!path[6] || (path[2] === 'ipad') !== (path[5] === 'ipados')) return
+  return { lang: path[1]?.startsWith('es-') ? 'es' : 'en', locale: path[1] ?? 'en-us', guide: path[2], article: path[3], application: path[4], platform: path[6] }
+}
+
+function editionMatches(wanted: string | undefined, observed: string): boolean {
+  if (!wanted) return true
+  const parts = observed.split('.')
+  return wanted.split('.').every((part, i) => Number(part) === Number(parts[i] ?? '0'))
+}
+
+export function matchesAppleGuideEdition(url: string, edition: AppleGuideEdition): boolean {
+  const page = appleGuidePage(url)
+  return !edition.ambiguous && !!page?.application && !!page.platform && page.guide === edition.guide &&
+    editionMatches(edition.application, page.application) && editionMatches(edition.platform, page.platform)
+}
+
+interface Catalog { name: string; apple?: AppleGuide; editionSelector?: string; brand: RegExp; index: string; page?: RegExp; lang?: 'es'|'en'; bytes?: number; wcagEdition?: '2.1'|'2.2'; navigation?: 'include'; format?: 'swift-book'|'sphinx'|'mdn'; chapter?: string }
 const catalogs: Catalog[] = [
   { name: 'Swift', brand: /\bswift\b/i, index: swiftBookIndex, format: 'swift-book', bytes: 64_000, page: /^\/documentation\/the-swift-programming-language\/[^/]+$/ },
   { name: 'SQLite', brand: /\bsqlite(?:3)?\b/i, index: 'https://www.sqlite.org/keyword_index.html', page: /^\/(?:[a-z\d_]+\/)*[a-z\d_-]+\.html$/i },
@@ -23,8 +92,8 @@ const catalogs: Catalog[] = [
   ...(['es','en'] as const).flatMap(lang => {
     const base = 'https://support.apple.com' + (lang === 'es' ? '/es-es' : '') + '/guide/'
     return [
-      { name:'Apple iPad', brand:/\b(?:ipad(?:os)?|apple pencil)\b/i, index:base+'ipad/toc/ipados', lang, bytes:1_100_000, page:/^\/(?:es-es\/)?guide\/ipad\/[a-z0-9-]+\/[\d.]+\/ipados\/[\d.]+$/ },
-      { name:'Apple Safari', brand:/\bsafari\b/i, index:base+'safari/toc/mac', lang, page:/^\/(?:es-es\/)?guide\/safari\/[a-z0-9-]+\/[\d.]+\/mac\/[\d.]+$/ },
+      { name:'Apple iPad', apple:'ipad' as const, navigation:'include' as const, brand:/\b(?:ipad(?:os)?|apple pencil)\b/i, index:base+'ipad/toc/ipados', editionSelector:base+'ipad/welcome/ipados', lang, bytes:1_100_000 },
+      { name:'Apple Safari', apple:'safari' as const, navigation:'include' as const, brand:/\bsafari\b/i, index:base+'safari/toc/mac', editionSelector:base+'safari/welcome/mac', lang },
     ]
   }),
 ]
@@ -52,20 +121,85 @@ function terms(text: string): string[] {
   return [...kept]
 }
 
-interface Entry { title: string; url: string; label: string[]; slug: string[]; edition?: string; symbols?: string[] }
+interface Entry { title: string; url: string; label: string[]; slug: string[]; edition?: string; editionIndex?: boolean; safariSection?: boolean; symbols?: string[] }
 function entries(html: string, catalog: Catalog): Entry[] {
   const index = new URL(catalog.index)
   const unique = new Map<string,Entry>()
+  const catalogLocale = catalog.lang === 'es' ? 'es-es' : 'en-us'
   htmlToText(html,index.href,(raw, target) => {
     if (unique.size >= 12_000 || raw.length > 300 || target.length > 1200) return
     let url: URL
     try { url = new URL(target) } catch { return }
-    if (url.origin !== index.origin || url.search || url.username || url.password ||
-      url.pathname === index.pathname || !catalog.page.test(url.pathname)) return
+    if (url.origin !== index.origin || url.username || url.password || url.pathname === index.pathname) return
+    if (catalog.apple) {
+      const page = appleGuidePage(url.href)
+      if (!page || page.guide !== catalog.apple || page.locale !== catalogLocale) return
+      url.search = '' // appleGuidePage already allowed only campaign parameters. Never fetch or cite those.
+      if (page.article === 'welcome' || page.article === 'toc') return
+    } else if (url.search || !catalog.page?.test(url.pathname)) return
     const title = raw.replace(/\s+/g,' ').trim()
     const key = url.href + '\n' + title
     if (title && !unique.has(key)) unique.set(key, { title, url:url.href, label:terms(title), slug:terms(url.pathname.split('/').filter(Boolean).at(-1) ?? '') })
   }, catalog.navigation)
+  if (catalog.apple === 'ipad' || (catalog.apple && index.href === catalog.editionSelector)) {
+    // In the iPad index chapters inherit the app named by the section button controlling their list.
+    // The welcome page also contains the edition selector. Only the actual anchor/option targets count.
+    const safariLists = new Set<string>()
+    const safariLinks = new Set<string>()
+    const selectorPage = index.href === catalog.editionSelector
+    let depth = 0, ignored = 0, selector = 0, label = 0, list = 0
+    let controls = '', name = ''
+    const parser = new Parser({
+      onopentag(tag, attrs) {
+        depth++
+        if (ignored) return
+        if (['template','noscript','script','style'].includes(tag)) { ignored = depth; return }
+        if (catalog.apple === 'ipad') {
+          if (tag === 'button' && attrs['aria-controls'] && attrs['aria-controls'].length < 160) {
+            label = depth
+            controls = attrs['aria-controls']
+            name = ''
+          }
+          if (!list && tag === 'ul' && safariLists.has(attrs.id ?? '')) list = depth
+          if (list && tag === 'a' && attrs.href && attrs.href.length <= 1200 && safariLinks.size < 12000) {
+            try {
+              const href = new URL(attrs.href, index)
+              if (appleGuidePage(href.href)?.locale === catalogLocale) { href.search = ''; safariLinks.add(href.href) }
+            } catch { /* malformed index entry */ }
+          }
+        }
+        if (!selectorPage) return
+        if (tag === 'select' && attrs.id === 'version-dropdown') selector = depth
+        if (tag !== 'option' || !selector || depth !== selector + 1 || 'disabled' in attrs) return
+        const raw = attrs['data-direct-url']
+        if (!raw || raw.length > 1200 || unique.size >= 12_000) return
+        let url: URL
+        try { url = new URL(raw,index) } catch { return }
+        const page = appleGuidePage(url.href)
+        if (!page?.application || !page.platform || page.article !== 'welcome' || page.guide !== catalog.apple ||
+          page.locale !== catalogLocale || url.hash) return
+        url.search = ''
+        unique.set(url.href,{title:'',url:url.href,label:[],slug:[],editionIndex:true})
+      },
+      ontext(text) {
+        if (!ignored && label && name.length <= 80) name += text.slice(0,81)
+      },
+      onclosetag() {
+        if (depth === label) {
+          if (name.trim().toLowerCase() === 'safari' && safariLists.size < 24) safariLists.add(controls)
+          label = 0
+        }
+        if (depth === list) list = 0
+        if (depth === selector) selector = 0
+        if (depth === ignored) ignored = 0
+        depth--
+      },
+    })
+    parser.end(html)
+    for (const row of unique.values()) {
+      if (safariLinks.has(row.url) || /\bsafari\b/i.test(row.title)) row.safariSection = true
+    }
+  }
   if (!unique.size) throw new SyntaxError('El índice oficial no contenía entradas de documentación reconocibles.')
   return [...unique.values()]
 }
@@ -94,6 +228,7 @@ function ranked(query: string[], catalog: Catalog, rows: Entry[], criterion?: st
     if (criterion && row.title.match(/^\s*(\d+\.\d+\.\d+)\b/)?.[1] !== criterion) continue
     const labels = query.filter(t => row.label.includes(t))
     const slugs = query.filter(t => row.slug.includes(t))
+    if (query.includes('safari') && !labels.some(t => t !== 'safari') && !slugs.some(t => t !== 'safari')) continue
     const matched = new Set([...labels,...slugs])
     // One precise command, module or indexed term is sufficient. A shared descriptive word alone is weak.
     if (query.includes('compatibility')) {
@@ -201,6 +336,8 @@ export class OfficialDocs {
     if (scope.empty) return []
     const topic = scope.topic
     const words = terms(topic)
+    const appleEdition = appleGuideEdition(topic)
+    const platform = appleGuidePlatform(topic)
     // These catalogs describe today's manuals. A question naming an older release needs a versioned source.
     const versioned = /\b(?:sqlite|python|git|swift|javascript|ecmascript|mdn|postgres(?:ql)?|docker(?:\s+compose)?|ipados|ipad|ios|macos|safari|version|versi[oó]n|release|edition|edici[oó]n)\s*[:=-]?\s*v?\d+\b|\bv?\d+\.\d+(?:\.\d+)?\b|\b(?:19|20)\d{2}\b/i
     const wcagRelease = /\bwcag\s*(2\.[12])(?![\w.])/i.exec(topic)
@@ -208,17 +345,19 @@ export class OfficialDocs {
     const criterion = /\bwcag(?=\b|\d)/i.test(topic) ? /\b(?:success criterion|criterion|criterio(?: de (?:éxito|exito|conformidad))?|sc)\s*[:#]?\s*(\d+\.\d+\.\d+)(?![\w.])/i.exec(topic) : null
     const editionOnly = criterion ? topic.replace(criterion[0], '') : topic
     const unversionedTopic = wcagRelease ? editionOnly.replace(wcagRelease[0], 'WCAG') : editionOnly
-    if ((!words.length && !criterion) || versioned.test(unversionedTopic) || /\bwcag\s*\d+/i.test(unversionedTopic)) return []
+    if ((!words.length && !criterion) || (!appleEdition && versioned.test(unversionedTopic)) || appleEdition?.ambiguous || /\bwcag\s*\d+/i.test(unversionedTopic)) return []
     const selected = catalogs.filter(catalog => {
       const host = new URL(catalog.index).hostname
       if (catalog.format === 'swift-book' && swiftHomonym(topic)) return false
       if (catalog.format === 'mdn' && /\bES(?:[3-9]|20\d{2})\b/i.test(topic)) return false
       if ((catalog.format === 'sphinx' || catalog.format === 'mdn') && symbolHomonym(topic)) return false
+      if (appleEdition && catalog.apple !== appleEdition.guide) return false
+      if (platform && catalog.apple && catalog.apple !== platform) return false
       if (criterion && !catalog.wcagEdition) return false
       if (wcagRelease && catalog.wcagEdition !== wcagRelease[1]) return false
       if (catalog.wcagEdition && catalog.wcagEdition !== (wcagRelease?.[1] ?? '2.2')) return false
       return (!catalog.lang || catalog.lang === lang) && scope.accept(catalog.index) && acceptUrl(catalog.index) &&
-        (catalog.brand.test(topic) || scope.domains.some(d => withinDomain(host,d)))
+        (!!appleEdition || catalog.brand.test(topic) || scope.domains.some(d => withinDomain(host,d)))
     }).slice(0,2)
     const answers = await Promise.allSettled(selected.map(async catalog => {
       const accept = (url: string) => scope.accept(url) && acceptUrl(url)
@@ -236,6 +375,30 @@ export class OfficialDocs {
         }
         const rows = await this.rows({...catalog, index: fallback, format: undefined, bytes: maximumBytes}, signal)
         return ranked(words, catalog, rows).filter(hit => accept(hit.url))
+      }
+      if (catalog.apple) {
+        // The versioned welcome page also contains its edition's index; two bounded requests suffice.
+        const budget = AbortSignal.any([signal, AbortSignal.timeout(2_500)])
+        const index = appleEdition ? catalog.editionSelector! : catalog.index
+        if (!accept(index)) return []
+        const rows = await this.rows({...catalog,index}, budget)
+        const withinSafari = catalog.apple === 'ipad' && /\bsafari(?=\b|\d)/i.test(topic)
+        const pages = (rows: Entry[]) => {
+          const eligible = rows.filter(row => !row.editionIndex && accept(row.url) && (!appleEdition || matchesAppleGuideEdition(row.url, appleEdition)))
+          if (!withinSafari) return ranked(words, catalog, eligible)
+          // Titles in this edition may name only the action and browser data. A chapter about
+          // hiding distractions while browsing cannot answer a request to clear that data.
+          const action = /^(?:clear|erase|delete|remove|borrar|borra|eliminar|elimina)$/
+          const clearing = words.some(word => action.test(word))
+          const normalized = (w: string) => action.test(w) ? 'clear' : w
+          const safariRows = eligible.filter(row => row.safariSection && (!clearing || row.label.some(word => action.test(word))))
+            .map(row => ({...row,label:[...row.label.map(normalized),'safari']}))
+          return ranked([...words.map(normalized),'safari'], catalog, safariRows)
+        }
+        const hits = pages(rows)
+        if (!appleEdition || hits.length) return hits
+        const alternate = rows.find(row => row.editionIndex && accept(row.url) && matchesAppleGuideEdition(row.url, appleEdition))
+        return alternate ? pages(await this.rows({...catalog, index: alternate.url}, budget)) : []
       }
       const rows = await this.rows(catalog,signal)
       const swift = catalog.format === 'swift-book'

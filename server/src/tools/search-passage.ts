@@ -12,9 +12,9 @@ export function matchedPassageTerms(query: string, text: string): Set<string> {
 }
 
 /** Keep the printed excerpt contiguous. Score short stretches of prose and center the reading around the best one. */
-export function searchPassage(text: string, query: string, limit: number): string {
+export function searchPassage(text: string, query: string, limit: number, chapterTitle?: string): string {
   if (text.length <= limit) return text
-  const terms = queryTerms(query)
+  let terms = queryTerms(query)
   if (!terms.length) return text.slice(0, limit - 1) + '…'
 
   // Preserve original offsets. Removing links per window would allow the tail of a long URL to count as prose.
@@ -22,6 +22,13 @@ export function searchPassage(text: string, query: string, limit: number): strin
     const visible = label && !/^https?:\/\//i.test(label) ? ' ' + label : ''
     return visible.padEnd(match.length, ' ')
   })
+  // Once the chapter is known, use its distinguishing question terms to locate the answer inside it.
+  if (chapterTitle) {
+    const titleWords = new Set(words(chapterTitle))
+    const bodyWords = new Set(words(masked))
+    const detail = terms.filter(word => !titleWords.has(word) && bodyWords.has(word))
+    if (detail.length) terms = detail
+  }
   let high = 0
   let center = 0
   for (const sentence of masked.matchAll(/[^\n.!?]+[.!?]*/g)) {

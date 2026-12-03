@@ -271,3 +271,17 @@ test('an interrupted reading resumes the pending source with the previous passag
   assert.match(after.content,/Investigación parcial/)
   assert.ok(after.content.includes('East receipt') && after.content.includes('West receipt'))
 })
+
+test('un enlace de buscador a una guía, incluso con tracking o una redirección, debe demostrar capítulo y edición', async t => {
+  const archived = 'https://support.apple.com/guide/ipad/medir-ipad123a/18/ipados/18'
+  const unverified = article('An unrelated unverified chapter')
+  const redirect = manual + '/apple-book'
+  const { reads } = providers(t, [archived + '/?utm_medium=book', redirect, archived + '?version=2'], {
+    [archived]: unverified, [redirect]: { to: archived }, [archived + '?version=2']: unverified,
+  })
+  const result = await deepRead(2, ['handbook.example', 'support.apple.com'])
+  assert(reads.includes(archived))
+  assert(reads.includes(redirect))
+  assert(!reads.some(url => url.includes('?')))
+  assert.doesNotMatch(result.content, /Lectura profunda|unrelated unverified chapter/i)
+})

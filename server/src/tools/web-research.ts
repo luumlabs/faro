@@ -15,6 +15,7 @@ import { truncate } from '../util.ts'
 import { SearchHttpError, withinBudget } from './search-budget.ts'
 import { readSwiftChapter, swiftRenderUrl } from './swift-docc.ts'
 import { officialDocs } from './official-docs.ts'
+import { appleGuidePassage, appleGuideTarget, isAppleGuide } from './apple-guide.ts'
 import { matchesDomains, searchDomainScope } from './search-domains.ts'
 export { cleanDomainFilter } from './search-domains.ts'
 import { searchPassage } from './search-passage.ts'
@@ -1291,13 +1292,21 @@ async function readSearchPage(hit: SearchHit, query: string, chars: number, acce
   try {
     // The public Swift book's HTML is a JavaScript shell. Its corresponding DocC render node contains the prose.
     if (swiftRenderUrl(hit.url)) return await readSwiftChapter(hit.url,query,chars,accept,signal)
-    const { res, body, url } = await safeFetch(hit.url, {
+    const manual = isAppleGuide(hit.url)
+    const target = manual ? appleGuideTarget(hit.url, query, hit.source) : undefined
+    if (manual && !target) return
+    const allowed = target ? (url: string) => accept(url) && target.accepts(url) : accept
+    const { res, body, url } = await safeFetch(target?.url ?? hit.url, {
       headers: { 'user-agent': BROWSER_UA, accept: 'text/html,application/json,text/plain;q=0.9,*/*;q=0.5' },
       signal,
-    }, 1_500_000, accept)
+    }, 1_500_000, allowed)
     requireSearchResponse(res)
     const type = (res.headers.get('content-type') ?? '').toLowerCase()
     if (!type.includes('html') && !type.includes('text/') && !type.includes('json')) return
+    if (target || isAppleGuide(url)) {
+      const finalTarget = target ?? appleGuideTarget(url, query, 'redirect')
+      return finalTarget && type.includes('html') ? appleGuidePassage(body, url, finalTarget, query, chars) : undefined
+    }
     if (type.includes('html') && new URL(hit.url).hash) {
       const fragment = htmlFragmentPassage(body, hit.url, url, query, chars)
       if (fragment) return { ...fragment, title: hit.title }

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { OfficialDocs } from '../src/tools/official-docs.ts'
+import { appleGuideEdition, appleGuidePage, matchesAppleGuideEdition, OfficialDocs } from '../src/tools/official-docs.ts'
 import type { safeFetch } from '../src/tools/netguard.ts'
 
 const pass = () => true
@@ -32,7 +32,7 @@ test('verified links only, distinct canonical documents, bounded fixed request a
   assert.deepEqual(hits.map(h=>h.url),['https://git-scm.com/docs/git-worktree#overview'])
   assert.deepEqual(hits.map(h=>h.source),['official-docs:git'])
   assert.deepEqual(calls,['https://git-scm.com/docs'])
-  for (const q of ['Git recipes for carrots','Git documentation','Python 3.11 pathlib','Git 2.4 worktree','Python versión 3.8 pathlib','Python version 3.8 pathlib','iPadOS 17 keyboard shortcuts','r/git worktree','Git bisect site:elsewhere.example','Git bisect -site:git-scm.com']) {
+  for (const q of ['Git recipes for carrots','Git documentation','Python 3.11 pathlib','Git 2.4 worktree','Python versión 3.8 pathlib','Python version 3.8 pathlib','r/git worktree','Git bisect site:elsewhere.example','Git bisect -site:git-scm.com']) {
     assert.deepEqual(await source.search(q,pass,[],active()),[])
   }
   assert.deepEqual(calls,['https://git-scm.com/docs'])
@@ -149,4 +149,125 @@ test('the iPad multitasking index distinguishes simultaneous windows from pictur
   })
   const hits = await source.search('iPad cómo usar dos apps con multitarea', pass, [], active(), 'es')
   assert.deepEqual(hits.map(row => row.url), ['https://support.apple.com/es-es/guide/ipad/ipad001/27/ipados/27'])
+})
+
+test('Apple selects only a published edition of the same language, book and operating system', async () => {
+  const home='https://support.apple.com/es-es/guide/ipad/welcome/ipados'
+  const old='https://support.apple.com/es-es/guide/ipad/welcome/18.0/ipados/18.0'
+  const chapter='https://support.apple.com/es-es/guide/ipad/ipadarticle/18.0/ipados/18.0'
+  const unrelated='https://support.apple.com/es-es/guide/ipad/ipadother/27/ipados/27'
+  const get = (url:string)=> {
+    return url===home ? `<main><a href="${unrelated}">Dos apps en ventanas</a>
+      <option data-direct-url="${old.replace('18.0','17.0')}">Otra</option>
+      <select id="version-dropdown">
+        <option data-direct-url="https://example.org/guide/ipad/welcome/18/ipados/18">No</option>
+        <option data-direct-url="${old.replace('/es-es/','/')}">English</option>
+        <option data-direct-url="${old.replace('/welcome/','/article/')}">Artículo</option>
+        <option data-direct-url="${old.replace('ipados/18.0','ipados/18.0?tracking=hello')}">Consulta</option>
+        <option data-direct-url="${old}">iPadOS 18</option>
+      </select></main>` : `<main><a href="${chapter}">Abrir dos apps en Split View</a>
+       <a href="${chapter.replace('/es-es/','/')}">Abrir dos apps en Split View</a>
+       <a href="${unrelated}">Dos apps en ventanas</a></main>`
+  }
+  const calls:string[]=[]
+  const docs = new OfficialDocs(async url=>{calls.push(url);return response(url,get(url))})
+  const q='iPadOS versión 18 cómo abrir dos apps en Split View ejemplo privado'
+  assert.deepEqual((await docs.search(q,pass,[],active(),'es')).map(h=>h.url),[chapter])
+  assert.deepEqual((await docs.search(q.replace('iPadOS versión 18','iPadOS18'),pass,[],active(),'es')).map(h=>h.url),[chapter])
+  assert.deepEqual(await docs.search(q+' -site:support.apple.com',pass,[],active(),'es'),[])
+  assert.deepEqual(await docs.search(q,url=>url!==old,[],active(),'es'),[])
+  assert.deepEqual(await docs.search(q.replace('versión 18','17'),pass,[],active(),'es'),[])
+  assert.deepEqual(await docs.search(q.replace('versión 18','18.2'),pass,[],active(),'es'),[])
+  assert.deepEqual((await docs.search(q,pass,[],active(),'es')).map(h=>h.url),[chapter])
+  assert.deepEqual(calls,[home,old])
+})
+
+test('a Safari edition and macOS select separate components, and a normal index keeps the exact URL Apple supplied', async () => {
+  const base='https://support.apple.com/guide/safari/'
+  const path='clear-history-test123'
+  const calls:string[]=[]
+  const docs=new OfficialDocs(async url=>{
+    calls.push(url)
+    const actual=base+path+'/27.0/mac/27'
+    if(url.endsWith('/toc/mac')) return response(url,`<a href="${actual}">Clear browsing history</a><a href="${base}other-test456/mac">Pin websites</a>`)
+    if(url.endsWith('welcome/mac')) return response(url,`<select id="version-dropdown"><option data-direct-url="${base}welcome/18.0/mac/13.0">macOS 13</option></select><a href="${actual}">Clear browsing history</a>`)
+    return response(url,`<a href="${base+path}/18/mac/13">Clear browsing history</a><a href="${actual}">Clear browsing history</a>`)
+  })
+  const search=async(q:string)=>(await docs.search(q,pass,[],active())).map(h=>h.url)
+  assert.deepEqual(await search('Safari clear browsing history'),[base+path+'/27.0/mac/27'])
+  assert.deepEqual(await search('Safari pin websites'),[base+'other-test456/mac'])
+  assert.deepEqual(await search('Safari 18 clear browsing history on macOS 13'),[base+path+'/18/mac/13'])
+  assert.deepEqual(await search('Safari 18 clear browsing history on macOS 15'),[])
+  assert.deepEqual(await search('Safari 18 and 19 clear browsing history'),[])
+  assert.deepEqual(calls,[base+'toc/mac',base+'welcome/mac',base+'welcome/18.0/mac/13.0'])
+  assert.ok(matchesAppleGuideEdition(base+path+'/18.0/mac/13.0',appleGuideEdition('Safari 18 history')!))
+  assert.equal(matchesAppleGuideEdition(base+path+'/mac',appleGuideEdition('Safari 18 history')!),false)
+  for (const q of ['iPadOS18 Split View','iPad OS (18) Split View','iPadOS versión 18.0 Split View']) {
+    const requested = appleGuideEdition(q)
+    assert.ok(requested)
+    assert.ok(matchesAppleGuideEdition('https://support.apple.com/guide/ipad/chap1/18.0/ipados/18',requested))
+  }
+})
+
+
+test('Safari in iPadOS uses the language-specific iPad manual; app and platform edition conflicts stay empty', async () => {
+  const calls: string[] = []
+  const docs = new OfficialDocs(async url => {
+    calls.push(url)
+    const prefix = url.includes('/es-es/') ? '/es-es' : ''
+    const title = prefix ? 'Borrar la caché y las cookies' : 'Clear your cache and cookies'
+    const unrelated = prefix ? 'Borrar el historial de ubicaciones' : 'Clear location history'
+    const path = prefix + '/guide/ipad/history-ipad123/18.0/ipados/18'
+    const other = (prefix ? '/es-mx' : '/en-ie') + '/guide/ipad/foreign-ipad456/18.0/ipados/18'
+    if (url.endsWith('/welcome/ipados')) return response(url,
+      `<select id="version-dropdown"><option data-direct-url="${prefix || '/en-ie'}/guide/ipad/welcome/18/ipados/18?token=denied">Other</option>
+      <option data-direct-url="${prefix}/guide/ipad/welcome/18/ipados/18?utm_source=fixture">For iPadOS 18</option></select>`)
+    return response(url,`<a href="${prefix}/guide/ipad/places-ipad999/18.0/ipados/18">${unrelated}</a>
+      <button aria-controls="safari-node"><span>Safari</span></button><ul id="safari-node"><li><a href="${other}">${title}</a></li>
+      <li><a href="${prefix}/guide/ipad/hidden-ipad567/18.0/ipados/18">Hide distractions when browsing</a></li>
+      <li><a href="${path}/?utm_medium=fixture">${title}</a></li></ul>
+      <ul><li><a href="${prefix}/guide/ipad/other-ipad777/18.0/ipados/18">${unrelated}</a></li></ul>`)
+  })
+  for (const [lang, text] of [['en','Clear Safari browsing history on iPadOS 18'],['es','Borrar el historial de navegación de Safari en iPadOS 18']] as const) {
+    assert.deepEqual(appleGuideEdition(text),{guide:'ipad',platform:'18'})
+    const prefix = 'https://support.apple.com' + (lang==='es' ? '/es-es' : '')
+    const hits=await docs.search(text,pass,[],active(),lang)
+    assert.deepEqual(hits.map(h=>h.url),[prefix+'/guide/ipad/history-ipad123/18.0/ipados/18/'])
+  }
+  assert.ok(calls.every(url => !url.includes('?') && !url.includes('es-mx') && !url.includes('en-ie')))
+  const count = calls.length
+  for (const text of ['Safari 18 / iPadOS 18 history','Safari para Mac y iPadOS 18 historial','Safari history in iPadOS 17 and iPadOS 18']) {
+    assert.equal(appleGuideEdition(text)?.ambiguous,true)
+    assert.deepEqual(await docs.search(text,pass,[],active()),[])
+  }
+  assert.equal(calls.length,count)
+})
+
+test('Apple route identity preserves regional locale and edition through slash and campaign variants', () => {
+  const path='/guide/safari/history-sfri123/18.0/mac/13.0'
+  const origin='https://support.apple.com'
+  const neutral=appleGuidePage(origin+path)
+  assert.ok(neutral)
+  assert.equal(neutral.locale,'en-us')
+  assert.deepEqual(appleGuidePage(origin+'/en-us'+path+'/?utm_source=test#history'),neutral)
+  assert.deepEqual(appleGuidePage(origin+'/es-mx'+path+'/?utm_campaign=test'),{...neutral,lang:'es',locale:'es-mx'})
+  assert.deepEqual(appleGuidePage(origin+'/en-ie'+path),{...neutral,locale:'en-ie'})
+  for (const suffix of ['?ref=unmapped','?utm_source=ok&version=27','?locale=es-es','?token=private','?utm=unknown']) {
+    assert.equal(appleGuidePage(origin+path+suffix),undefined)
+  }
+})
+
+test('unversioned Safari respects whether iPad, Mac, or both platforms were named',async () => {
+  const calls:string[]=[]
+  const docs = new OfficialDocs(async url=>{
+    calls.push(url)
+    const ipad=url.includes('/ipad/')
+    const href=ipad ? '/guide/ipad/cookies-ipad999/27/ipados/27' : '/guide/safari/clear-sfri999/27/mac/27'
+    return response(url,`<button aria-controls="browser-list">Safari</button><ul id="browser-list"><li><a href="${href}">${ipad ? 'Clear cache and cookies' : 'Clear your browsing history'}</a></li></ul>`)
+  })
+  const find=async(text:string)=>(await docs.search(text,pass,[],active())).map(h=>new URL(h.url).pathname.split('/')[2])
+  assert.deepEqual(await find('Clear Safari browsing history on iPad'),['ipad'])
+  assert.deepEqual(calls,['https://support.apple.com/guide/ipad/toc/ipados'])
+  assert.deepEqual(await find('Clear Safari browsing history on Mac'),['safari'])
+  assert.deepEqual(await find('Clear Safari browsing history on Mac and iPad'),['ipad','safari'])
 })

@@ -56,6 +56,11 @@ Una casilla marcada significa que existe la prueba indicada. Para cada cambio, r
 
 - [ ] B7. Corregir los fallos observados en B6, uno por vez.
   - [ ] B7.1. Recuperar el procedimiento oficial de Safari y el de ventanas en iPad ante las dos guías fallidas. Probar idioma, edición pedida, URL final y texto leído desde el chat.
+    - [x] Repetir las dos solicitudes y contrastar las direcciones con los documentos publicados por Apple. Las rutas con edición volvieron a responder después de los 404. La lectura del iPad seguía mezclando el índice de más de 100.000 caracteres con el capítulo.
+    - [x] Fijar los criterios antes de cambiar la lectura. Cubren historial en Safari, dos ventanas en iPad, atajos para avanzar y retroceder de pestaña, Split View en iPadOS 18 y exclusión completa de Apple.
+    - [x] El catálogo sigue el selector oficial de Apple. Un juez verificó en español e inglés que Safari en iPad devuelve el capítulo del iPad, con y sin versión. La misma consulta para Mac conserva el manual de Safari del Mac.
+    - [x] El lector recuperó cinco páginas oficiales guardadas. El juez verificó las etiquetas de botones, los atajos, la región y la edición. El motor descartó menús ocultos y capítulos equivocados, incluso tras redirecciones o con enlaces de seguimiento.
+    - [ ] Repetir las cinco consultas desde el chat del servidor firmado, contrastar el recibo con lo que recibe el modelo, revisar la privacidad del cambio e integrar la revisión que pasó las pruebas.
   - [ ] B7.2. Encontrar el manual oficial de Swift desde el modo local con los proveedores que admite esa configuración. Comparar la lectura con el chat ordinario y revisar las solicitudes salientes.
   - [ ] B7.3. Mejorar el descubrimiento de hilos en las tres comunidades fallidas. Identificar los resultados de archivo y las publicaciones retiradas, respetar las cuotas y comprobar qué experiencias siguen siendo verificables en su fuente.
   - [ ] B7.4. Comprobar dónde se pierde la fuente primaria de Artemis en la consulta de noticias. Medir fecha, pertinencia y cobertura en otras noticias antes de cerrar la búsqueda avanzada.
