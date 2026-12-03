@@ -851,10 +851,13 @@ export async function runRedditResearch(opts: RedditSearchOptions): Promise<Redd
     ...(explicitSubs.length && action !== 'subreddit' ? [explicitSubs.map((s) => `r/${s}`).join(', ')] : []),
     `orden: ${sort}`,
     ...(time !== 'all' ? [`ventana: ${time}`] : []),
-    `${finalPosts.length} hilos`,
+    `${finalPosts.length} ${finalPosts.length === 1 ? 'hilo' : 'hilos'}`,
   ]
   const limited = Boolean(archiveUnavailable || indexUnavailable || opts.signal?.aborted)
-  const note = limited ? 'La consulta quedó incompleta. Se muestran las fuentes recuperadas.' : ''
+  let note = ''
+  if (archiveLimited) note = 'Arctic Shift limitó la consulta. Se muestran los datos recuperados antes del límite.'
+  else if (archiveUnavailable || opts.signal?.aborted) note = 'La consulta de Reddit quedó incompleta. Se muestran los datos recuperados.'
+  else if (indexUnavailable) note = 'El índice externo no pudo completar la búsqueda de Reddit.'
   const md = [headerParts.join(' · '), note, ...finalPosts.map((p) => formatPostLine(p, true))].join('\n')
   return {
     action,
@@ -864,6 +867,7 @@ export async function runRedditResearch(opts: RedditSearchOptions): Promise<Redd
     urls: finalPosts.map((p) => p.url),
     sourcesUsed: [...new Set(finalPosts.map(p => records.get(p.id)!.source))],
     limited,
+    ...(note ? {note} : {}),
     markdown: truncate(md, 16_000),
   }
 }

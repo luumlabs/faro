@@ -1693,6 +1693,7 @@ export async function runWebResearch(
 
   let redditStatus: SearchOutcome['redditStatus'] = allowReddit ? 'unavailable' : 'excluded'
   let redditNote = ''
+  let partialRedditNote = ''
   const namedCommunity = focus === 'community' && redditCommunities.length > 0
   if (allowReddit && allQueries.length) {
     const redditMs = scale === 'quick' ? 1_800 : scale === 'standard' ? 3_000 : 6_000
@@ -1700,7 +1701,8 @@ export async function runWebResearch(
     jobs.push(getReddit(signal, focus === 'community' ? 8 : 4, true).then((result) => {
       redditStatus = result.posts.length ? 'matched' : result.limited ? 'unavailable' : 'empty'
       if (result.posts.length) lists.push(result.posts.map(redditHit))
-      else redditNote = result.markdown
+      redditNote = result.posts.length ? '' : result.markdown
+      partialRedditNote = result.note ?? ''
     }))
   }
 
@@ -1758,9 +1760,10 @@ export async function runWebResearch(
   ctx.signal?.throwIfAborted()
 
   const sections: string[] = []
-  const metaHeader = `[escala: ${scale} · foco: ${focus}${recency !== 'any' ? ` · ventana: ${recency}` : ''} · fuentes: ${[...evidenceProviders].join(', ') || 'web'} · ${ranked.length} resultados]`
+  const metaHeader = `[escala: ${scale} · foco: ${focus}${recency !== 'any' ? ` · ventana: ${recency}` : ''} · fuentes: ${[...evidenceProviders].join(', ') || 'web'} · ${ranked.length} ${ranked.length === 1 ? 'resultado' : 'resultados'}]`
   sections.push(metaHeader)
-  if (redditStatus === 'unavailable') sections.push('La consulta complementaria a Reddit no produjo evidencia antes del cierre.')
+  if (partialRedditNote && ranked.some(h => h.redditEvidence)) sections.push(partialRedditNote)
+  else if (redditStatus === 'unavailable') sections.push('La consulta complementaria a Reddit no produjo evidencia antes del cierre.')
 
 
   if (synthesis) {

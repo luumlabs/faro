@@ -188,3 +188,27 @@ test('ordinary community search cannot restore a rejected archive hit through a 
   assert.deepEqual(result.urls, [])
   assert.notEqual(result.redditStatus, 'matched')
 })
+
+test('community search keeps a title when its follow-up is throttled and tells the model why the reading is partial', async t => {
+  quiet(t)
+  const rows = Array.from({length: 50}, (_, i) => ({
+    id: (2_000_000 + i).toString(36), subreddit: 'notebooks',
+    title: i === 0 ? 'Sync with iPhone' : 'Paper size', created_utc: twoDaysAgo,
+  }))
+  t.mock.method(globalThis, 'fetch', async (input: unknown) => {
+    const url = new URL(String(input))
+    if (url.pathname === '/api/posts/search') return url.searchParams.has('query')
+      ? new Response('Timeout. Maybe slow down a bit', {status: 422})
+      : Response.json({data: rows})
+    if (url.hostname === 'html.duckduckgo.com') return new Response('No results')
+    if (url.hostname === 'news.google.com') return new Response('<rss><channel></channel></rss>')
+    if (url.hostname === 'dev.to') return Response.json([])
+    return Response.json({hits: []})
+  })
+  const result = await runWebResearch({query: 'r/notebooks sincronización iPhone experiencias', lang: 'es', focus: 'community', extractTop: 0})
+  assert.equal(result.redditStatus, 'matched')
+  assert.equal(result.hits.length, 1)
+  assert.match(result.content, /1 resultado\]/)
+  assert.match(result.content, /ficha de la publicación/)
+  assert.match(result.content, /Arctic Shift limitó la consulta/)
+})
