@@ -43,17 +43,19 @@ export interface RouteOptions {
   nowMs?: number
 }
 
-const REFOCUS = /^(?:(?:no|perdon|sorry)[,;:.\s]+)?(?:me refiero (?:a|al)|hablaba (?:de|del)|volvamos (?:a|al)|retomemos|lo (?:de|del)|queria decir|estoy hablando (?:de|del)|i meant|i mean|back to|let.s return to)\s+/i
+const REFOCUS = /^(?:(?:no|perdon|sorry)[,;:.\s]+)?(?:me (?:refiero|referia) (?:a|al)|hablaba (?:de|del)|volvamos (?:a|al)|retomemos|lo (?:de|del)|queria decir|estoy hablando (?:de|del)|i meant|i mean|back to|let.s return to)\s+/i
 
 // Keep punctuation for negation: «no me refiero» rejects a topic; «no, me refiero» names one.
-function correctedTopic(text: string): string | null | undefined {
+export function correctedTopic(text: string): string | null | undefined {
   const folded = text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[’‘]/g, "'")
   if (/^(?:no\s+(?:me (?:refiero|referia)|hablaba)|i (?:do not|don't|did not|didn't) mean)\b/.test(folded)) {
-    const alternative = folded.match(/(?:\bsino\s+(?:a(?:l| la)?\s+)?|[,;]\s*(?:me refiero (?:a|al)|(?:but )?i (?:mean|meant))\s+)(.+)$/)
+    const alternative = folded.match(/(?:\bsino\s+(?:a(?:l| la)?\s+)?|[,;]\s*(?:me (?:refiero|referia) (?:a|al)|(?:but )?i (?:mean|meant))\s+)(.+)$/)
     return alternative ? normalize(alternative[1]!) : null
   }
   const normalized = normalize(text)
-  return REFOCUS.test(normalized) ? normalized.replace(REFOCUS, '') : undefined
+  if (!REFOCUS.test(normalized)) return
+  const topic = normalized.replace(REFOCUS, '')
+  return topic.split(/\b(?:no (?:al|a la|a los|a las|el|la|los|las|del|de la)|not (?:the|that|for))\b/)[0]!.trim()
 }
 
 const DIGRESSION = /\b(?:solo (?:era|es|fue) (?:un ejemplo|una comparacion)|(?:era|es) solo (?:un ejemplo|una comparacion)|sin cambiar de tema|no cambiemos de tema|just an example|only an example|stay on (?:this|the) topic|never mind)\b/

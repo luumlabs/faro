@@ -292,6 +292,9 @@ test('two immediate corrections can revisit different topics, a missing topic fo
     assert.equal(changed.branchId, garden)
     assert.deepEqual(changed.bridgeIds, [])
     assert.equal((await route(garden, 'No, me refiero al taller de cerámica')).branchId, pottery)
+    assert.equal((await route(pottery, 'No, me refería al huerto de azotea')).branchId, garden)
+    assert.equal((await route(garden, 'Me refería al taller de cerámica, no al huerto de azotea')).branchId, pottery)
+    assert.equal((await route(pottery, 'No me refería al huerto de azotea')).branchId, pottery)
     const missingText = 'Me refiero al plano de la librería del pasillo'
     const firstLook = await route(pottery, missingText)
     assert.equal(firstLook.hint, 'new')

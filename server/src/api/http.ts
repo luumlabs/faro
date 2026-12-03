@@ -42,7 +42,7 @@ import { MCP_CATALOG, fromCatalog, localizedEntry } from '../services/mcp-catalo
 import { protonRoutes } from '../services/proton-setup.ts'
 import { cancelProviderKey, keyHasCredentialBeside, keyWrittenInChat, providerKeyRequest, saveProviderKey } from '../services/provider-key.ts'
 import { readerRoutes } from './reader.ts'
-import { acceptAssignment, resolveTaskAdjustment, sameChoiceScope, storedTaskChoice, unavailableTaskChoice, visibleTaskTitle, type TaskReference } from '../services/task-followup.ts'
+import { confirmedTaskLabel, acceptAssignment, resolveTaskAdjustment, sameChoiceScope, storedTaskChoice, unavailableTaskChoice, visibleTaskTitle, type TaskReference } from '../services/task-followup.ts'
 import { readRefs } from '../services/refs.ts'
 import { moneyRoutes } from './money.ts'
 import { agentRoutes } from './agents.ts'
@@ -773,7 +773,8 @@ export function createApi(app: App, auth: Auth, network: { get(): unknown; set(v
                 AND c.bank<=origin.bank AND t.bank<=origin.bank
                 AND (? IS NULL OR (c.bank=0 AND t.bank=0 AND c.tainted=? AND t.tainted=c.tainted))`, current, stored.task_id, main.id, cid, stored.pickOrigin, stored.pickTaint)
             if (!task || !visibleTaskTitle(app,task.title,task.created_at)) return unavailableTaskChoice()
-            return { ...taskResult({ id: stored.task_id, conversationId: cid, title: task.title }, stored.source), ...app.runtime.accepted(cid, requestId), queued: !!stored.queued, duplicate: true }
+            const title = stored.pickOrigin ? confirmedTaskLabel(app, main.id, stored.pickOrigin, stored.task_id, task.title, text) : task.title
+            return { ...taskResult({ id: stored.task_id, conversationId: cid, title }, stored.source), ...app.runtime.accepted(cid, requestId), queued: !!stored.queued, duplicate: true }
           }
           if (choosing) return unavailableTaskChoice()
           return { ...app.runtime.accepted(cid, requestId), conversationId: cid, duplicate: true, branch: app.branches.getBranch(cid),

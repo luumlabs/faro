@@ -1049,3 +1049,69 @@ test('a queued adjustment stays in the same scheduled task room and only an expl
     } finally { release(); await h.cleanup() }
   }
 })
+
+test('a clarification can select a sibling by its subject, preserve the last choice and keep an unrelated new subject in chat', async t => {
+  const h = await boot()
+  try {
+    t.mock.method(h.app, 'runTaskNow', () => {})
+    const send = (text: string, key = rid()) => h.call('POST', '/api/faro/messages', { text, requestId: key, trunk: true, useModel: false })
+    const a = (await send('Prepara en segundo plano el catálogo de pigmentos del taller.')).json.task
+    const b = (await send('Prepara en segundo plano el catálogo de pigmentos del museo.')).json.task
+    const note = 'Añade también una tabla.'
+    const offered = (await send(note)).json.taskChoice
+    assert.deepEqual(new Set(offered.options.map((o: any) => o.id)), new Set([a.id,b.id]))
+    assert.equal((await h.call('POST','/api/faro/task-choice',{trunk:true,text:note,taskChoiceId:b.id,requestId:offered.requestId})).json.task.id,b.id)
+    const amount = 'Cambia el peso del azul a doce gramos en el catálogo del museo.'
+    const request = rid()
+    assert.equal((await send(amount,request)).json.task.id,b.id)
+    assert.equal((await send(amount,request)).json.duplicate,true)
+    assert.equal((await send('Me refería al catálogo del taller, no al del museo.')).json.task.id,a.id)
+    assert.equal((await send('I meant that report should have compact headings.')).json.task.id,a.id)
+    const unknown = (await send('O sea, quiero hablar de la lluvia del fin de semana.')).json
+    assert.equal(unknown.task,undefined)
+    assert.equal(unknown.taskChoice,undefined)
+    assert.equal(h.app.conversations.messages(b.conversationId).filter(m => m.content === amount).length,1)
+    assert.ok(!h.app.conversations.messages(a.conversationId).some(m => m.content === amount))
+  } finally { await h.cleanup() }
+})
+
+test('long assignments retain their distinguishing subject in the choice shown to the user', async t => {
+  const h = await boot()
+  try {
+    t.mock.method(h.app, 'runTaskNow', () => {})
+    const send = (text: string) => h.call('POST','/api/faro/messages',{trunk:true,text,requestId:rid(),useModel:false})
+    const first = (await send('Prepara en segundo plano el informe de los avances del proyecto de restauración de frescos barrocos.')).json.task
+    const second = (await send('Prepara en segundo plano el informe de los avances del proyecto de ampliación del telescopio lunar.')).json.task
+    const choices = (await send('Añade un resumen.')).json.taskChoice.options
+    assert.match(choices.find((o: any) => o.id === first.id).title,/frescos barrocos/)
+    assert.match(choices.find((o: any) => o.id === second.id).title,/telescopio lunar/)
+    assert.equal((await send('Corrige el informe del telescopio lunar con las nuevas medidas.')).json.task.id,second.id)
+  } finally { await h.cleanup() }
+})
+
+test('older homonymous jobs keep the distinguishing words of the saved brief, even in the middle of a long title', async t => {
+  const h = await boot()
+  try {
+    t.mock.method(h.app, 'runTaskNow', () => {})
+    const send = (text: string) => h.call('POST','/api/faro/messages',{trunk:true,text,requestId:rid(),useModel:false})
+    const common = 'Prepara en segundo plano el informe de los avances del proyecto de '
+    const ending = ' con una bibliografía comentada y una lista de los materiales utilizados en la última fase del estudio.'
+    const first = (await send(common + 'restauración de frescos barrocos' + ending)).json.task
+    const second = (await send(common + 'ampliación del telescopio lunar' + ending)).json.task
+    // The old version retained the full, separate user instructions, but the task table only kept six words.
+    h.app.db.run('UPDATE tasks SET title=? WHERE id IN (?,?)','Informe de los avances del proyecto',first.id,second.id)
+    const offered = (await send('Añade una tabla.')).json.taskChoice
+    const options = offered.options
+    assert.match(options.find((o: any) => o.id === first.id).title,/frescos/i)
+    assert.match(options.find((o: any) => o.id === second.id).title,/telescopio/i)
+    const selection = {trunk:true,text:'Añade una tabla.',taskChoiceId:first.id,requestId:offered.requestId}
+    const selected = (await h.call('POST','/api/faro/task-choice',selection)).json
+    assert.equal(selected.task.title, options.find((o: any) => o.id === first.id).title)
+    const replay = (await h.call('POST','/api/faro/task-choice',selection)).json
+    assert.equal(replay.task.title, selected.task.title)
+    const destination = await send('Me refería al informe del telescopio lunar, no al de los frescos.')
+    assert.match(destination.json.task.title, /telescopio/i)
+    assert.equal(destination.json.task.id,second.id)
+    assert.equal((await send('No me refería al telescopio lunar.')).json.task,undefined)
+  } finally { await h.cleanup() }
+})

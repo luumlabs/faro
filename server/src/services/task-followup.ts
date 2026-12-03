@@ -3,7 +3,7 @@ import { id, sha256, UserError } from '../util.ts'
 import type { App } from '../app.ts'
 import type { Db } from '../db.ts'
 import { safeTopicText, topicWords } from '../memory/branch-evidence.ts'
-import { deriveBranchTitle } from '../memory/branch-router.ts'
+import { clipTitle, correctedTopic } from '../memory/branch-router.ts'
 import { normalize } from '../memory/memory.ts'
 
 export interface TaskReference { id: string; title: string; conversationId: string }
@@ -38,11 +38,13 @@ export function storedTaskChoice(app: App, agentId: string, requestId: string): 
 // These amendments name only a format. A qualifier introducing a new subject (e.g. “a table for my
 // budget”), a second operation, or an external action needs the ordinary conversation's context.
 const presentationChange = /^(?:(?:por favor|please) )?(?:(?:(?:tambien )?(?:anade|agrega|incluye|incorpora)(?: tambien)? (?:un |una |el |la )?(?:tabla(?: comparativa)?|resumen(?: ejecutivo)?|grafico|lista de fuentes|lista de referencias|conclusion|cronograma)(?: tambien)?)|(?:(?:also )?(?:add|include)(?: also)? (?:a |an |the )?(?:table|comparison table|summary|executive summary|chart|source list|list of sources|references|conclusion|timeline)(?: too| as well)?))$/
+// A correction may refer back to the selected job without repeating its entire title.
+const reformulation = /^(?:(?:no|sorry|perdon) )?(?:me (?:refiero|referia) a(?:l| la| los| las)?|quise decir|queria decir|o sea|osea|en concreto|para aclarar|lo que (?:quise|queria) decir|i (?:mean|meant)|what i meant|to clarify|more specifically|specifically|(?:el|la) (?:de|del)|the one (?:about|for))\b/
 const recentAssignmentMs = 10 * 60_000
 
 /** The accepted instruction in its task room is the durable anchor. A newer visible conversation turn
  * ends this run of assignments, even when another device wrote it. A finished sibling is ambiguous. */
-function recentAssignments(app: App, agentId: string, origin: string): Set<string> {
+function recentAssignments(app: App, agentId: string, origin: string, includeEarlierChoices = false): Set<string> {
   const cutoff = new Date(Date.now() - recentAssignmentMs).toISOString()
   const rows = app.db.all<{ id: string; live: number; source: string }>(`
     SELECT t.id, (t.enabled=1 AND t.assignment_state='pending') AS live, m.source
@@ -66,12 +68,12 @@ function recentAssignments(app: App, agentId: string, origin: string): Set<strin
     if (!row.live) return new Set()
     anchors.add(row.id)
     // An accepted correction picked its own task. Earlier siblings were alternatives to that decision.
-    if (row.source === 'task-followup') break
+    if (row.source === 'task-followup' && !includeEarlierChoices) break
   }
   return anchors
 }
 
-function candidatesForAdjustment(app: App, agentId: string, source: string, text: string, implicit: boolean, pending?: StoredChoice): Candidate[] {
+function candidatesForAdjustment(app: App, agentId: string, source: string, text: string, implicit: boolean, pending?: StoredChoice, includeEarlierChoices = false): Candidate[] | undefined {
   if (text.length > 900) return []
   const words = normalize(text)
   if ((!implicit && !adjustment.test(words)) || authorization.test(words) || !safeTopicText(text)) return []
@@ -79,10 +81,10 @@ function candidatesForAdjustment(app: App, agentId: string, source: string, text
   const ids = [...new Set(text.match(/\btsk_[a-z0-9]+\b/gi) ?? [])]
   if (ids.length > 1) return []
   const anchors = implicit
-    ? (pending ? new Set<string>(JSON.parse(pending.offered_ids)) : recentAssignments(app, agentId, source))
+    ? (pending ? new Set<string>(JSON.parse(pending.offered_ids)) : recentAssignments(app, agentId, source, includeEarlierChoices))
     : undefined
   if (anchors && !anchors.size) return []
-  const q = new Set(topicWords(words))
+  const q = new Set(topicWords(positiveReference(words)))
   const statement = app.db.raw.prepare(`
     SELECT t.id, t.title, c.id AS conversationId, t.created_at AS createdAt, t.next_run_at AS nextRunAt,
       origin.tainted AS originTainted, (origin.bank=0 AND c.bank=0 AND t.bank=0 AND c.incognito=0 AND t.incognito=0 AND origin.tainted<=c.tainted) AS allowed,
@@ -96,15 +98,84 @@ function candidatesForAdjustment(app: App, agentId: string, source: string, text
   for (const row of statement.iterate(source, agentId, ids[0] ?? null, ids[0] ?? null)) {
     const t = row as unknown as Candidate
     if (anchors && !anchors.has(t.id)) continue
-    if (anchors && !t.sameScope) return []
+    if (anchors && !t.sameScope) return undefined
     const title = topicWords(t.title)
     if (!anchors && !ids.length && (title.length < 2 || !title.every(word => q.has(word)))) continue
-    if (!t.allowed || !visibleTaskTitle(app,t.title,t.createdAt) || app.branchRouter.hasPendingInteraction(t.conversationId)) return []
-    if (matches.length && (!t.sameScope || !matches[0]!.sameScope)) return []
+    if (!t.allowed || !visibleTaskTitle(app,t.title,t.createdAt) || app.branchRouter.hasPendingInteraction(t.conversationId)) return undefined
+    if (matches.length && (!t.sameScope || !matches[0]!.sameScope)) return undefined
     // Limit retained rows, but a private match anywhere in the index must still suppress the public chooser.
     if (matches.length <= maximumOptions) matches.push(t)
   }
   return matches.sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id))
+}
+
+// Words after “not the workshop” rule out a destination. They cannot identify the job to receive the note.
+function positiveReference(words: string) {
+  return words.split(/\b(?:no (?:al|a la|a los|a las|el|la|los|las|del|de la)|not (?:the|that|for))\b/)[0]!
+}
+
+/** These labels come from the original user message, never a model's task output. */
+function originalSubject(app: App, task: Candidate) {
+  const opening = app.db.get<{content: string}>(`SELECT content FROM messages WHERE conversation_id=? AND role='user'
+      AND source='task-assignment' AND hidden=0 AND json_extract(meta,'$.taskAssignment')=? ORDER BY seq LIMIT 1`, task.conversationId, task.id)
+  return opening && visibleTaskTitle(app, opening.content, task.createdAt) ? assignmentSubject(opening.content) : undefined
+}
+
+function distinguishTaskLabels(app: App, matches: Candidate[]) {
+  const labels = matches.map(t => t.title)
+  const colliding = matches.filter(t => labels.indexOf(t.title) !== labels.lastIndexOf(t.title))
+  const subjects = new Map(colliding.map(task => [task.id, originalSubject(app, task)]))
+  return matches.map(task => {
+    const subject = subjects.get(task.id)
+    if (!subject) return task
+    const label = boundedTitle(subject)
+    const others = colliding.filter(t => t.id !== task.id && t.title === task.title)
+      .map(t => subjects.get(t.id)).filter((s): s is string => !!s)
+    if (!others.some(s => boundedTitle(s) === label)) return { ...task, title: label }
+    // A difference can be buried between a common prefix and suffix. Show the words around it.
+    const shared = new Set(others.flatMap(s => topicWords(s)))
+    const words = subject.split(' ')
+    const at = words.findIndex(w => topicWords(w).some(term => !shared.has(term)))
+    if (at < 0) return task
+    const start = Math.max(0, at - 2)
+    return { ...task, title: clipTitle((start ? '… ' : '') + words.slice(start).join(' '), 80) }
+  })
+}
+
+export function confirmedTaskLabel(app: App, agentId: string, origin: string, taskId: string, currentTitle: string, requestText: string) {
+  // A replay must not expose a stale label after a privacy change, erasure, or a user's rename.
+  const peers = candidatesForAdjustment(app, agentId, origin, requestText, true, undefined, true)
+  if (!peers || peers.length > maximumOptions) return currentTitle
+  return distinguishTaskLabels(app, peers).find(t => t.id === taskId)?.title ?? currentTitle
+}
+
+function recentClarification(app: App, agentId: string, source: string, text: string, pending?: StoredChoice): Candidate[] | undefined {
+  const words = normalize(text)
+  const rephrased = reformulation.test(words)
+  if ((!rephrased && !adjustment.test(words)) || /[?¿]/.test(text)) return []
+  const candidates = candidatesForAdjustment(app, agentId, source, text, true, pending, true)
+  if (!candidates?.length || candidates.length > maximumOptions) return candidates
+  const matches = distinguishTaskLabels(app, candidates)
+  const explicit = correctedTopic(text)
+  if (explicit === null) return []
+  const question = new Set(topicWords(positiveReference(explicit ?? words)))
+  const topics = matches.map(task => {
+    const words = new Set(topicWords(task.title + ' ' + (originalSubject(app, task) ?? '')))
+    return { task, words, overlap: [...words].filter(w => question.has(w)) }
+  })
+  if (pending) return matches
+  const identified = topics.filter(entry => entry.overlap.length >= 2 &&
+    entry.overlap.some(w => w.length >= 4 && topics.every(other => other === entry || !other.words.has(w))))
+  if (identified.length === 1) return [identified[0]!.task]
+  const mentioned = topics.filter(entry => entry.overlap.some(w => w.length >= 4))
+  if (mentioned.length > 1) return mentioned.map(entry => entry.task)
+  if (!rephrased) return []
+  if (mentioned.length === 1) return [mentioned[0]!.task]
+  // A reformulation with no link to a job may be a new subject. A direct reference to
+  // “that task” may inherit the last selection, but mere recency cannot move other words.
+  if (!/\b(?:es[ea] (?:tarea|encargo|informe)|(?:la tarea|el encargo) anterior|(?:that|the previous) (?:task|assignment|report))\b/.test(words)) return []
+  const latest = recentAssignments(app, agentId, source)
+  return matches.filter(t => latest.has(t.id))
 }
 
 export function visibleTaskTitle(app: App, title: string, createdAt: string): boolean {
@@ -123,9 +194,20 @@ export function resolveTaskAdjustment(app: App, agentId: string, source: string,
   if (chosen && !pending) return unavailableTaskChoice()
   if (pending && (sha256(text) !== pending.text_digest || Date.parse(pending.created_at) < Date.now() - choiceLifetime)) return unavailableTaskChoice()
   if (pending && (!sameChoiceScope(app, agentId, pending.origin_id, source, pending.origin_tainted) || app.branchRouter.hasPendingInteraction(source))) return unavailableTaskChoice()
-  const implicit = presentationChange.test(normalize(text)) && !/[?¿]/.test(text)
+  let implicit = presentationChange.test(normalize(text)) && !/[?¿]/.test(text)
   if (implicit && !requestId) return
-  const matches = candidatesForAdjustment(app, agentId, pending?.origin_id ?? source, text, implicit, pending)
+  const origin = pending?.origin_id ?? source
+  let matches = candidatesForAdjustment(app, agentId, origin, text, implicit, pending)
+  // A protected matching task prevents the picker from revealing its public siblings.
+  if (!matches) { if (pending) return unavailableTaskChoice(); return }
+  if (requestId && !implicit && matches.length <= maximumOptions && (!matches.length || matches.length > 1)) {
+    const scoped = recentClarification(app, agentId, origin, text, pending)
+    if (!scoped) { if (pending) return unavailableTaskChoice(); return }
+    if (scoped.length) {
+      matches = scoped
+      implicit = true
+    }
+  }
   if (matches.length > maximumOptions) throw new UserError(say('basics.ambiguousTaskDraft'), 409, 'task_choice_ambiguous')
   const pick = (t: Candidate) => ({ task: { id: t.id, title: t.title, conversationId: t.conversationId },
     ...(implicit && !pending ? { inferredFrom: { id: source, tainted: t.originTainted } } : {}) })
@@ -133,7 +215,7 @@ export function resolveTaskAdjustment(app: App, agentId: string, source: string,
   const publicSet = matches.length > 0 && matches.every(t => t.sameScope)
   if (!publicSet) { if (pending) return unavailableTaskChoice(); return }
   const offered: string[] = pending ? JSON.parse(pending.offered_ids) : matches.map(t => t.id)
-  const eligible = matches.filter(t => offered.includes(t.id))
+  const eligible = distinguishTaskLabels(app, matches.filter(t => offered.includes(t.id)))
   if (chosen) {
     const selected = eligible.find(t => t.id === chosen)
     if (!selected) return unavailableTaskChoice()
@@ -193,7 +275,7 @@ function separateSubject(text: string): string | undefined {
   return subject
 }
 
-export function assignmentTitle(text: string): string | undefined {
+function assignmentSubject(text: string): string | undefined {
   if (text.length > 4000 || !safeTopicText(text)) return
   const words = normalize(text)
   if (authorization.test(words) || dated.test(words) || delay.test(words) || spokenTime.test(words) || clockDate.test(text) || dependent.test(words)) return
@@ -207,7 +289,20 @@ export function assignmentTitle(text: string): string | undefined {
   if ((!prefix && !workVerb.test(instruction)) || /\b(?:do not|dont|no quiero|no hagas|sin crear (?:una )?tarea)\b/.test(words)) return
   if (topicWords(job).length < 2) return
   const title = (implied ?? job).replace(/^(?:(?:por favor|please)[, ]+)?(?:investiga|investigate|research|prepara|prepare|revisa|review|analiza|analyze|compare|compara|redacta|draft)\s+(?:(?:un|una|el|la|the|a|an)\s+)?/iu, '').trim()
-  return deriveBranchTitle((title || job).replace(/^(?:los|las|el|la|the)\s+/iu, ''))
+  const subject = (title || job).replace(/^(?:los|las|el|la|the)\s+/iu, '').trim()
+  return subject.charAt(0).toUpperCase() + subject.slice(1)
+}
+
+function boundedTitle(label: string) {
+  if (label.length <= 80) return label
+  // Keep the distinguishing end of a long brief within the branch label's 80-character budget.
+  const end = label.slice(-42).replace(/^\S*\s+/, '')
+  return clipTitle(label, 78 - end.length) + ' ' + end
+}
+
+export function assignmentTitle(text: string): string | undefined {
+  const subject = assignmentSubject(text)
+  return subject ? boundedTitle(subject) : undefined
 }
 
 export function acceptAssignment(app: App, agentId: string, source: string, text: string, requestId: string) {
