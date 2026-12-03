@@ -161,6 +161,20 @@ async function main() {
     }
   }
   const snap = (a: Record<string, unknown> = { full: true }) => tool('browser_snapshot', a)
+  // The host page can be ready while Chromium is still attaching the second fixture frame.
+  // Start measuring the cursor or typing only after the frame control is present in the reading.
+  const openFrames = async (origin: string) => {
+    await open(`${origin}/frames`)
+    const deadline = Date.now() + 6000
+    let reading = await snap()
+    const ready = (text: string) => /f\d+:e\d+\] button "Dentro"/.test(text) && /f\d+:e\d+\] textbox "Titular/.test(text)
+    while (!ready(reading) && Date.now() < deadline) {
+      await sleep(50)
+      reading = await snap()
+    }
+    expect(ready(reading), 'la página de prueba no presentó los dos controles de sus marcos')
+    return reading
+  }
   /** The ref of the first element line matching `re` in a reading. */
   const ref = (text: string, re: RegExp) => {
     const line = text.split('\n').find((l) => re.test(l) && /\[(f\d+:)?e\d+\]/.test(l))
@@ -388,7 +402,8 @@ async function main() {
         const second=frames.find(f=>f.cursor?.sequence>first.cursor.sequence)
         expect(second?.cursor && (second.cursor.x!==first.cursor.x || second.cursor.y!==first.cursor.y),'el cursor no cambió entre controles')
         writeFileSync(join(dir,'cursor-stream.jpg'),Buffer.from(second.data,'base64'))
-        await open(`${H}/frames`);const framed=await snap();frames.length=0
+        const framed = await openFrames(H)
+        frames.length = 0
         await call('type',{ref:ref(framed,/f\d+:e\d+\] textbox "Titular/),text:'Frame cursor'})
         for(let i=0;i<30&&!frames.some(f=>f.cursor);i++)await sleep(100)
         const child=frames.find(f=>f.cursor)
@@ -618,8 +633,7 @@ async function main() {
       return end
     })
     await scenario('marcos: mismo sitio y otro sitio (pasarela), escribir donde toca', async () => {
-      await open(`${H}/frames`)
-      const s = await snap()
+      const s = await openFrames(H)
       expect(/\(marco shop\.faro\.test\)/.test(s) && /\(marco pay\.faro\.test\)/.test(s), s.slice(0, 1500))
       const notes = ref(s, /textbox "Notas/)
       await tool('browser_type', { ref: notes, text: 'nota' })
