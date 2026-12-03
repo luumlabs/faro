@@ -471,6 +471,21 @@ function pages(req: IncomingMessage, body: string, res: ServerResponse, ports: {
           '<style>html,body{overflow:hidden;height:100%}</style>',
         ),
       )
+    case '/route-after-key': {
+      if (u.searchParams.has('anchor')) return html(page('Índice', '<main><a href="#detalle" autofocus>Ir al detalle</a><div style="height:180vh"></div><h2 id="detalle">Detalle visible</h2></main>'))
+      const destination = u.searchParams.has('hash') ? '#/dos' : '/route-after-key?seccion=dos'
+      const delay = Number(u.searchParams.get('paint') ?? 390)
+      return html(page('Secciones', `<header>Menú</header><main><h1>Sección anterior</h1></main>
+        <script>window.keyHits = 0; addEventListener('keydown', (e) => {
+          if (e.key !== 'Escape') return
+          window.keyHits++
+          setTimeout(() => {
+            history.pushState({}, '', ${JSON.stringify(destination)})
+            document.querySelector('header').textContent = 'Menú actualizado'
+            if (${delay} >= 0) setTimeout(() => document.querySelector('h1').textContent = 'Segunda sección lista', ${delay})
+          }, 350)
+        })</script>`))
+    }
     case '/navkey': {
       // A page that answers Escape by going to another one `d` ms later (a shortcut, a dialog that leaves): to
       // /slow?ms=… on this site, or on another one (cross=1: another renderer). With scroll=1 it scrolls until then, as
@@ -482,13 +497,16 @@ function pages(req: IncomingMessage, body: string, res: ServerResponse, ports: {
       const frame = q.get('frame')
       if (frame && !q.get('in'))
         return html(page('Marco con tecla', `<h1>Marco con tecla</h1><iframe id="f" style="width:400px;height:200px" src="/navkey?${q}&in=1"></iframe>`, `<script>addEventListener('load', () => document.getElementById('f').contentDocument.getElementById('i').focus())</script>`))
-      const leave = frame === 'gone' ? 'frameElement.remove()' : `location.href = ${JSON.stringify(to)}`
+      const go = `location.href = ${JSON.stringify(to)}`
+      let leave = frame === 'gone' ? 'frameElement.remove()' : go
+      if (frame === 'removed-during-load') leave = `parent.setTimeout(() => parent.document.getElementById('f').remove(), 80); ${go}`
+      if (q.has('replace')) leave = `setTimeout(() => { ${go} }, 80); location.href = '/slow?ms=1200'`
       const scroll = q.get('scroll') ? 'setInterval(() => scrollBy(0, 4), 16);' : ''
       return html(
         page(
           'Tecla que navega',
           `<h1>Tecla que navega</h1><p><input id="i" aria-label="Campo"></p>${Array.from({ length: 300 }, (_, i) => `<p>Línea ${i + 1}</p>`).join('')}`,
-          `<script>addEventListener('load', () => document.getElementById('i').focus()); addEventListener('keydown', (e) => { if (e.key !== 'Escape') return; ${scroll} setTimeout(() => { ${leave} }, ${d}) })</script>`,
+          `<script>addEventListener('load', () => document.getElementById('i').focus()); addEventListener('keydown', (e) => { if (e.key !== '${q.has('enter') ? 'Enter' : 'Escape'}') return; ${scroll} setTimeout(() => { ${leave} }, ${d}) })</script>`,
         ),
       )
     }

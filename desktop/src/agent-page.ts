@@ -1248,7 +1248,7 @@ export async function tapPoint(L: Lib, a: { x: number; y: number; n: number; to:
  * ms, so what is read next is where the page stopped and not a point on its way; a key that scrolled nothing costs
  * those few frames. Says whether anything scrolled meanwhile.
  */
-export async function scrollStill(L: Lib, a: { cap: number; still: number }) {
+export async function scrollStill(L: Lib, a: { cap: number; still: number; observeFor?: number }) {
   const frame = () =>
     new Promise<void>((done) => {
       requestAnimationFrame(() => done())
@@ -1259,16 +1259,42 @@ export async function scrollStill(L: Lib, a: { cap: number; still: number }) {
   let n = first
   let since = start
   let frames = 0
+  // A routed app can keep its old section on screen while changing the address. Compare rendered
+  // content locally; neither the old text nor any form values are returned by this observation.
+  const sectionText = () => {
+    const main = Array.from(document.querySelectorAll<HTMLElement>('main,[role="main"],[role="tabpanel"],article')).find((el) => el.getClientRects().length)
+    return ((main || document.body)?.innerText ?? '').slice(0, 16000)
+  }
+  const visibleAnchor = () => {
+    const el = location.hash && document.querySelector(':target')
+    if (!el) return false
+    const r = el.getBoundingClientRect()
+    return r.width > 0 && r.height > 0 && r.right > 0 && r.left < innerWidth && r.bottom > 0 && r.top < innerHeight && getComputedStyle(el).visibility === 'visible'
+  }
+  const original = location.href
+  const before = a.observeFor ? sectionText() : ''
+  let checkedAt = 0
+  let confirmedRoute: string | undefined
   while (performance.now() - start < a.cap) {
     await frame()
+    const now = performance.now()
+    const route = a.observeFor && location.href !== original ? location.href : undefined
+    if (route && now - checkedAt >= 80) {
+      checkedAt = now
+      const text = sectionText()
+      confirmedRoute = text.trim() && text !== before ? route : undefined
+    }
     const next = L.scrollVersion()
     if (next !== n) {
       n = next
-      since = performance.now()
+      since = now
       frames = 0
-    } else if (++frames >= 3 && performance.now() - since >= a.still) break
+    } else if (++frames >= 3 && now - since >= a.still && now - start >= (a.observeFor ?? 0)) {
+      const atAnchor = route && original.split('#')[0] === route.split('#')[0] && visibleAnchor()
+      if (!route || confirmedRoute === route || atAnchor) break
+    }
   }
-  return { moved: n !== first, ms: Math.round(performance.now() - start) }
+  return { moved: n !== first, ms: Math.round(performance.now() - start), confirmedRoute, anchorRoute: a.observeFor && visibleAnchor() ? location.href : undefined }
 }
 
 /** Fresh control observation at the transport boundary, including shadow DOM and the actual focused form. */
@@ -1659,7 +1685,7 @@ export function parseKeyCombo(input: string): { key: string; modifiers: ('shift'
     if (!m) throw new Error(`Modificador desconocido: ${p}. Usa Shift, Control, Alt o Meta.`)
     return m
   })
-  const ALIAS: Record<string, string> = { return: 'Enter', esc: 'Escape', del: 'Delete', up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', pgup: 'PageUp', pgdn: 'PageDown', page_up: 'PageUp', page_down: 'PageDown', space: 'Space', spacebar: 'Space', ' ': 'Space', plus: 'Plus' }
+  const ALIAS: Record<string, string> = { return: 'Enter', enter: 'Enter', esc: 'Escape', escape: 'Escape', del: 'Delete', up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', pgup: 'PageUp', pgdn: 'PageDown', page_up: 'PageUp', page_down: 'PageDown', space: 'Space', spacebar: 'Space', ' ': 'Space', plus: 'Plus' }
   const k = ALIAS[key.toLowerCase()] ?? key
   if (!/^[A-Za-z0-9]{1,12}$/.test(k) && !PUNCT.has(k)) throw new Error(`Tecla inválida: «${String(input ?? '').slice(0, 20)}». Usa una tecla (Enter, Tab, Escape, ArrowDown, PageDown, una letra, un número o un signo como /) o una combinación como Control+A.`)
   return { key: k, modifiers }

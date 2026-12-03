@@ -1,4 +1,5 @@
 export default {
+  routeAwaitingView: 'The address changed. The content of the new view has yet to be confirmed.',
   collaborationChanged: 'The page or collaboration permission changed. This action is outside its scope.',
   collaborationOrigin: 'This site is outside the authorized collaboration.',
   collaborationControl: 'This control is outside the sign-in authorized for this collaboration.',

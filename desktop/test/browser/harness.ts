@@ -1944,9 +1944,14 @@ async function main() {
         // To this site and to another one (another renderer), 150 ms after the key; while the page (or the iframe the key
         // went to) scrolls, which keeps the wait on for as long as it does, on any machine; the iframe going elsewhere,
         // or taken out of its page.
-        for (const [q, after] of [
+        for (const [q, after, key = 'Escape'] of [
           ['d=150', (r: string) => /Por fin/.test(r)],
           ['cross=1&d=150', (r: string) => /entrar\.otro-sitio\.test/.test(r) && /Por fin/.test(r)],
+          // The old DOM never changes during this ordinary delayed transition between renderers.
+          ['cross=1&d=400', (r: string) => /entrar\.otro-sitio\.test/.test(r) && /Por fin/.test(r), 'escape'],
+          ['cross=1&d=400&enter=1', (r: string) => /entrar\.otro-sitio\.test/.test(r) && /Por fin/.test(r), 'enter'],
+          ['cross=1&replace=1&d=150&ms=250', (r: string) => /entrar\.otro-sitio\.test/.test(r) && /Por fin/.test(r)],
+          ['frame=removed-during-load&cross=1&d=120&ms=1200', (r: string) => /Marco con tecla/.test(r) && !/Línea 1\b/.test(r)],
           ['scroll=1&d=400', (r: string) => /Por fin/.test(r)],
           ['frame=nav&scroll=1&d=400', (r: string) => /Por fin/.test(r)],
           ['frame=gone&scroll=1&d=400', (r: string) => /Marco con tecla/.test(r) && !/Línea 1\b/.test(r)],
@@ -1956,7 +1961,7 @@ async function main() {
           expect(/Línea 1\b/.test(before), `${q}: no se lee la página de la tecla: ${before.slice(0, 300)}`)
           waited = -1
           const t = Date.now()
-          const r = await tool('browser_key', { key: 'Escape' })
+          const r = await tool('browser_key', key === 'Escape' ? { key } : { key, efecto: 'navegar', para_que: 'ir a la página de llegada' })
           const ms = Date.now() - t
           expect(waited >= 0 && waited < 1000, `${q}: la tecla esperó ${waited} ms a que la página dejara de desplazarse (${ms} ms en total): ${r.slice(0, 300)}`)
           expect(after(r), `${q}: la lectura tras la tecla no es la de después: ${r.slice(0, 400)}`)
@@ -1966,6 +1971,28 @@ async function main() {
         internal.scrollStill = still
       }
       return `espera/tecla ${out.join(' · ')}`
+    })
+    await scenario('una ruta interna espera su sección y distingue un menú actualizado de una vista confirmada', async () => {
+      for (const [paint, hash] of [[390, false], [-1, false], [390, true], [-1, true]] as const) {
+        await open(`${H}/route-after-key?paint=${paint}${hash ? '&hash=1' : ''}`)
+        expect((await snap()).includes('Sección anterior'), 'sin la vista inicial')
+        const t = browserTools.find((x) => x.name === 'browser_key')!
+        const a = { key: 'Escape' }
+        const action = await t.describe(a, ctx)
+        const r = await t.run(a, { ...ctx, action })
+        expect(r.content.includes(hash ? '#/dos' : 'seccion=dos'), r.content)
+        if (paint >= 0) expect(r.content.includes('Segunda sección lista') && r.effect === 'observed', r.content)
+        else {
+          expect(r.outcome === 'unverified' && r.effect === 'unknown' && r.next === 'observe', r.content)
+          expect(!r.content.includes('Sección anterior') && !r.content.includes('Menú actualizado'), r.content)
+        }
+        expect(await front().webContents.executeJavaScript('window.keyHits') === 1, 'la tecla se emitió más de una vez')
+      }
+      await open(`${H}/route-after-key?anchor=1`)
+      await snap()
+      const anchor = await tool('browser_key', { key: 'Enter', efecto: 'navegar', para_que: 'saltar al detalle' })
+      expect(anchor.includes('#detalle') && !anchor.includes('sin confirmarse') && !anchor.includes('todavía carga'), anchor)
+      expect(await front().webContents.executeJavaScript("const r = document.querySelector(':target').getBoundingClientRect(); scrollY > 0 && r.top < innerHeight && r.bottom > 0"), 'el destino del ancla no es visible')
     })
     await scenario('campos: un buscador con id generado no es «sensible»; contraseña, código y tarjeta sí', async () => {
       await open(`${H}/fields`)

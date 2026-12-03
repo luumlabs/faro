@@ -1,4 +1,5 @@
 export default {
+  routeAwaitingView: 'La dirección cambió. El contenido de la nueva vista sigue sin confirmarse.',
   collaborationChanged: 'La página o el permiso de esta colaboración cambió. No actúo fuera de su alcance.',
   collaborationOrigin: 'Fuera del sitio autorizado para esta colaboración.',
   collaborationControl: 'Este control no corresponde al acceso autorizado para esta colaboración.',

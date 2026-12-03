@@ -510,6 +510,8 @@ interface Session extends PageState {
   lastUsed: number
   /** What the agent was last given of this page (the lines shown, by ref, its text, where it was scrolled to), for diffs. */
   outline?: ReadingSeen
+  /** The next action reading must say that an in-document route has yet to render. */
+  unconfirmedKeyRoute?: { documentId: string; url: string }
   /**
    * The last screenshot sent to the agent: its x/y clicks are pixels of it, and only of it. `of` is the page it was
    * taken of (document, address, size and how the page and its frames were scrolled): a click on a picture of another
@@ -1602,10 +1604,13 @@ export class AgentBrowser {
    * key made the page or the frame navigate, a navigation already on its way commits or fails into an error page) or
    * is gone (the frame was removed, the window closed, its renderer died). Otherwise a key that navigates a moment
    * later would wait out the whole deadline on the page it left. Returns whether a navigation started or committed
-   * while waiting, so the caller can let the new document settle before reading it.
+   * while waiting, so the caller can let the new document settle before reading it. For Enter or
+   * Escape, observeFor starts with dispatch and follows a provisional navigation through commit.
    */
-  private async scrollStill(wc: WebContents, cap = 1500): Promise<boolean> {
-    if (wc.isDestroyed() || wc.isWaitingForResponse()) return wc.isWaitingForResponse()
+  private async scrollStill(wc: WebContents, cap = 1500, command?: { from: Map<WebFrameMain, string>; settling: Promise<void>; unconfirmed: () => void }): Promise<boolean> {
+    const observeFor = command ? 500 : 0
+    if (wc.isDestroyed()) return false
+    if (wc.isWaitingForResponse()) return true
     const liveFrame = (f: WebFrameMain) => {
       try {
         return !f.isDestroyed() && !f.detached
@@ -1632,38 +1637,92 @@ export class AgentBrowser {
       } catch {}
       return out
     }
-    const waits = frames.map((f) => ({ f, ids: ids(f), quit: () => {} }))
-    const leave = (id: number | undefined, page: boolean) => {
-      for (const w of waits) if (page || (id !== undefined && w.ids.has(id))) w.quit()
-    }
+    const waits = frames.map((f) => ({ f, id: node(() => f), url: command?.from.get(f) ?? f.url, ids: ids(f), quit: () => {} }))
+    const routes = new Map<number, string>()
+    const rendered = new Map<number, string>()
+    const anchors = new Map<number, string>()
+    // A command can start changing renderer before the new document is available to read.
+    const pending = new Set<number | 'main'>()
+    const observeUntil = Date.now() + observeFor
+    let idleSince: number | undefined
+    let settled = () => {}
+    const affected = (id: number | undefined, main: boolean) => waits.filter((w) => main || (id !== undefined && w.ids.has(id)))
     const started = (e: Electron.Event<Electron.WebContentsDidStartNavigationEventParams>) => {
-      if (!e.isSameDocument) {
+      if (e.isSameDocument) return
+      const id = node(() => e.frame)
+      const leaving = affected(id, e.isMainFrame)
+      if (!leaving.length) return
+      navigated = true
+      idleSince = undefined
+      const target = e.isMainFrame ? 'main' : id
+      if (observeFor && target !== undefined) pending.add(target)
+      for (const w of leaving) w.quit()
+    }
+    const ended = (main: boolean, pid: number, rid: number) => {
+      const id = main ? undefined : node(() => webFrameMain.fromId(pid, rid))
+      if (main) pending.clear()
+      else if (id !== undefined) pending.delete(id)
+      if (!pending.size) settled()
+      for (const w of affected(id, main)) {
         navigated = true
-        leave(node(() => e.frame), e.isMainFrame)
+        w.quit()
       }
     }
     const committed = (_e: unknown, _url: string, _code: number, _status: string, main: boolean, pid: number, rid: number) => {
-      navigated = true
-      leave(node(() => webFrameMain.fromId(pid, rid)), main)
-    }
-    // An error page replaces the document without a commit event; ERR_ABORTED (-3) leaves the document as it was.
-    const failed = (_e: unknown, code: number, _desc: string, _url: string, main: boolean, pid: number, rid: number) => {
-      if (code !== -3) {
-        navigated = true
-        leave(node(() => webFrameMain.fromId(pid, rid)), main)
+      if (main) routes.clear()
+      else {
+        const id = node(() => webFrameMain.fromId(pid, rid))
+        if (id !== undefined) routes.delete(id)
       }
+      ended(main, pid, rid)
     }
-    const gone = () => leave(undefined, true)
+    const inPage = (_e: unknown, url: string, main: boolean, pid: number, rid: number) => {
+      const id = main ? waits[0]?.id : node(() => webFrameMain.fromId(pid, rid))
+      if (id === undefined || !affected(id, main).length) return
+      navigated = true
+      // This frame still exists: its scroll probe can observe the new section as it renders.
+      if (waits.find((w) => w.id === id)?.url !== url) routes.set(id, url)
+      else routes.delete(id)
+    }
+    const failed = (_e: unknown, code: number, _desc: string, _url: string, main: boolean, pid: number, rid: number) => {
+      // Chromium also aborts an older request when another navigation supersedes it in the same frame.
+      if (code !== -3) ended(main, pid, rid)
+    }
+    const gone = () => {
+      pending.clear()
+      settled()
+      for (const w of waits) w.quit()
+    }
     wc.on('did-start-navigation', started)
     wc.on('did-frame-navigate', committed)
+    if (observeFor) wc.on('did-navigate-in-page', inPage)
     wc.on('did-fail-load', failed)
     wc.on('render-process-gone', gone)
     wc.once('destroyed', gone)
+    void command?.settling.catch(gone)
     const capTimer = setTimeout(gone, cap + 500)
     capTimer.unref()
     // A removed frame says nothing: it is looked at every few frames.
     const removed = setInterval(() => {
       for (const w of waits) if (!liveFrame(w.f)) w.quit()
+      // A focused iframe can be removed after it has begun navigating. Its renderer changing is
+      // normal during a site swap; its stable node disappearing from the frame tree is removal.
+      if (!pending.size || wc.isDestroyed()) return
+      if (pending.size > Number(pending.has('main'))) {
+        try {
+          const attached = new Set(wc.mainFrame.framesInSubtree.map((f) => node(() => f)))
+          for (const id of pending) if (id !== 'main' && !attached.has(id)) pending.delete(id)
+        } catch { /* The renderer is being replaced; check the next frame tree. */ }
+      }
+      // Chromium can report a fully idle interval between aborting A and starting its replacement B.
+      // Give that queued start the same reaction window. A cancellation with no replacement also ends.
+      if (wc.isLoading() || wc.isWaitingForResponse()) idleSince = undefined
+      else {
+        const now = Date.now()
+        idleSince ??= now
+        if (now >= observeUntil && now - idleSince >= 100) pending.clear()
+      }
+      if (!pending.size) settled()
     }, 50)
     removed.unref()
     try {
@@ -1671,21 +1730,30 @@ export class AgentBrowser {
         waits.map((w) =>
           Promise.race([
             Promise.resolve()
-              .then(() => w.f.executeJavaScript(pageScript(scrollStill, { cap, still: 100 })))
+              .then(() => w.f.executeJavaScript(pageScript(scrollStill, { cap, still: 100, observeFor })))
+              .then((view) => {
+                if (w.id === undefined || !view || typeof view !== 'object') return
+                if ('confirmedRoute' in view && typeof view.confirmedRoute === 'string') rendered.set(w.id, view.confirmedRoute)
+                if ('anchorRoute' in view && typeof view.anchorRoute === 'string' && w.url.split('#')[0] === view.anchorRoute.split('#')[0])
+                  anchors.set(w.id, view.anchorRoute)
+              })
               .catch(() => undefined),
             new Promise<void>((done) => (w.quit = done)),
           ]),
         ),
       )
+      if (pending.size) await new Promise<void>((done) => (settled = done))
     } finally {
       clearTimeout(capTimer)
       clearInterval(removed)
       wc.off('did-start-navigation', started)
       wc.off('did-frame-navigate', committed)
+      if (observeFor) wc.off('did-navigate-in-page', inPage)
       wc.off('did-fail-load', failed)
       wc.off('render-process-gone', gone)
       wc.off('destroyed', gone)
     }
+    if ([...routes].some(([id, url]) => rendered.get(id) !== url && anchors.get(id) !== url)) command?.unconfirmed()
     return navigated
   }
 
@@ -2645,6 +2713,13 @@ export class AgentBrowser {
           return out
         }
         if (s.verificationPage) return unread()
+        const pending = s.unconfirmedKeyRoute
+        if (pending) {
+          s.unconfirmedKeyRoute = undefined
+          const current = this.where(wc)
+          if (pending.documentId === current.documentId && pending.url === current.url)
+            return { ...current, title: tx('agentBrowser.routeAwaitingView'), loading: true }
+        }
         // A pop-up opened or closed while the page was being read: what was read is not what is in front any more.
         const moved = () => s.win.webContents !== wc
         let documentId = this.where(wc).documentId
@@ -3232,6 +3307,8 @@ export class AgentBrowser {
         if (key === 'Enter') await this.requireConnectionControl(s, focusedFrame, {})
         assertExpectedDomain(wc.getURL(), p.expectedDomain)
         this.assertDocument(wc, p.expectedDocumentId)
+        const command = key === 'Enter' || key === 'Escape'
+        const from = command ? new Map([wc.mainFrame, focusedFrame].map((frame) => [frame, frame.url])) : undefined
         for (let i = 0; i < times; i++) {
           wc.sendInputEvent({ type: 'keyDown', keyCode: key, modifiers })
           if (!modifiers.some((m) => m !== 'shift')) {
@@ -3243,9 +3320,20 @@ export class AgentBrowser {
           }
           wc.sendInputEvent({ type: 'keyUp', keyCode: key, modifiers })
         }
-        await this.settleFront(s, 3000)
-        if (await this.scrollStill(s.win.webContents)) await this.settleFront(s, 3000)
-        return this.here(s)
+        // Submitting a form or dismissing a dialog can navigate after its animation. Observe the
+        // receiving frame from dispatch, in parallel with the normal settle, even when its DOM was
+        // already quiet. Text editing and cursor keys keep their shorter, scroll-only path.
+        const settling = this.settleFront(s, 3000)
+        let routeUnconfirmed = false
+        const observation = from
+          ? this.scrollStill(wc, 1500, { from, settling, unconfirmed: () => { routeUnconfirmed = true } })
+          : settling.then(() => this.scrollStill(s.win.webContents))
+        const doc = this.where(wc).documentId
+        const [navigated] = await Promise.all([observation, settling])
+        if (navigated || s.win.webContents !== wc) await this.settleFront(s, 3000)
+        const current = this.here(s)
+        if (routeUnconfirmed && s.win.webContents === wc && current.documentId === doc) s.unconfirmedKeyRoute = { documentId: doc, url: current.url }
+        return current
       }
       case 'scroll': {
         const s = this.live(String(p.sessionKey))
