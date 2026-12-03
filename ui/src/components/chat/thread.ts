@@ -130,6 +130,7 @@ export interface StretchView {
 
 export interface Source {
   url: string
+  section?: string
   /** The site as she reads it: «kitco.com». */
   site: string
   /** The step's message that read or found it: what opens it in Faro's reader and names it to the Mac (api/reader.ts). */
@@ -157,8 +158,9 @@ function acts(call: { name: string; arguments: string }): boolean {
 
 /**
  * Where an answer came from, for the line under it: the pages a turn read (their final address, not the one asked
- * for; never one that failed, was refused or was a human-verification page: steps.ts turnSources), one per site, at
- * most five. Without the address's tokens or credentials, never a password manager's page nor one of this Mac. A
+ * for; never one that failed, was refused or was a human-verification page: steps.ts turnSources), up to five.
+ * Ordinary pages share a button per site. Verified manual sections keep their headings and exact addresses.
+ * Without the address's tokens or credentials, never a password manager's page nor one of this Mac. A
  * turn that acted (bought, sent, filled) read pages to do it, not to answer: none.
  */
 export function sourcesOf(messages: readonly Message[], max = 5): Source[] {
@@ -167,7 +169,7 @@ export function sourcesOf(messages: readonly Message[], max = 5): Source[] {
   for (const found of turnSources(messages as Message[])) {
     let url: URL
     try {
-      url = new URL(cleanUrl(found.url))
+      url = new URL(found.section ? found.url : cleanUrl(found.url))
     } catch {
       continue
     }
@@ -176,7 +178,8 @@ export function sourcesOf(messages: readonly Message[], max = 5): Source[] {
     if (!/^https?:$/.test(url.protocol) || vaultHost(url.href) || /^(localhost|127\.|10\.|192\.168\.|0\.|\[)|\.local$/.test(url.hostname)) continue
     const site = url.hostname.replace(/^(www|m|amp)\./, '')
     const title = found.title.replace(/\s+/g, ' ').trim().slice(0, 200)
-    if (out.length < max && !out.some((x) => x.site === site)) out.push({ url: url.href, site, ...(found.from ? { from: found.from } : {}), ...(title ? { title } : {}) })
+    const duplicate = out.some(x => found.section ? x.url === url.href : x.site === site)
+    if (out.length < max && !duplicate) out.push({ url: url.href, site, ...(found.section ? { section: found.section } : {}), ...(found.from ? { from: found.from } : {}), ...(title ? { title } : {}) })
   }
   return out
 }

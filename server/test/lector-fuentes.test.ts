@@ -115,6 +115,39 @@ async function api(app: AppT) {
 }
 const q = (u: string) => `?u=${encodeURIComponent(u)}`
 
+test('two sections on one search receipt open offline as different sources with their original text', async () => {
+  const { app, agent, calls, previews } = scene()
+  const chat = app.conversations.create(agent.id)
+  const { runWebResearch } = await import('../src/tools/web-research.ts')
+  const { publicMessage } = await import('../src/agents/conversations.ts')
+  const result = await runWebResearch(
+    { query: 'Swift actor isolation documentation', scale: 'deep', extractTop: 2 },
+    { app, agentId: agent.id, conversationId: chat.id },
+  )
+  const m = app.conversations.add(chat.id, { role: 'tool', toolName: 'web_search', toolCallId: 'swift',
+    content: result.content, meta: { searchUrls: result.urls }, source: 'tool' })
+  const published = publicMessage(m)
+  const read = published.sourceSections?.filter(s => s.read) ?? []
+  assert.equal(read.length, 2)
+  assert(!('meta' in published))
+  const get = await api(app)
+  const bodies = new Set<string>()
+  for (const s of read) {
+    const peek = await get('/api/reader/peek/' + m.id + q(s.url))
+    const page = await get('/api/reader/source/' + m.id + q(s.url))
+    assert.equal(peek.status, 200)
+    assert.equal(page.status, 200)
+    assert.deepEqual([peek.json.readable, peek.json.url, peek.json.title], [true, s.url, s.heading])
+    assert.deepEqual([page.json.url, page.json.title, page.json.byline], [s.url, s.heading, 'Swift 6.4 · copia local'])
+    bodies.add(page.json.blocks[0].runs[0].s)
+  }
+  assert.equal(bodies.size, 2)
+  const other = read[0]!.url.replace(/#.*$/, '#Unobserved-Section')
+  assert.equal((await get('/api/reader/source/' + m.id + q(other))).status, 404)
+  assert.deepEqual(calls, [])
+  assert.deepEqual(previews(), [])
+})
+
 test('only a page a step of the turn read or found, by that step: anything else is a 404 with her sentence, and nothing is fetched', async () => {
   const { app, agent, calls } = scene()
   const get = await api(app)

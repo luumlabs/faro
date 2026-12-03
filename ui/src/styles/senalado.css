@@ -312,6 +312,27 @@
   position: absolute;
   inset: -8px -6px;
 }
+/* Different sections may sit on adjoining lines. Each finger target fits inside its own list item. */
+@media (pointer: coarse) {
+  .src-sections {
+    gap: 4px;
+    max-width: 100%;
+    min-width: 0;
+  }
+  .src-sections > li {
+    box-sizing: border-box;
+    display: flex;
+    max-width: 100%;
+    padding: 9px 6px;
+  }
+  .src-sections .src {
+    min-width: 32px;
+    max-width: 100%;
+  }
+  .src-sections .src::before {
+    inset: -9px -6px;
+  }
+}
 .src-brand {
   --mk-size: 1rem;
   flex: none;

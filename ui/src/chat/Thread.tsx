@@ -367,7 +367,7 @@ export function Sources({ sources }: { sources: Source[] }) {
   return (
     <div className="sources src-row">
       <span className="src-label">{t('chat.fuentes')}</span>
-      <ul className="src-list">
+      <ul className={sources.some(s => s.section) ? 'src-list src-sections' : 'src-list'}>
         {sources.map((s, i) => {
           const brand = brandOfAddress(s.url)
           return (
@@ -375,7 +375,7 @@ export function Sources({ sources }: { sources: Source[] }) {
               <button
                 type="button"
                 className="src"
-                aria-label={t('articulos.fuenteN', { n: i + 1, site: s.site })}
+                aria-label={t('articulos.fuenteN', { n: i + 1, site: s.section ? s.section + ' · ' + s.site : s.site })}
                 aria-describedby={slip?.i === i ? slipId : undefined}
                 aria-busy={busy === i || undefined}
                 onPointerDown={pointer}
@@ -401,7 +401,7 @@ export function Sources({ sources }: { sources: Source[] }) {
                 }}
               >
                 {brand && <Mark mark={{ kind: 'brand', id: brand }} className="src-brand" />}
-                <span className="src-site">{s.site}</span>
+                <span className="src-site">{s.section ?? s.site}</span>
               </button>
             </li>
           )

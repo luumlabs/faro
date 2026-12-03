@@ -22,7 +22,7 @@ import { KEEPS_PICTURE, STREAM_STATES, type BrowserStream } from './live-preview
 import type { CollaborationPermission, CollaborationStatus } from '../../../shared/collaboration'
 import type { ActiveHandoff } from '../../../shared/handoffs.ts'
 import type { TaskProgress } from '../../../shared/task-progress.ts'
-import type { StoredRef } from '../../../shared/articles.ts'
+import type { SourceSection, StoredRef } from '../../../shared/articles.ts'
 import type { Pointed } from '../components/chat/refs.ts'
 
 export type { ActiveHandoff, TaskProgress }
@@ -65,6 +65,8 @@ export interface Usage {
 }
 
 export interface Message {
+  /** Section addresses and headings verified by the base on this search receipt. */
+  sourceSections?: SourceSection[]
   /** Optional server-observed result; old messages/clients may omit it. */
   outcome?: import('../../../shared/tool-outcome.ts').ToolOutcome
   id: string

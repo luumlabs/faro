@@ -41,6 +41,13 @@ export function linkRole(c: LinkFacts): LinkRole {
   return 'link'
 }
 
+/** A section that the base matched to a public manual and a stored search result. */
+export interface SourceSection {
+  url: string
+  heading: string
+  read: boolean
+}
+
 /** A run of text with its shape. */
 export interface Run {
   s: string

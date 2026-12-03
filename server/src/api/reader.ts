@@ -8,6 +8,7 @@ import { linkByRef, webAddress, type LinkCard } from '../tools/visual-schema.ts'
 import { VISUAL_MAX_PIXELS } from '../tools/visual-media.ts'
 import { say } from '../i18n/index.ts'
 import { sha256, UserError } from '../util.ts'
+import { localSwiftCitations, localSwiftReaderPage } from '../tools/swift-local.ts'
 
 /*
  * Faro's reader: the body of an article she opens from a card, as plain blocks the app draws as text.
@@ -29,8 +30,8 @@ import { sha256, UserError } from '../util.ts'
  *  - GET /api/reader/peek/:messageId?u=… what the slip on the Mac says of it: its title, its line, its site and date,
  *    and whether it reads here. Never a picture, and nothing kept in the conversation's media.
  * The address is one that step's own words hold: as it is, or the same page with less (the app shows her an address
- * without its tracking, its tokens and its fragment: steps.ts cleanUrl). Same origin, same path, none of its own
- * parameters: no other page can be asked for through it.
+ * without its tracking, its tokens and usually its fragment: steps.ts cleanUrl). Verified local manual sections
+ * keep their exact fragment and open from the edition on the base. All addresses must come from that step.
  */
 
 export const READER = {
@@ -167,7 +168,7 @@ export function cleanedIn(content: string, url: string): boolean {
 }
 
 /** The source `written` under an answer, as the step on message `messageId` read or found it; a UserError when not. */
-function sourceOf(app: App, messageId: string, written: string): { m: Message; url: string; keep: boolean } {
+function sourceOf(app: App, messageId: string, written: string) {
   const gone = () => new UserError(say('http.articuloYaNoEsta'), 404)
   const m = app.conversations.message(messageId)
   const url = written.length <= 2000 ? webAddress(written) : undefined
@@ -179,7 +180,8 @@ function sourceOf(app: App, messageId: string, written: string): { m: Message; u
   } catch {
     throw gone()
   }
-  return { m, url, keep: !incognito }
+  const section = localSwiftCitations(m).some(s => s.url === url) ? localSwiftReaderPage(url) : undefined
+  return { m, url, keep: !incognito, section }
 }
 
 /**
@@ -190,7 +192,11 @@ export const sourceKey = (url: string) => 100 + (Number.parseInt(sha256(`fuente:
 
 /** A source under an answer, for her reader: the page as plain blocks, with no quote to light. */
 export async function readSource(app: App, messageId: string, written: string, signal?: AbortSignal): Promise<ReaderAnswer> {
-  const { m, url, keep } = sourceOf(app, messageId, written)
+  const { m, url, keep, section } = sourceOf(app, messageId, written)
+  if (section) return {
+    v: 1, readable: true, url, site: siteOf(url), title: section.title, byline: section.edition, lang: 'en',
+    blocks: section.text.split('\n\n').map(s => ({ t: 'p', runs: [{ s }] })), toc: [],
+  }
   const read = await app.previews.article(url, { signal, keep })
   if (!read) throw new UserError(say('http.noPudeElArticulo'), 502)
   if (!read.facts.readable || !read.doc) return { v: 1, readable: false, url }
@@ -201,7 +207,8 @@ export async function readSource(app: App, messageId: string, written: string, s
 
 /** What the slip over a source says: its words, its site and date, and whether it reads here; never a picture. */
 export async function peekSource(app: App, messageId: string, written: string, signal?: AbortSignal): Promise<SourcePeek> {
-  const { url, keep } = sourceOf(app, messageId, written)
+  const { url, keep, section } = sourceOf(app, messageId, written)
+  if (section) return { v: 1, url, site: siteOf(url), title: section.title, description: section.edition, readable: true }
   const page = await app.previews.page(url, { signal, keep })
   if (!page.ok) throw new UserError(say('http.noPudeElArticulo'), 502)
   const out: SourcePeek = { v: 1, url, site: siteOf(url), readable: !!page.facts?.readable }

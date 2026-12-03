@@ -11,12 +11,13 @@ import { say } from '../i18n/index.ts'
 import { FILE_TEXT_PER_WINDOW, filesBlock, filesStub, type StoredFile } from '../services/attachments.ts'
 import { toolEffect, toolNext, toolOutcome, type ToolEffect, type ToolNext, type ToolOutcome } from '../../../shared/tool-outcome.ts'
 import { plainTitle } from '../../../shared/plain-title.ts'
+import { localSwiftCitations } from '../tools/swift-local.ts'
 import { foldText } from '../db.ts'
 import { forModel, rasterKind } from '../services/model-images.ts'
 import type { Picture } from '../services/picture-fit.ts'
 import { MEDIA_TYPES } from '../services/shared-media.ts'
 import { refsBlock, refsTaint, storedRefs } from '../services/refs.ts'
-import type { StoredRef } from '../../../shared/articles.ts'
+import type { SourceSection, StoredRef } from '../../../shared/articles.ts'
 import { normalizeTaskProgress, parseTaskProgress, progressWithoutWords, withoutClosedProgress, type TaskProgress } from '../../../shared/task-progress.ts'
 import { withoutPictures, type VisualPayload } from '../tools/visual-schema.ts'
 
@@ -165,7 +166,9 @@ export function publicMessage(m: Message) {
   if (effect) out.effect = effect
   const next = m.role === 'tool' ? toolNext(meta?.next) : undefined
   if (next) out.next = next
-  return out as Omit<Message, 'meta' | 'context'> & { visual?: unknown; queued?: boolean; delivery?: 'queue'; steering?: 'available' | 'requested' | 'incorporated' | 'too_late'; readAfter?: number; requestId?: string; refs?: StoredRef[]; codePlace?: string; outcome?: ToolOutcome; effect?: ToolEffect; next?: ToolNext }
+  const sections = localSwiftCitations(m)
+  if (sections.length) out.sourceSections = sections
+  return out as Omit<Message, 'meta' | 'context'> & { visual?: unknown; sourceSections?: SourceSection[]; queued?: boolean; delivery?: 'queue'; steering?: 'available' | 'requested' | 'incorporated' | 'too_late'; readAfter?: number; requestId?: string; refs?: StoredRef[]; codePlace?: string; outcome?: ToolOutcome; effect?: ToolEffect; next?: ToolNext }
 }
 
 /**

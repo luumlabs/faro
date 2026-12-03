@@ -13,6 +13,19 @@ const said = (calls: { name: string; url?: string }[]): Message => ({ id: `m${++
 const result = (m: Message, i: number, content: string): Message => ({ id: `r${++seq}`, seq, conversationId: 'c', role: 'tool', content, reasoning: '', source: 'tool', hidden: false, createdAt: '', toolCallId: m.toolCalls![i]!.id, toolName: m.toolCalls![i]!.name })
 const page = (title: string, url: string) => `Ahora en: ${title} — ${url}\n\n## Texto\n…`
 
+test('verified manual sections on one site each open their exact address; ordinary fragments are still removed', () => {
+  const call = said([{ name: 'web_search' }])
+  const base = 'https://docs.swift.org/6.4/documentation/the-swift-programming-language/concurrency'
+  const receipt = result(call, 0, ['Actors', 'Global-Actors'].map(t => '- ' + t + ' — ' + base + '#' + t).join('\n'))
+  const sections = [{ url: base + '#Actors', heading: 'Actors', read: true },
+    { url: base + '#Global-Actors', heading: 'Global Actors', read: true }]
+  assert.deepEqual(sourcesOf([call, { ...receipt, sourceSections: sections }]).map(s => [s.url, s.section]),
+    sections.map(s => [s.url, s.heading]))
+  assert.deepEqual(sourcesOf([call, receipt]).map(s => s.url), [base])
+  const mixed = { ...receipt, content: receipt.content + '\n- Revista — https://revista.example/actores', sourceSections: sections }
+  assert.deepEqual(sourcesOf([call, mixed]).map(s => s.url), [sections[0]!.url, 'https://revista.example/actores', sections[1]!.url])
+})
+
 test('the pages it really read, by where they landed, one per site; not what failed, was refused, was a verification page, nor her vault', () => {
   const a = said([{ name: 'web_search' }, { name: 'browser_open', url: 'https://bit.ly/oro' }])
   const b = said([{ name: 'browser_open', url: 'https://www.kitco.com/news' }, { name: 'web_fetch', url: 'https://reuters.com/x' }, { name: 'web_fetch', url: 'https://bloomberg.com/y' }])

@@ -448,6 +448,7 @@ export function cleanUrl(url: string): string {
 export interface Source {
   title: string
   url: string
+  section?: string
   /** The step's message that read or found it, word for word: what opens it in Faro's reader (api/reader.ts source). */
   from?: string
 }
@@ -1142,12 +1143,22 @@ export function turnSources(messages: Message[]): Source[] {
     } else if (name === 'web_search' || name === 'web_reddit') {
       const page = name === 'web_reddit' ? pageOf(m.content) : {}
       if (page.url && hostOf(page.url)) read.push({ title: page.title ?? '', url: page.url, from: m.id })
-      else found.push(...searchSources(m.content).map((s) => ({ ...s, from: m.id })))
+      else {
+        const sections = name === 'web_search' ? (m.sourceSections ?? []).filter(s =>
+          /^https:\/\/docs\.swift\.org\/\d+\.\d+\/documentation\/the-swift-programming-language\/[a-z0-9-]+#[A-Za-z][A-Za-z0-9_-]{0,159}$/.test(s.url)
+        ) : []
+        const verified = new Set(sections.map(s => s.url))
+        const others = searchSources(m.content).filter(s => !verified.has(s.url)).map(s => ({ ...s, from: m.id }))
+        const passages = sections.filter(s => s.read)
+        const local = (passages.length ? passages : sections).map(s => ({ url: s.url, title: s.heading, section: s.heading, from: m.id }))
+        // Keep a place for another publisher in a search with several sections from the same manual.
+        found.push(...local.slice(0, 1), ...others.slice(0, 1), ...local.slice(1), ...others.slice(1))
+      }
     }
   }
   const seen = new Set<string>()
-  return (read.length ? read : found.slice(0, 4)).filter((s) => {
-    const key = cleanUrl(s.url).replace(/\/$/, '')
+  return (read.length ? read : found.slice(0, found.some(s => s.section) ? 5 : 4)).filter((s) => {
+    const key = s.section ? s.url : cleanUrl(s.url).replace(/\/$/, '')
     if (seen.has(key)) return false
     seen.add(key)
     return true
