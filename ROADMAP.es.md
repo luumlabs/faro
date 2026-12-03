@@ -6,7 +6,7 @@
 
 ## Seguimiento paso a paso
 
-**Paso actual B4.** Seguir una investigación con varias preguntas desde la petición del usuario hasta los pasajes que recibe el modelo. El primer caso compara la cobertura de cada pregunta con lo que afirman las fuentes originales.
+**Paso actual B4.2.** Corregir la pérdida de evidencia reproducida en B4.1. Debe verificarse qué documento se descubre, cuál se lee y qué pasaje recibe el modelo para cada una de las dos preguntas.
 
 Una casilla marcada significa que existe la prueba indicada. Para cada cambio, reproducir el fallo, corregirlo y pedir a un juez independiente que repita el caso. Si el juez encuentra un contraejemplo, reabrir ese mismo paso. Las áreas de la tabla posterior conservan sus números para poder consultar el alcance original.
 
@@ -30,7 +30,7 @@ Una casilla marcada significa que existe la prueba indicada. Para cada cambio, r
   - [x] B3.3. Las pruebas distinguen una consulta vacía, una cuota agotada y una lectura parcial. Cada resultado indica si contiene un enlace indexado, una ficha, texto o comentarios del archivo. El juez verificó los casos con dos fuentes en distinto orden, un hilo duplicado, una fecha de índice engañosa y un comentario de otra comunidad.
   - [x] B3.4. Un juez repitió la consulta en el chat ordinario con un modelo sintético y fuentes públicas reales. Recibió una ficha de la comunidad en 3,50 s de herramienta. La búsqueda conservó el título y la fecha y avisó al modelo cuando el archivo limitó la segunda petición. En los casos controlados se recuperaron también texto y comentarios, y se distinguieron los enlaces indexados. Se comprobó la herramienta distribuida y la migración de la base.
 - [ ] B4. Comprobar que la investigación entrega al modelo los pasajes necesarios para cada pregunta.
-  - [ ] B4.1. Preparar un caso con dos preguntas distintas y dos documentos públicos. Registrar las fuentes esperadas y comprobar si la búsqueda actual encuentra un pasaje para cada pregunta.
+  - [x] B4.1. En el Mac 2612030530, un chat con modelo sintético preguntó qué ocurre con las demás tareas de un grupo de Python cuando falla una y qué motivo comunica una cancelación de JavaScript. El buscador público leyó la portada de asyncio y entregó cero de los dos pasajes esperados, en 1,29 s de herramienta. Con el descubrimiento controlado y las páginas públicas reales, Faro seleccionó la portada de Python y la página correcta de MDN. Ambas fuentes oficiales respondieron al comprobarlas por separado. [Documentación de Python](https://docs.python.org/3/library/asyncio-task.html#task-groups) · [Documentación de MDN](https://developer.mozilla.org/en-US/docs/Web/API/AbortController/abort)
   - [ ] B4.2. Reproducir las pérdidas al elegir páginas, seleccionar pasajes y recortar la salida. Corregir únicamente las pérdidas demostradas y repetir con los filtros de dominio y fecha originales.
   - [ ] B4.3. Ensayar fuentes que discrepan y una página que no se puede leer. Verificar que el texto recibido identifica la procedencia y qué pregunta quedó sin resolver.
   - [ ] B4.4. Un juez repetirá el caso desde el chat y cotejará los pasajes entregados con los documentos. Registrar las demoras y la diferencia frente a B4.1.
