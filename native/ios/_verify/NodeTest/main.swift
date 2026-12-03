@@ -1,6 +1,11 @@
 import Foundation
 import TailscaleKit
 
+@_silgen_name("FaroTestHoldRefresh")
+private func holdRefresh(_ held: Int32)
+@_silgen_name("FaroTestRefreshCount")
+private func refreshCount() -> Int32
+
 @main struct NodeTest {
     static func main() async throws {
         DispatchQueue.global().asyncAfter(deadline: .now() + 12) { fatalError("A node waiter was left suspended") }
@@ -53,6 +58,27 @@ import TailscaleKit
         precondition(!FileManager.default.fileExists(atPath: dir.path), "The revoked node key directory survived")
         let pairedAgain = try await controller.start(second)
         precondition(pairedAgain.state == .running && FileManager.default.fileExists(atPath: dir.path))
+        let marker = dir.appendingPathComponent("synthetic-pairing-sentinel")
+        try Data("synthetic".utf8).write(to: marker)
+        holdRefresh(1)
+        let waking = Task { try await controller.connect(host: "192.0.2.1", port: 80, checkTunnel: true) }
+        while refreshCount() == 0 { try await Task.sleep(for: .milliseconds(5)) }
+        let concurrentProbe = Task { try await controller.connect(host: "192.0.2.1", port: 80, checkTunnel: true) }
+        let concurrentRead = Task { try await controller.connect(host: "192.0.2.1", port: 80) }
+        await Task.yield()
+        holdRefresh(0)
+        let endpoint = try await waking.value
+        let otherProbe = try await concurrentProbe.value
+        let otherRead = try await concurrentRead.value
+        precondition(otherProbe == endpoint && otherRead == endpoint, "Every caller needs the live port after recovery")
+        precondition(endpoint.port != 0 && FileManager.default.fileExists(atPath: marker.path),
+                     "Refreshing a silent node must retain its pairing directory")
+        // The SDK fixture always fails the remote TCP dial. A second check in this cycle still returns
+        // the working listener without touching the control session again.
+        holdRefresh(1)
+        let repeated = try await controller.connect(host: "192.0.2.1", port: 80, checkTunnel: true)
+        precondition(repeated.port == endpoint.port && refreshCount() == 1)
+        holdRefresh(0)
         await controller.stop()
         print("PASS node lifecycle: serialized close/restart, interrupted handle acquisition, logout and fresh pairing")
     }

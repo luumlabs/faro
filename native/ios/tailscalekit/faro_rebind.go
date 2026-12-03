@@ -50,6 +50,7 @@ import (
 
 	"golang.org/x/sync/singleflight"
 	"tailscale.com/client/local"
+	"tailscale.com/ipn"
 	"tailscale.com/ipn/ipnstate"
 	"tailscale.com/tailcfg"
 	"tailscale.com/types/key"
@@ -80,6 +81,52 @@ func warmPeerTSMP(ctx context.Context, lc *local.Client, ip netip.Addr) bool {
 		}
 	}
 	return false
+}
+
+// Release the virtual interface reader before tsnet.Close waits for gVisor's
+// packet injection workers. Those workers can be parked on a full tunnel queue
+// after iOS suspension. The owner calls this only once a node is being retired.
+//
+//export FaroTsnetPrepareForClose
+func FaroTsnetPrepareForClose(sd C.int) {
+	s := getServer(sd)
+	if s == nil {
+		return
+	}
+	sys := s.s.Sys()
+	if sys == nil {
+		return
+	}
+	if tun, ok := sys.Tun.GetOK(); ok {
+		_ = tun.Close()
+	}
+}
+
+// Refresh the control session on the existing node after a verified application-level
+// outage. Empty Start options reuse the current profile, node key, control URL and
+// preferences. A local API request is bounded and cannot initiate interactive login.
+// The old engine, its sockets and its state directory never change ownership.
+//
+//export FaroTsnetRefreshControl
+func FaroTsnetRefreshControl(sd C.int) C.int {
+	s := getServer(sd)
+	if s == nil {
+		return C.EBADF
+	}
+	lc, err := s.s.LocalClient()
+	if err != nil {
+		return C.EIO
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2500*time.Millisecond)
+	defer cancel()
+	st, err := lc.StatusWithoutPeers(ctx)
+	if err != nil || st.BackendState != ipn.Running.String() {
+		return C.EAGAIN
+	}
+	if err := lc.Start(ctx, ipn.Options{}); err != nil {
+		return C.EIO
+	}
+	return 0
 }
 
 //export FaroTsnetWoke

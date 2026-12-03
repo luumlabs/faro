@@ -735,7 +735,11 @@ export function useNotices(place: Place, covered: boolean) {
         const client = api()
         const wasOffline = client.status === 'offline'
         client.noteNativePath(online)
-        if (!online) return client.noteOffline()
+        if (!online) {
+          client.noteOffline()
+          resumeFromBackground(suspended, awayMs)
+          return
+        }
         // WebKit can return first and try to wake on the previous offline route. UIKit's
         // usable path must get its own dial when that attempt never opened a socket.
         if (wasOffline) wake = 'none'

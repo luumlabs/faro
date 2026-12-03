@@ -32,7 +32,7 @@ export interface Connection {
    * Asked before every request when present: the iPhone's forwarder moves to a fresh port (with a fresh secret)
    * whenever the app may have been suspended, and a cached port could by then belong to another app.
    */
-  endpoint?: (opts?: { reset?: boolean }) => Promise<Endpoint>
+  endpoint?: (opts?: { reset?: boolean; checkTunnel?: boolean }) => Promise<Endpoint>
 }
 
 /** `path` (with or without a query) on `e`, plus the forwarder's secret when there is one; `ws` for a socket. */
@@ -160,7 +160,7 @@ interface FaroSecurePlugin {
 interface FaroTailscalePlugin {
   start(options: { hostname?: string; authKey?: string }): Promise<{ state: string; authURL?: string; ips?: string[] }>
   /** The forwarder to host:port: its current port and secret (a fresh pair after the app may have been suspended). */
-  connect(options: { host: string; port?: number; reset?: boolean }): Promise<{ localPort: number; url?: string; secret?: string }>
+  connect(options: { host: string; port?: number; reset?: boolean; checkTunnel?: boolean }): Promise<{ localPort: number; url?: string; secret?: string }>
   status(): Promise<{ state: string; authURL?: string; ips?: string[] }>
   stop(): Promise<void>
   /** Signs this iPhone's node out of Tailscale and forgets its state (after it was removed from the Mac). */
@@ -314,9 +314,9 @@ const endpointClock = () => (typeof performance !== 'undefined' ? performance.no
  * requests on «ready» and immediate message sends reuse the warm keep-alive socket without waiting on
  * the Capacitor bridge; cleared at once on any backgrounding, scene transition, network switch or close.
  */
-export function tailnetEndpoint(host: string, port: number, resetNow = false): Promise<Endpoint> {
+export function tailnetEndpoint(host: string, port: number, resetNow = false, checkTunnel = false): Promise<Endpoint> {
   const key = `${host}:${port}`
-  if (resetNow) resetTailnetPort(true)
+  if (checkTunnel || resetNow) resetTailnetPort(true)
   if (!forceResetForwarder) {
     const warm = recentEndpoints.get(key)
     if (warm && endpointClock() - warm.at < ENDPOINT_TTL_MS) return Promise.resolve(warm.endpoint)
@@ -330,7 +330,7 @@ export function tailnetEndpoint(host: string, port: number, resetNow = false): P
     const late = new Promise<never>((_, reject) => {
       timer = setTimeout(() => reject(new Error(tx('platform.tunelNoRespondio'))), 10_000)
     })
-    p = Promise.race([FaroTailscale.connect(reset ? { host, port, reset: true } : { host, port }), late])
+    p = Promise.race([FaroTailscale.connect(checkTunnel ? { host, port, checkTunnel: true, reset } : reset ? { host, port, reset: true } : { host, port }), late])
       .then((r) => {
         // A network change invalidates pending bridge replies as well as cached ports.
         if (asking.get(key) !== p) throw new Error(tx('platform.tunelNoRespondio'))
@@ -363,7 +363,7 @@ export async function resolveConnection(): Promise<Connection | null> {
   if (pairing.mode === 'direct') return { baseUrl: pairing.url ?? `http://${pairing.host}:${pairing.port}`, token }
   const status = await FaroTailscale.start({ hostname: mobileNodeName() })
   if (status.state !== 'running') throw Object.assign(new Error('tailnet'), { tailnet: status })
-  const endpoint = (opts?: { reset?: boolean }) => tailnetEndpoint(pairing.host, pairing.port, opts?.reset === true)
+  const endpoint = (opts?: { reset?: boolean; checkTunnel?: boolean }) => tailnetEndpoint(pairing.host, pairing.port, opts?.reset === true, opts?.checkTunnel === true)
   return { baseUrl: (await endpoint()).baseUrl, token, endpoint }
 }
 

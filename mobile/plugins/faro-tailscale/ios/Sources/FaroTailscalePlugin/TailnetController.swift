@@ -158,6 +158,12 @@ final class RunningGate: Sendable {
 /// returning. Blocks for ~1.5 s at most; 0 when everything was asked.
 /// FaroTsnetDialTimeout: bounded dial through tsnet so stalled dials never leak.
 /// FaroTsnetPoll: the node looks at its interfaces (a change is acted on).
+@_silgen_name("FaroTsnetPrepareForClose")
+private func FaroTsnetPrepareForClose(_ handle: TailscaleHandle)
+
+@_silgen_name("FaroTsnetRefreshControl")
+private func FaroTsnetRefreshControl(_ handle: TailscaleHandle) -> Int32
+
 @_silgen_name("FaroTsnetWoke")
 private func FaroTsnetWoke(_ handle: TailscaleHandle, _ slept: Int32) -> Int32
 @_silgen_name("FaroTsnetPoll")
@@ -238,6 +244,15 @@ final class TailnetEvents: @unchecked Sendable {
     }
 }
 
+// A recovery probe carries only the loopback forwarder's ephemeral secret. A redirect is itself
+// evidence that the peer answered and must not carry the request to a different server.
+private final class KeepLocalProbe: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+}
+
 actor TailnetController {
     /// The app's one node: the web view's plugin and the app's own native code (FaroTailnet) share it, so a background
     /// launch never starts a second node on the same state.
@@ -273,6 +288,12 @@ actor TailnetController {
     private var lastRebind: ContinuousClock.Instant?
     /** The node being told it woke: whoever comes meanwhile waits for it. */
     private var waking: Task<Void, Never>?
+    private struct RecoveryCycle: Equatable {
+        let identity: UInt64
+        let cycle: UInt64
+    }
+    private var checkedWake: RecoveryCycle?
+    private var wakeRecovery: (key: RecoveryCycle, task: Task<Void, Error>)?
     private var pathMonitor: NWPathMonitor?
     private let pathQueue = DispatchQueue(label: "faro.tailscale.path", qos: .userInitiated)
     private var lastPathSignature: String?
@@ -343,13 +364,74 @@ actor TailnetController {
     /// the secret every connection must present. The JS asks before every
     /// request, so a port that moved (after a possible suspension) is never
     /// used stale.
-    func connect(host: String, port: UInt16, reset: Bool = false) async throws -> (port: UInt16, secret: String) {
-        guard loggingOut == nil, node != nil else { throw FaroTailscaleError.notStarted }
+    func connect(host: String, port: UInt16, reset: Bool = false, checkTunnel: Bool = false) async throws -> (port: UInt16, secret: String) {
+        let identity = identityRevision
         let gen = generation
-        // A node that is being told it woke is not dialed through until it has heard (two seconds at most).
+        guard loggingOut == nil else { throw FaroTailscaleError.stopped }
         await foregroundGate.waitIfWakePending()
         await waking?.value
-        guard gen == generation, loggingOut == nil, node != nil else { throw FaroTailscaleError.stopped }
+        guard loggingOut == nil, identity == identityRevision, gen == generation || wakeRecovery?.key.identity == identity else { throw FaroTailscaleError.stopped }
+
+        // Ordinary requests and simultaneous WebView handshakes use the listener
+        // *after* recovery. A second caller must not leave with a port about to close.
+        if let active = wakeRecovery, active.key.identity == identity {
+            try await active.task.value
+        } else if checkTunnel, let handle, let saved = options, pathOnline, snapshot.state == .running,
+                  let cycle = foregroundGate.activeCycle, checkedWake != RecoveryCycle(identity: identity, cycle: cycle) {
+            let key = RecoveryCycle(identity: identity, cycle: cycle)
+            checkedWake = key
+            let recovery = Task { try await recoverSilentPath(host: host, port: port, cycle: cycle, identity: identity, generation: gen, handle: handle, saved: saved) }
+            wakeRecovery = (key, recovery)
+            defer { if wakeRecovery?.key == key { wakeRecovery = nil } }
+            try await recovery.value
+        } else {
+            return try await openForwarder(host: host, port: port, reset: reset)
+        }
+        guard loggingOut == nil, identity == identityRevision else { throw FaroTailscaleError.stopped }
+        return try await openForwarder(host: host, port: port)
+    }
+
+    private func recoverSilentPath(host: String, port: UInt16, cycle: UInt64, identity: UInt64, generation gen: Int, handle: TailscaleHandle, saved: StartOptions) async throws {
+        guard generation == gen, identityRevision == identity, loggingOut == nil, foregroundGate.activeCycle == cycle else { throw FaroTailscaleError.stopped }
+        let endpoint = try await openForwarder(host: host, port: port)
+        let answered = await Self.probeEndpoint(endpoint)
+        guard gen == generation, loggingOut == nil, identity == identityRevision else { throw FaroTailscaleError.stopped }
+        guard pathOnline, foregroundGate.activeCycle == cycle else { return }
+        if answered || forwarders.values.contains(where: { $0.hasBusyConnection }) {
+            log.notice("wake probe: native response or active transfer; refreshing local listener")
+            forwarders["\(host.lowercased()):\(port)"]?.markStale()
+            return
+        }
+        log.notice("wake probe: native path did not answer; refreshing control session")
+        let rc = await Task.detached { FaroTsnetRefreshControl(handle) }.value
+        guard generation == gen, identityRevision == identity, loggingOut == nil else { throw FaroTailscaleError.stopped }
+        if rc == 0 {
+            log.notice("wake probe: control session refreshed")
+            await refresh()
+            if pathOnline && foregroundGate.activeCycle == cycle { await woke(front: true, forceReset: true) }
+        } else {
+            log.notice("wake probe: control refresh unavailable")
+        }
+        guard generation == gen, identityRevision == identity, loggingOut == nil else { throw FaroTailscaleError.stopped }
+        guard foregroundGate.activeCycle == cycle && pathOnline else { return }
+        forwarders["\(host.lowercased()):\(port)"]?.markStale()
+        let fresh = try await openForwarder(host: host, port: port)
+        let answeredAfterRefresh = await Self.probeEndpoint(fresh)
+        guard generation == gen, identityRevision == identity, loggingOut == nil else { throw FaroTailscaleError.stopped }
+        guard !answeredAfterRefresh, foregroundGate.activeCycle == cycle, pathOnline,
+              !forwarders.values.contains(where: { $0.hasBusyConnection }) else { return }
+        log.notice("wake probe: two independent reads failed; reopening paired node")
+        await stop()
+        log.notice("wake probe: previous node closed")
+        guard generation == gen + 1, identityRevision == identity, loggingOut == nil else { throw FaroTailscaleError.stopped }
+        let state = try await start(saved)
+        guard state.state == .running, identityRevision == identity, loggingOut == nil else { throw FaroTailscaleError.notStarted }
+        log.notice("wake probe: persisted node settled")
+    }
+
+    private func openForwarder(host: String, port: UInt16, reset: Bool = false) async throws -> (port: UInt16, secret: String) {
+        guard loggingOut == nil, node != nil else { throw FaroTailscaleError.notStarted }
+        let gen = generation
         let key = "\(host.lowercased()):\(port)"
         if reset {
             forwarders[key]?.resetConnections()
@@ -388,10 +470,34 @@ actor TailnetController {
         }
     }
 
+    private static func probeEndpoint(_ endpoint: (port: UInt16, secret: String)) async -> Bool {
+        var url = URLComponents()
+        url.scheme = "http"
+        url.host = "127.0.0.1"
+        url.port = Int(endpoint.port)
+        url.path = "/api/health"
+        url.queryItems = [URLQueryItem(name: "_ft", value: endpoint.secret)]
+        guard let target = url.url else { return false }
+        let config = URLSessionConfiguration.ephemeral
+        config.httpShouldSetCookies = false
+        config.urlCache = nil
+        config.timeoutIntervalForRequest = 3
+        config.timeoutIntervalForResource = 3
+        let session = URLSession(configuration: config, delegate: KeepLocalProbe(), delegateQueue: nil)
+        defer { session.invalidateAndCancel() }
+        var request = URLRequest(url: target)
+        request.httpMethod = "HEAD"
+        do {
+            let (_, response) = try await session.data(for: request)
+            return response is HTTPURLResponse
+        } catch { return false }
+    }
+
     func stop() async {
         generation += 1
         let gen = generation
         let oldNode = node
+        let oldHandle = handle
         node = nil
         pollTask?.cancel()
         pollTask = nil
@@ -420,6 +526,7 @@ actor TailnetController {
         if let oldNode {
             let logger = log
             closing = Task {
+                if let oldHandle { await Task.detached { FaroTsnetPrepareForClose(oldHandle) }.value }
                 do {
                     try await oldNode.close()
                 } catch {
@@ -640,7 +747,9 @@ actor TailnetController {
         foregroundGate.noteReset(wall: lastWallBeat)
         foregroundGate.notePath(online: pathOnline, changedWhileAway: false)
         logSink = sink
-        options = opts
+        // The SDK consumes an enrollment key only on first start. A recovery must
+        // use the identity on disk and must never keep or replay that enrollment key.
+        options = StartOptions(hostname: opts.hostname, authKey: nil, controlURL: opts.controlURL, verbose: opts.verbose)
         needsLoginSince = nil
         kickedLogin = false
         startMonitor(generation: gen)

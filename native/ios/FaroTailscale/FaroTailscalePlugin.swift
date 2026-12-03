@@ -101,11 +101,12 @@ public class FaroTailscalePlugin: CAPPlugin, CAPBridgedPlugin {
         }
 
         let reset = call.getBool("reset") ?? false
+        let checkTunnel = call.getBool("checkTunnel") ?? false
         let pending = PendingCall(call)
         let controller = self.controller
         Task {
             do {
-                let ep = try await controller.connect(host: host, port: UInt16(port), reset: reset)
+                let ep = try await controller.connect(host: host, port: UInt16(port), reset: reset, checkTunnel: checkTunnel)
                 pending.resolve([
                     "localPort": Int(ep.port),
                     "url": "http://127.0.0.1:\(ep.port)",

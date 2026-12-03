@@ -99,9 +99,16 @@ def valid_base_target(host):
 
 def build_coordinator(scratch, os_name, arch):
     go = ROOT / ".toolchain/go/bin/go"
-    subprocess.run([str(go) if go.is_file() else "go", "build", "-mod=readonly", "-tags", "ts_omit_webclient",
+    module = ROOT / "native/tsnet"
+    # Go excludes testdata from the production module graph. Build the coordinator
+    # against the same checked sums, adding its test-only requirements in scratch.
+    for source, target in (("go.mod", "network.mod"), ("go.sum", "network.sum")):
+        shutil.copyfile(module / source, scratch / target)
+    subprocess.run([str(go) if go.is_file() else "go", "build", "-mod=mod", f"-modfile={scratch / 'network.mod'}", "-tags", "ts_omit_webclient",
                     "-o", str(scratch / "mobile-network"), "./testdata/mobile-network"],
-                   cwd=ROOT / "native/tsnet", env={**os.environ, "GOOS": os_name, "GOARCH": arch, "CGO_ENABLED": "0", "GOTOOLCHAIN": "local"}, check=True)
+                   cwd=module, env={**os.environ, "GOWORK": "off", "GOOS": os_name, "GOARCH": arch, "CGO_ENABLED": "0", "GOTOOLCHAIN": "local"}, check=True)
+    if (scratch / "network.sum").read_bytes() != (module / "go.sum").read_bytes():
+        raise ValueError("The test coordinator requires dependencies outside the reviewed tunnel checksums.")
 
 
 def macos_base(host, scratch, stack, log, desktop_socket):

@@ -274,6 +274,11 @@ final class LoopbackForwarder: @unchecked Sendable {
 
     var activeConnections: Int { queue.sync { connections.count } }
 
+    var hasBusyConnection: Bool {
+        let pipes = queue.sync { Array(connections.values) }
+        return pipes.contains { $0.movedRecently(within: limits.busyGrace) }
+    }
+
     /// Stops listening and closes every forwarded connection.
     func stop() {
         queue.sync {
@@ -572,6 +577,10 @@ final class PipedConnection: @unchecked Sendable {
 
     /// Closed unless it moved bytes in the last `quiet` seconds (a reset: one at work
     /// right now is left to finish). One not identified or not dialed yet is closed anyway.
+    func movedRecently(within quiet: TimeInterval) -> Bool {
+        queue.sync { authorized && fd >= 0 && !closed && ContinuousClock.now - lastActivity < .milliseconds(Int(quiet * 1000)) }
+    }
+
     func closeIfQuiet(for quiet: TimeInterval) {
         queue.async {
             guard !self.closed else { return }

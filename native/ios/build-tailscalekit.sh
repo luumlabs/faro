@@ -56,7 +56,11 @@ export GOPROXY="${GOPROXY-off}"
 export CGO_ENABLED=1
 overlay=$(mktemp -d)
 trap 'rm -rf -- "$overlay"' EXIT
-faro_sum="$(cd "$HERE/tailscalekit" && shasum -a 256 faro_nologs.go faro_rebind.go stream-overlay.py - < "$ROOT/native/tsnet/buildtools/wireguard-init.go" | shasum -a 256 | awk '{print $1}')"
+faro_sum="$({
+  (cd "$HERE/tailscalekit" && shasum -a 256 faro_nologs.go faro_rebind.go stream-overlay.py)
+  (cd "$HERE/_verify" && shasum -a 256 wake_fixture.go)
+  (cd "$ROOT/native/tsnet" && shasum -a 256 buildtools/wireguard-init.go go.mod go.sum)
+} | shasum -a 256 | awk '{print $1}')"
 archive_stamp="$SRC/.faro-ios-archives"
 printf '%s\n' "$(git rev-parse HEAD)" "$(go env GOVERSION)" "$faro_sum" > "$overlay/inputs"
 if [ "${SKIP_GO:-0}" = "1" ]; then
@@ -67,17 +71,23 @@ if [ "${SKIP_GO:-0}" = "1" ]; then
 else
   rm -f "$archive_stamp"
   python3 "$HERE/tailscalekit/stream-overlay.py" "$SRC" "$overlay" "$HERE/_verify/stream_test.go"
-  CGO_ENABLED=1 go test -overlay="$overlay/stream.json" -mod=readonly -tags ts_omit_webclient -count=1 -run '^TestFaro(StreamHalfClose|WakePeerPaths)$' .
 
   CGO_ENABLED=0 go run -mod=readonly "$ROOT/native/tsnet/buildtools/wireguard-init.go" "$(command -v go)" "$overlay"
   export GOWORK="$overlay/go.work"
+  # Build both ends from the same checksummed Tailscale core. The Swift SDK
+  # wrapper stays pinned independently of upstream discovery/relay fixes.
+  go work use "$ROOT/native/tsnet"
+  selected=$(go list -m -f '{{.Version}}' tailscale.com)
+  expected=$(awk '$1 == "tailscale.com" { print $2; exit }' "$ROOT/native/tsnet/go.mod")
+  [ -n "$expected" ] && [ "$selected" = "$expected" ] || { echo "Mobile/base core versions differ." >&2; exit 1; }
+  CGO_ENABLED=1 go test -overlay="$overlay/stream.json" -mod=readonly -tags ts_omit_webclient -count=1 -run '^TestFaro(StreamHalfClose|WakePeerPaths|RefreshControl|CloseSilentVirtualReader)$' .
   echo "::: Building libtailscale_ios.a (iphoneos arm64)"
   # Go splits $CC on whitespace unless quoted; the path contains spaces.
   GOOS=ios GOARCH=arm64 CC="'$SRC/swift/script/clangwrap-ios.sh'" \
     go build -overlay="$overlay/stream.json" -buildvcs=false -trimpath -ldflags -w -tags ios,ts_omit_webclient -buildmode=c-archive -o libtailscale_ios.a
   echo "::: Building libtailscale_ios_sim_arm64.a (iphonesimulator arm64)"
   GOOS=ios GOARCH=arm64 CC="'$SRC/swift/script/clangwrap-ios-sim-arm.sh'" \
-    go build -overlay="$overlay/stream.json" -buildvcs=false -trimpath -ldflags -w -tags ios,ts_omit_webclient -buildmode=c-archive -o libtailscale_ios_sim_arm64.a
+    go build -overlay="$overlay/stream.json" -buildvcs=false -trimpath -ldflags -w -tags ios,ts_omit_webclient,faro_simulator_qa -buildmode=c-archive -o libtailscale_ios_sim_arm64.a
   # The Xcode "TailscaleKit iOS Sim" target links ../libtailscale_ios_sim.a
   lipo -create -output libtailscale_ios_sim.a libtailscale_ios_sim_arm64.a
   cp "$overlay/inputs" "$archive_stamp"

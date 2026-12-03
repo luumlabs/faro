@@ -731,3 +731,70 @@ test('a late native reply cannot restore the old port or evict the in-flight rep
   assert.equal(pending.length, 2)
   resetTailnetPort()
 })
+
+test('the client verifies a silent tunnel once after a long wake, leaving short returns and the first attempts alone', t => {
+  let now = Date.now()
+  t.mock.method(Date, 'now', () => now)
+  for (const away of [10_000, 300_000]) {
+    const checks: boolean[] = []
+    const c = new mod.exports.FaroClient({
+      baseUrl: '', token: 'synthetic',
+      endpoint: opts => { checks.push(opts?.checkTunnel === true); return new Promise(() => {}) },
+    })
+    try {
+      c.wake(true, away, true)
+      c.connect()
+      assert.deepEqual(checks, [false, false])
+      now += 5_000
+      c.connect()
+      c.connect()
+      assert.deepEqual(checks, [false, false, away === 300_000, false])
+    } finally {
+      c.close()
+    }
+  }
+})
+
+test('a network notification arriving first keeps the long suspension for the socket that is already connecting', t => {
+  let now = Date.now()
+  t.mock.method(Date, 'now', () => now)
+  const checks: boolean[] = []
+  const c = new mod.exports.FaroClient({
+    baseUrl: '', token: 'synthetic',
+    endpoint: opts => { checks.push(opts?.checkTunnel === true); return new Promise(() => {}) },
+  })
+  try {
+    c.noteNetworkChanged(true)
+    c.wake(true, 300_000, true)
+    assert.deepEqual(checks, [false], 'foreground coalesces with the network-change dial')
+    now += 5_000
+    c.connect()
+    c.connect()
+    assert.deepEqual(checks, [false, false, true])
+  } finally {
+    c.close()
+  }
+})
+
+test('a long wake recorded with the path offline is retained when the native network returns', t => {
+  let now = Date.now()
+  t.mock.method(Date, 'now', () => now)
+  const checks: boolean[] = []
+  const c = new mod.exports.FaroClient({
+    baseUrl: '', token: 'synthetic',
+    endpoint: opts => { checks.push(opts?.checkTunnel === true); return new Promise(() => {}) },
+  })
+  try {
+    c.noteNativePath(false)
+    c.wake(true, 300_000, true)
+    assert.deepEqual(checks, [])
+    now += 5_000
+    c.noteNativePath(true)
+    c.noteNetworkChanged(true)
+    c.connect()
+    c.connect()
+    assert.deepEqual(checks, [false, false, true])
+  } finally {
+    c.close()
+  }
+})

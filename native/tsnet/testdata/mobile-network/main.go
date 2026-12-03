@@ -61,6 +61,13 @@ func run(dir string) error {
 }
 
 func main() {
+	if len(os.Args) == 4 && os.Args[1] == "witness" {
+		if err := witness(os.Args[2], os.Args[3]); err != nil {
+			fmt.Fprintln(os.Stderr, "witness failed")
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) != 2 {
 		fmt.Fprintln(os.Stderr, "usage: mobile-network TEST_DIRECTORY")
 		os.Exit(2)

@@ -4,14 +4,23 @@ import (
 	"context"
 	"io"
 	"net"
+	"net/http/httptest"
 	"net/netip"
+	"reflect"
 	"sync"
 	"sync/atomic"
 
 	"os"
 	"syscall"
+	"tailscale.com/derp/derpserver"
 	"tailscale.com/ipn/ipnstate"
+	"tailscale.com/net/tstun"
+	"tailscale.com/tailcfg"
+	"tailscale.com/tstest/integration/testcontrol"
 	"tailscale.com/types/key"
+	"tailscale.com/types/logger"
+	"tailscale.com/util/eventbus"
+	"tailscale.com/util/usermetric"
 	"testing"
 	"time"
 )
@@ -256,4 +265,124 @@ func TestFaroWakePeerPaths(t *testing.T) {
 			}
 		}
 	})
+}
+
+// Reconfiguration is performed by the same pinned tsnet implementation that runs on
+// iOS. Keep all coordination and relay traffic in a synthetic loopback tailnet.
+func TestFaroRefreshControl(t *testing.T) {
+	relay := derpserver.New(key.NewNode(), logger.Discard)
+	defer relay.Close()
+	httpRelay := httptest.NewTLSServer(derpserver.Handler(relay))
+	defer httpRelay.Close()
+	control := &testcontrol.Server{
+		Logf: logger.Discard, AllNodesSameUser: true, MagicDNSDomain: "faro-qa.ts.net",
+		DNSConfig: &tailcfg.DNSConfig{Proxied: true},
+		DERPMap: &tailcfg.DERPMap{Regions: map[tailcfg.DERPRegionID]*tailcfg.DERPRegion{1: {
+			RegionID: 1, RegionCode: "qa", Nodes: []*tailcfg.DERPNode{{
+				Name: "qa1", RegionID: 1, HostName: "127.0.0.1", IPv4: "127.0.0.1", IPv6: "none",
+				DERPPort: httpRelay.Listener.Addr().(*net.TCPAddr).Port, STUNPort: -1, InsecureForTests: true,
+			}},
+		}}},
+	}
+	control.HTTPTestServer = httptest.NewServer(control)
+	defer control.HTTPTestServer.Close()
+
+	handle := TsnetNewServer()
+	s := getServer(handle)
+	s.s.Dir, s.s.Hostname, s.s.ControlURL = t.TempDir(), "recovery-test", control.HTTPTestServer.URL
+	s.s.Logf, s.s.UserLogf = logger.Discard, logger.Discard
+	if rc := TsnetStart(handle); rc != 0 {
+		t.Fatalf("start returned %d", rc)
+	}
+	defer func() {
+		FaroTsnetPrepareForClose(handle)
+		if rc := TsnetClose(handle); rc != 0 {
+			t.Errorf("prepared close returned %d", rc)
+		}
+	}()
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	before, err := s.s.Up(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lc, err := s.s.LocalClient()
+	if err != nil {
+		t.Fatal(err)
+	}
+	prefs, err := lc.GetPrefs(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rc := FaroTsnetRefreshControl(handle); rc != 0 {
+		t.Fatalf("refresh returned %d", rc)
+	}
+	after, err := s.s.Up(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	current, err := lc.GetPrefs(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if before.Self.ID != after.Self.ID || before.Self.PublicKey != after.Self.PublicKey ||
+		!reflect.DeepEqual(before.TailscaleIPs, after.TailscaleIPs) ||
+		prefs.ControlURL != current.ControlURL || prefs.Hostname != current.Hostname ||
+		prefs.WantRunning != current.WantRunning || prefs.LoggedOut != current.LoggedOut {
+		t.Fatal("refresh changed the paired node or its persisted preferences")
+	}
+	// The second stage is a full engine renewal, without an enrollment key.
+	// Persisted state must lead to the very same authenticated device.
+	FaroTsnetPrepareForClose(handle)
+	if rc := TsnetClose(handle); rc != 0 {
+		t.Fatalf("first node did not close: %d", rc)
+	}
+	handle = TsnetNewServer()
+	renewed := getServer(handle)
+	renewed.s.Dir, renewed.s.Hostname, renewed.s.ControlURL = s.s.Dir, s.s.Hostname, s.s.ControlURL
+	renewed.s.Logf, renewed.s.UserLogf = logger.Discard, logger.Discard
+	if rc := TsnetStart(handle); rc != 0 {
+		t.Fatalf("reopen returned %d", rc)
+	}
+	fresh, err := renewed.s.Up(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if before.Self.ID != fresh.Self.ID || before.Self.PublicKey != fresh.Self.PublicKey ||
+		!reflect.DeepEqual(before.TailscaleIPs, fresh.TailscaleIPs) {
+		t.Fatal("reopening the engine replaced the paired device")
+	}
+}
+
+// A suspended WireGuard reader can leave gVisor parked in InjectOutbound.
+func TestFaroCloseSilentVirtualReader(t *testing.T) {
+	bus := eventbus.New()
+	defer bus.Close()
+	tun := tstun.Wrap(logger.Discard, tstun.NewFake(), new(usermetric.Registry), bus)
+	done := make(chan struct{})
+	started := make(chan struct{})
+	go func() {
+		defer close(done)
+		_ = tun.InjectOutbound([]byte("qa1"))
+		close(started)
+		_ = tun.InjectOutbound([]byte("qa2"))
+	}()
+	select {
+	case <-started:
+	case <-time.After(time.Second):
+		t.Fatal("empty tunnel did not accept one datagram")
+	}
+	select {
+	case <-done:
+		t.Fatal("writer unexpectedly finished with no reader")
+	case <-time.After(50 * time.Millisecond):
+	}
+	if err := tun.Close(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("virtual writer did not release on shutdown")
+	}
 }

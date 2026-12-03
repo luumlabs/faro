@@ -82,7 +82,7 @@ export class FaroClient {
    * Back in front, until the socket is ready again: how it went is told to the Mac (its log), once. `suspended`: the
    * app froze meanwhile, so the forwarder's port may be gone, and a first handshake that stalls asks for a fresh one.
    */
-  private resume?: { at: number; away: number; tries: number; suspended: boolean }
+  private resume?: { at: number; away: number; tries: number; suspended: boolean; checkedTunnel?: boolean }
   /** Images need the auth header, so they are fetched and turned into object URLs (held and released: api/media-cache.ts). */
   private media = new MediaCache((imageId) =>
     this.url(`/api/media/${imageId}`)
@@ -112,13 +112,13 @@ export class FaroClient {
   }
 
   /** The address for this request: asked every time on the iPhone (the forwarder moves), fixed elsewhere. */
-  private endpoint(reset = false): Promise<Endpoint> {
-    return this.conn.endpoint ? this.conn.endpoint(reset ? { reset: true } : undefined) : Promise.resolve({ baseUrl: this.conn.baseUrl })
+  private endpoint(reset = false, checkTunnel = false): Promise<Endpoint> {
+    return this.conn.endpoint ? this.conn.endpoint(checkTunnel ? { checkTunnel: true, reset } : reset ? { reset: true } : undefined) : Promise.resolve({ baseUrl: this.conn.baseUrl })
   }
 
-  private async url(path: string, ws = false, reset = false): Promise<string> {
+  private async url(path: string, ws = false, reset = false, checkTunnel = false): Promise<string> {
     if (this.closed) throw new Error(t('store.sinConexion'))
-    const endpoint = await this.endpoint(reset)
+    const endpoint = await this.endpoint(reset, checkTunnel)
     if (this.closed) throw new Error(t('store.sinConexion'))
     return endpointUrl(endpoint, path, ws)
   }
@@ -508,7 +508,13 @@ export class FaroClient {
     // The address is asked first (on the iPhone, the forwarder's current port and secret).
     const reset = this.resetForwarderNext
     this.resetForwarderNext = false
-    this.url('/api/events', true, reset).then(
+    // Repeated failed handshakes after a long suspension justify an independent native check.
+    // A short return, initial pairing, ordinary HTTP calls and retries after a healthy socket do not ask for it.
+    const resume = this.resume
+    const checkTunnel = platform === 'mobile' && !!resume?.suspended && resume.away >= 60_000
+      && resume.tries >= 3 && Date.now() - resume.at >= 4500 && !resume.checkedTunnel
+    if (checkTunnel && resume) resume.checkedTunnel = true
+    this.url('/api/events', true, reset, checkTunnel).then(
       (url) => {
         if (attempt === this.attempt && !this.closed) this.open(url, attempt)
       },
@@ -583,6 +589,18 @@ export class FaroClient {
    */
   wake(suspended = false, away = 0, fromBackground = false) {
     if (this.closed) return
+    // The network callback can dial before UIKit reports the suspension, or the
+    // foreground callback can arrive while the path is still down. Keep the wake
+    // metadata in either order without replacing an attempt already in progress.
+    const justConnecting = this.status === 'connecting' && monoNow() - this.lastConnectMono < 800
+    if (fromBackground && suspended && (this.offlinePath() || justConnecting)) {
+      const now = Date.now()
+      if (!this.resume?.suspended || (away > 800 && this.resume.at < now - away)) {
+        this.resume = { at: now, away, tries: justConnecting ? 1 : 0, suspended: true }
+      } else {
+        this.resume.away = Math.max(this.resume.away, away)
+      }
+    }
     if (this.offlinePath()) {
       if (this.probing()) return
       if (!this.staleNativeOffline()) return this.noteOffline()
@@ -593,10 +611,7 @@ export class FaroClient {
       return this.connect(true)
     }
     if (this.consumeFreeze() || suspended) {
-      if (fromBackground && this.status === 'connecting' && monoNow() - this.lastConnectMono < 800) {
-        if (this.resume && away > this.resume.away) this.resume.away = away
-        return
-      }
+      if (fromBackground && justConnecting) return
       if (platform === 'mobile') resetTailnetPort()
       this.retry = 0
       this.resume = { at: Date.now(), away, tries: 0, suspended: true }

@@ -24,4 +24,5 @@ overlay = {str(source): str(patched)}
 if len(sys.argv) == 4:
     test = Path(sys.argv[3]).resolve()
     overlay[str(source.parent / "faro_stream_test.go")] = str(test)
+    overlay[str(source.parent / "faro_wake_fixture.go")] = str(test.with_name("wake_fixture.go"))
 (build / "stream.json").write_text(json.dumps({"Replace": overlay}))

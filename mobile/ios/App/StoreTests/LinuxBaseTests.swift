@@ -1,3 +1,4 @@
+import Darwin
 import FaroSecureCore
 import UIKit
 import WebKit
@@ -12,6 +13,8 @@ final class LinuxBaseTests: XCTestCase {
         let message: String
         let backgroundSeconds: TimeInterval?
         let offlineOnReturn: Bool?
+        let diagnosePath: Bool?
+        let interruptMobileTunnel: Bool?
         let desktop: Bool?
         let captureDesktop: Bool?
         let sharedEditor: Bool?
@@ -35,10 +38,94 @@ final class LinuxBaseTests: XCTestCase {
         window.makeKeyAndVisible()
         let web = try XCTUnwrap(bridge.webView)
 
-        func waitFor(_ condition: String, _ description: String, seconds: TimeInterval = 30) async throws {
+        func fixtureTransport(_ symbolName: String) async -> Bool {
+            #if targetEnvironment(simulator)
+            return await Task.detached {
+                typealias Operation = @convention(c) () -> Int32
+                guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), symbolName) else { return false }
+                return unsafeBitCast(symbol, to: Operation.self)() == 1
+            }.value
+            #else
+            return false
+            #endif
+        }
+
+        func diagnosePathIfRequested() async throws {
+            let request = documents.appendingPathComponent("faro-path-request")
+            guard FileManager.default.fileExists(atPath: request.path) else { return }
+            let input = try JSONDecoder().decode([String: String].self, from: Data(contentsOf: request))
+            try FileManager.default.removeItem(at: request)
+            guard let paired = input["paired"], let ip = input["ip"] else { throw TestError.invalidFixture }
+            let raw = try await web.callAsyncJavaScript("""
+              const plugin = Capacitor.Plugins.FaroTailscale;
+              async function probe(host) {
+                let stage = 'forwarder';
+                const started = performance.now();
+                let timer, readTimer;
+                const abort = new AbortController();
+                const expired = new Promise((_, reject) => { timer = setTimeout(() => { abort.abort(); reject(Error()); }, 6500); });
+                const run = async () => {
+                  const endpoint = await plugin.connect({host, port: 80});
+                  if (abort.signal.aborted || !endpoint.secret || !Number.isInteger(endpoint.localPort)) throw Error();
+                  stage = 'http';
+                  const url = new URL('http://127.0.0.1:' + endpoint.localPort + '/api/health');
+                  url.searchParams.set('_ft', endpoint.secret);
+                  readTimer = setTimeout(() => abort.abort(), 4500);
+                  const resp = await fetch(url, {cache: 'no-store', signal: abort.signal});
+                  const data = await resp.json().catch(() => null);
+                  return {stage: 'http', status: resp.status, faro: data?.name === 'Faro' && data?.ok === true};
+                };
+                try { return {...(await Promise.race([run(), expired])), ms: Math.round(performance.now() - started)}; }
+                catch { return {stage, status: 0, faro: false, ms: Math.round(performance.now() - started)}; }
+                finally { clearTimeout(timer); clearTimeout(readTimer); abort.abort(); }
+              }
+              const status = (async () => {
+                let timer;
+                try {
+                  const s = await Promise.race([plugin.status(), new Promise((_, reject) => { timer = setTimeout(reject, 1500); })]);
+                  return {state: s.state, forwarders: s.forwarders.length, hasAddress: !!s.ips?.length};
+                } catch { return {state: 'unavailable', forwarders: 0, hasAddress: false}; }
+                finally { clearTimeout(timer); }
+              })();
+              const [named, numeric, native] = await Promise.all([probe(paired), probe(ip), status]);
+              return JSON.stringify({paired: named, ip: numeric, native});
+              """, arguments: ["paired": paired, "ip": ip], in: nil, contentWorld: .page) as? String
+            guard let raw, var result = try JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any] else {
+                throw TestError.invalidFixture
+            }
+            #if targetEnvironment(simulator)
+            let metrics: Data? = await Task.detached {
+                typealias FixtureMetrics = @convention(c) (UnsafePointer<CChar>) -> UnsafeMutablePointer<CChar>?
+                guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "FaroTsnetFixtureMetrics") else { return nil }
+                let measure = unsafeBitCast(symbol, to: FixtureMetrics.self)
+                return ip.withCString { address in
+                    guard let response = measure(address) else { return nil }
+                    defer { free(response) }
+                    return Data(bytes: response, count: strlen(response))
+                }
+            }.value
+            if let metrics { result["pathMetrics"] = try JSONSerialization.jsonObject(with: metrics) }
+            #endif
+            try JSONSerialization.data(withJSONObject: result).write(to: documents.appendingPathComponent("faro-path-result"), options: .atomic)
+        }
+
+        func waitFor(_ condition: String, _ description: String, seconds: TimeInterval = 30, resumePhase: String? = nil) async throws {
             let deadline = ProcessInfo.processInfo.systemUptime + seconds
+            var nextSample: TimeInterval = 0
             while ProcessInfo.processInfo.systemUptime < deadline {
+                if fixture.diagnosePath == true, resumePhase != nil { try await diagnosePathIfRequested() }
                 if (try? await web.evaluateJavaScript(condition)) as? Bool == true { return }
+                if let phase = resumePhase, ProcessInfo.processInfo.systemUptime >= nextSample {
+                    nextSample = ProcessInfo.processInfo.systemUptime + 1
+                    let sample = try await web.callAsyncJavaScript("""
+                      const composer = document.querySelector('form.composer textarea');
+                      return JSON.stringify({phase, visible: !document.hidden, online: navigator.onLine,
+                        blocked: !!document.querySelector('.stage[inert]'), paired: !document.querySelector('.wl-setup'),
+                        composer: !!composer, draft: !!composer?.value, send: !!document.querySelector('form.composer button.send:not(:disabled)'),
+                        ...window.faroResumeCounters});
+                      """, arguments: ["phase": phase], in: nil, contentWorld: .page) as? String
+                    if let sample { try Data(sample.utf8).write(to: documents.appendingPathComponent("faro-resume-sample"), options: .atomic) }
+                }
                 try await Task.sleep(for: .milliseconds(150))
             }
             let state = (try? await web.evaluateJavaScript("""
@@ -62,9 +149,9 @@ final class LinuxBaseTests: XCTestCase {
         try await waitFor("!!document.querySelector('.wl-setup')", "The pairing screen did not open.")
         // The only test-specific transport setting is the coordinator. The app performs the actual pairing.
         let running = try await web.callAsyncJavaScript("""
-            const s = await Capacitor.Plugins.FaroTailscale.start({hostname:'faro-mobile-qa', controlURL:control});
+            const s = await Capacitor.Plugins.FaroTailscale.start({hostname:'faro-mobile-qa', controlURL:control, verbose:diagnostic});
             return s.state;
-            """, arguments: ["control": "http://127.0.0.1:\(fixture.controlPort)"], in: nil, contentWorld: .page) as? String
+            """, arguments: ["control": "http://127.0.0.1:\(fixture.controlPort)", "diagnostic": fixture.diagnosePath == true], in: nil, contentWorld: .page) as? String
         XCTAssertEqual(running, "running")
         _ = try await web.evaluateJavaScript("document.querySelector('.wl-buttons button:not(.primary)').click()")
         try await waitFor("!!document.querySelector('.wl-code')", "The code field did not open.")
@@ -171,6 +258,29 @@ final class LinuxBaseTests: XCTestCase {
             }
             try await click(button("Give Faro control", "Dar el control a Faro"))
         }
+        _ = try await web.callAsyncJavaScript("""
+            const counts = window.faroResumeCounters = {foreground: 0, nativeOnline: null, pathUp: 0, pathDown: 0, closedForwarders: 0,
+              dialing: 0, opened: 0, ready: 0, closed: 0, errors: 0};
+            // Record transitions only. Never record a URL, a credential, frames or message text.
+            window.WebSocket = new Proxy(WebSocket, { construct(original, args, target) {
+              const ws = Reflect.construct(original, args, target);
+              counts.dialing++;
+              ws.addEventListener('open', () => counts.opened++);
+              ws.addEventListener('close', () => counts.closed++);
+              ws.addEventListener('error', () => counts.errors++);
+              ws.addEventListener('message', event => {
+                if (typeof event.data === 'string' && event.data.startsWith('{"type":"ready"')) counts.ready++;
+              });
+              return ws;
+            }});
+            const tunnel = Capacitor.Plugins.FaroTailscale;
+            await Promise.all([
+              tunnel.addListener('foreground', e => { counts.foreground++; counts.nativeOnline = e.online; }),
+              tunnel.addListener('networkChanged', e => { if (e.online) counts.pathUp++; else counts.pathDown++; }),
+              tunnel.addListener('forwarderClosed', () => counts.closedForwarders++)
+            ]);
+            return true;
+            """, arguments: [:], in: nil, contentWorld: .page)
         let background = expectation(forNotification: UIScene.didEnterBackgroundNotification, object: scene)
         let foreground = expectation(forNotification: UIScene.didActivateNotification, object: scene)
         let departure = ProcessInfo.processInfo.systemUptime
@@ -179,6 +289,12 @@ final class LinuxBaseTests: XCTestCase {
         await fulfillment(of: [background, foreground], timeout: duration + 50, enforceOrder: true)
         XCTAssertGreaterThanOrEqual(ProcessInfo.processInfo.systemUptime - departure, duration - 1)
         let returned = ProcessInfo.processInfo.systemUptime
+        if fixture.interruptMobileTunnel == true {
+            guard await fixtureTransport("FaroTsnetFixtureInterrupt") else {
+                XCTFail("Could not interrupt the disposable mobile tunnel")
+                throw TestError.invalidFixture
+            }
+        }
         if fixture.offlineOnReturn == true {
             try await waitFor("!!document.querySelector('.stage[inert]')", "The app did not show the interrupted connection.", seconds: 15)
             let preserved = try await web.evaluateJavaScript("document.querySelector('form.composer textarea')?.value") as? String
@@ -188,7 +304,7 @@ final class LinuxBaseTests: XCTestCase {
             }
             try Data().write(to: documents.appendingPathComponent("faro-linux-offline"), options: .atomic)
         }
-        try await waitFor("!document.querySelector('.stage[inert]') && !!document.querySelector('form.composer button.send:not(:disabled)')", "The chat did not recover.", seconds: fixture.offlineOnReturn == true ? 45 : 15)
+        try await waitFor("!document.querySelector('.stage[inert]') && !!document.querySelector('form.composer button.send:not(:disabled)')", "The chat did not recover.", seconds: fixture.diagnosePath == true ? 100 : (fixture.offlineOnReturn == true ? 45 : 15), resumePhase: "waitingForChat")
         let writableMs = Int((ProcessInfo.processInfo.systemUptime - returned) * 1000)
         if fixture.desktop == true {
             try await click(button("Take control", "Tomar el control"))
@@ -199,9 +315,17 @@ final class LinuxBaseTests: XCTestCase {
         XCTAssertEqual(draft, fixture.message)
         guard draft == fixture.message else { throw TestError.invalidFixture }
         _ = try await web.evaluateJavaScript("document.querySelector('form.composer button.send').click()")
-        try await waitFor("document.querySelector('form.composer textarea')?.value === ''", "Send did not finish.")
+        try await waitFor("document.querySelector('form.composer textarea')?.value === ''", "Send did not finish.", resumePhase: "waitingForSend")
         let milliseconds = Int((ProcessInfo.processInfo.systemUptime - returned) * 1000)
-        let timings = try JSONEncoder().encode(["writableMs": writableMs, "sentMs": milliseconds])
+        var readings = ["writableMs": writableMs, "sentMs": milliseconds]
+        if fixture.interruptMobileTunnel == true {
+            guard await fixtureTransport("FaroTsnetFixtureRestored") else {
+                XCTFail("The recovered tunnel did not retain its registered identity")
+                throw TestError.invalidFixture
+            }
+            readings["sameIdentityAfterReopen"] = 1
+        }
+        let timings = try JSONEncoder().encode(readings)
         try timings.write(to: documents.appendingPathComponent("faro-linux-sent"), options: .atomic)
         try await waitFor("!!document.querySelector('.wl-setup')", "The revoked device did not return to pairing.", seconds: 30)
         XCTAssertFalse(try items.hasDeviceSession())

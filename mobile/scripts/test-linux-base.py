@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """Test the iOS client against a packaged base using Xcode and an isolated private network."""
 import argparse
+import base64
+import ipaddress
 import contextlib
 import json
 import os
 from pathlib import Path
 import re
+import select
 import shlex
 import subprocess
 import tempfile
@@ -15,6 +18,117 @@ import uuid
 from linux_mobile_lab import ROOT, base_command, check_shared_fixture, mobile_controls, output, report_resume, restart_base, start_base, valid_base_target, wait_for, wait_for_restart
 
 
+def report_native_path(sim):
+    # This simulator is disposable. Inspect only the tunnel's messages, and emit fixed categories, never its addresses.
+    cmd = ["xcrun", "simctl", "spawn", sim, "log", "show", "--last", "2m", "--info", "--debug",
+           "--style", "ndjson", "--predicate", 'subsystem == "faro.tailscale"']
+    try:
+        output = subprocess.run(cmd, capture_output=True, text=True, timeout=8, check=True).stdout
+    except (subprocess.SubprocessError, OSError):
+        return
+    counts = {"dialFailures": 0, "timedOut": 0, "noRequestLine": 0, "refusedLoopback": 0,
+              "pendingDialsFull": 0, "nativeAnswered": 0, "refreshRequested": 0, "refreshed": 0, "refreshUnavailable": 0, "reopenRequested": 0, "closed": 0, "reopened": 0}
+    for line in output.splitlines():
+        try:
+            message = json.loads(line).get("eventMessage", "").lower()
+        except (ValueError, AttributeError):
+            continue
+        if "dial " in message and " failed:" in message:
+            counts["dialFailures"] += 1
+            counts["timedOut"] += int("deadline" in message or "timed out" in message)
+        counts["noRequestLine"] += int("no request line in time" in message)
+        counts["refusedLoopback"] += int("no tunnel secret" in message)
+        counts["pendingDialsFull"] += int("too many pending dials" in message)
+        counts["nativeAnswered"] += int("wake probe: native response" in message)
+        counts["refreshRequested"] += int("wake probe: native path did not answer" in message)
+        counts["refreshed"] += int("wake probe: control session refreshed" in message)
+        counts["refreshUnavailable"] += int("wake probe: control refresh unavailable" in message)
+        counts["reopenRequested"] += int("wake probe: two independent reads failed" in message)
+        counts["closed"] += int("wake probe: previous node closed" in message)
+        counts["reopened"] += int("wake probe: persisted node settled" in message)
+    print("QA native tunnel:", counts, flush=True)
+
+
+def diagnose_path(remote, owner, node, code, original, document, test, local_guest=None):
+    # Called only after the delivery budget has expired. Never print the pairing code, addresses or forwarder secrets.
+    payload = code.split("?d=", 1)[1]
+    paired = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))["h"].rstrip(".").lower()
+    current = json.loads(output(*remote, owner + " status"))
+    net = current["network"]
+    allowed = ipaddress.ip_network("100.64.0.0/10")
+    def peer_ip(raw):
+        try:
+            return ipaddress.ip_address(raw) in allowed
+        except ValueError:
+            return False
+    if not (paired.endswith(".faro-qa.ts.net") or peer_ip(paired)):
+        raise ValueError("The diagnostic requires a disposable test-network destination.")
+    address = next((v for v in net.get("ips", []) if peer_ip(v)), None)
+    if not address:
+        raise ValueError("The restarted fixture advertises no test-network IPv4 address.")
+    port = int(current["port"])
+    if not 0 < port < 65536:
+        raise ValueError("Invalid test-server port")
+    loopback = """fetch('http://127.0.0.1:'+process.argv[1]+'/api/health', {signal:AbortSignal.timeout(2500)})
+.then(async r => console.log(r.status===200 && (await r.json()).name==='Faro' ? 'yes':'no')).catch(()=>console.log('no'))"""
+    base_healthy = output(*remote, shlex.join([node, "-e", loopback, str(port)])) == "yes"
+    print("QA base:", {"localHealth": base_healthy, "sameBaseId": original["baseId"] == current["baseId"],
+                       "pairedIsName": not peer_ip(paired), "sameDns": original["network"].get("dnsName") == net.get("dnsName"),
+                       "overlappingIp": bool(set(original["network"].get("ips", [])) & set(net.get("ips", [])))}, flush=True)
+    def run_probes(first, second):
+        signal = document("faro-path-request")
+        temporary = signal.with_suffix(".tmp")
+        result = document("faro-path-result")
+        result.unlink(missing_ok=True)
+        temporary.write_text(json.dumps({"paired": first, "ip": second}))
+        temporary.replace(signal)
+        wait_for(result.exists, 15, "Read-only tailnet probes after the expired measurement", test)
+        raw = json.loads(result.read_text())
+        samples = {}
+        for target in ("paired", "ip"):
+            sample = raw[target]
+            if (sample.get("stage") not in ("forwarder", "http") or type(sample.get("faro")) is not bool
+                    or type(sample.get("status")) is not int or not 0 <= sample["status"] <= 599
+                    or type(sample.get("ms")) is not int or not 0 <= sample["ms"] <= 60_000):
+                raise ValueError("Invalid diagnostic sample")
+            samples[target] = {k: sample[k] for k in ("stage", "status", "faro", "ms")}
+        status = raw["native"]
+        if (status["state"] not in ("stopped", "starting", "running", "needsLogin", "needsMachineAuth", "error", "unavailable")
+                or type(status["forwarders"]) is not int or type(status["hasAddress"]) is not bool):
+            raise ValueError("Invalid diagnostic native state")
+        safe_status = {k: status[k] for k in ("state", "forwarders", "hasAddress")}
+        if isinstance(raw.get("pathMetrics"), dict):
+            metrics = raw["pathMetrics"]
+            safe_status["path"] = {k: metrics[k] for k in ("inMap", "inEngine", "inMagicSock", "peerOnline", "usesNetstack", "disco", "tsmp", "directTCP") if type(metrics.get(k)) is bool}
+            frames = metrics.get("waits", {})
+            if isinstance(frames, dict):
+                safe_status["stackCounts"] = {k: v for k, v in frames.items() if re.fullmatch(r"[a-zA-Z().*]{1,64}", k) and type(v) is int and 0 < v < 10000}
+        return samples, safe_status
+    samples, status = run_probes(paired, address)
+    print("QA iPad path probes:", samples, status, flush=True)
+    if local_guest is None:
+        return
+    # Introduce the independent node only after the original two-node measurement.
+    with subprocess.Popen([str(local_guest / "mobile-network"), "witness", str(local_guest), address],
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True) as witness:
+        try:
+            if not select.select([witness.stdout], [], [], 20)[0]:
+                raise TimeoutError("The disposable witness did not start")
+            info = json.loads(witness.stdout.readline())
+            if type(info.get("baseTCP")) is not bool or not peer_ip(info.get("address", "")) or info["address"] == address:
+                raise ValueError("Invalid disposable witness result")
+            print("QA independent peer to base TCP:", info["baseTCP"], flush=True)
+            controls, witness_status = run_probes(address, info["address"])
+            print("QA iPad to original base and independent peer:", {"base": controls["paired"], "witness": controls["ip"]}, witness_status, flush=True)
+        finally:
+            witness.stdin.close()
+            try:
+                witness.wait(timeout=4)
+            except subprocess.TimeoutExpired:
+                witness.kill()
+                witness.wait()
+
+
 def run_test(host, template, ssh_config, scratch, stack, args):
     simctl = ["xcrun", "simctl"]
     devices = json.loads(output(*simctl, "list", "devices", "available", "-j"))["devices"]
@@ -22,6 +136,11 @@ def run_test(host, template, ssh_config, scratch, stack, args):
                   for device in entries if device["udid"] == template and ".iOS-" in runtime), None)
     if not model:
         raise ValueError("Pass an available iOS simulator UDID as the template.")
+    # Xcode can embed a previously built tunnel even when the checkout contains newer recovery code.
+    verify_tunnel = ["bash", str(ROOT / "native/ios/check-tailscalekit.sh")]
+    if subprocess.run(verify_tunnel, cwd=ROOT).returncode:
+        subprocess.run(["bash", str(ROOT / "native/ios/build-tailscalekit.sh")], cwd=ROOT, check=True)
+        subprocess.run(verify_tunnel, cwd=ROOT, check=True)
     runtime, device_type = model
     sim = output(*simctl, "create", "Faro Linux integration", device_type, runtime)
     stack.callback(subprocess.run, [*simctl, "delete", sim], check=False)
@@ -46,6 +165,7 @@ def run_test(host, template, ssh_config, scratch, stack, args):
     remote, guest, server, ports, owner, node = start_base(host, ssh_config, scratch, stack, log, args.desktop_socket)
     controls = mobile_controls(remote, guest, owner, args.base_window)
     check_shared_fixture(remote, owner, args.shared_editor)
+    initial_base = json.loads(output(*remote, owner + " status")) if args.diagnose_path else None
     code = output(*remote, controls + " pair")
     if not code.startswith("faro://pair?d="):
         raise ValueError("The base did not issue a pairing code.")
@@ -53,7 +173,7 @@ def run_test(host, template, ssh_config, scratch, stack, args):
     docs = Path(output(*simctl, "get_app_container", sim, bundle, "data")) / "Documents"
     with os.fdopen(os.open(docs / "faro-linux-fixture.json", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as fixture:
         json.dump({"controlPort": ports["control"], "code": code, "message": message, "backgroundSeconds": args.background_seconds,
-                   "offlineOnReturn": args.offline_on_return, "desktop": bool(args.desktop_socket), "captureDesktop": bool(args.desktop_screenshot),
+                   "offlineOnReturn": args.offline_on_return, "diagnosePath": args.diagnose_path, "interruptMobileTunnel": args.interrupt_mobile_tunnel, "desktop": bool(args.desktop_socket), "captureDesktop": bool(args.desktop_screenshot),
                    "branchNavigation": bool(args.branch_screenshot), "sharedEditor": bool(args.shared_editor)}, fixture)
 
     command = ["xcodebuild", "test-without-building", "-xctestrun", str(next(products.glob("*.xctestrun"))),
@@ -125,11 +245,35 @@ def run_test(host, template, ssh_config, scratch, stack, args):
 const row = db.prepare("SELECT COUNT(*) AS n FROM messages WHERE role='user' AND content=?").get(process.argv[2]);
 process.exit(row.n === 1 ? 0 : 1)"""
             query = shlex.join([node, "-e", verify, f"{guest}/data/faro/faro.db", message])
-            wait_for(lambda: subprocess.run([*remote, query]).returncode == 0, 25, "One committed message after returning", test)
+            try:
+                wait_for(lambda: subprocess.run([*remote, query]).returncode == 0, 25, "One committed message after returning", test)
+            except (TimeoutError, RuntimeError):
+                # The test may still be foregrounded. Record only its bounded state, never the draft or pairing data.
+                sample = document("faro-resume-sample")
+                if sample.exists():
+                    print("Last client state:", json.loads(sample.read_text()), flush=True)
+                report_resume(remote, guest, node)
+                if initial_base is not None and test.poll() is None:
+                    try:
+                        diagnose_path(remote, owner, node, code, initial_base, document, test, Path(guest) if host.startswith("macos:") else None)
+                        # Observe delayed deliveries separately; the primary deadline above still fails.
+                        try:
+                            wait_for(lambda: subprocess.run([*remote, query]).returncode == 0, 35, "late delivery", test)
+                        except (TimeoutError, RuntimeError):
+                            print("QA late delivery: none in the extra observation window.", flush=True)
+                        else:
+                            print(f"QA late delivery: first stored message {round((time.monotonic() - launch) * 1000)} ms after launch.", flush=True)
+                    except (KeyError, OSError, TypeError, ValueError, RuntimeError, subprocess.CalledProcessError) as error:
+                        print("QA path diagnostics unavailable:", type(error).__name__, flush=True)
+                raise
             stored_ms = round((time.monotonic() - launch) * 1000)
             wait_for(lambda: document("faro-linux-sent").exists(), 8, "Client observed the send", test)
             timings = json.loads(document("faro-linux-sent").read_text())
             report_resume(remote, guest, node)
+            if args.interrupt_mobile_tunnel:
+                if timings.get("sameIdentityAfterReopen") != 1:
+                    raise RuntimeError("The mobile node identity did not survive the injected packet interface interruption.")
+                print("QA mobile virtual interface interrupted; replacement retained the same authenticated identity and IP.", flush=True)
             device = shlex.quote(registered[0]["id"])
             output(*remote, f"{controls} revoke {device}")
             if test.wait(timeout=45) != 0:
@@ -144,6 +288,8 @@ process.exit(row.n === 1 ? 0 : 1)"""
                   f"chat writable {timings['writableMs']} ms and composer cleared {timings['sentMs']} ms after activation; "
                   f"observed one stored message {stored_ms} ms after launch; revocation observed.")
         finally:
+            if args.diagnose_path:
+                report_native_path(sim)
             if test.poll() is None:
                 test.terminate()
 
@@ -153,6 +299,8 @@ def main():
     parser.add_argument("host", help="SSH alias of a disposable Linux base, or macos:/absolute/path/to/FaroServer")
     parser.add_argument("template", help="UDID of an existing simulator; the test creates its own")
     parser.add_argument("--ssh-config", type=Path)
+    parser.add_argument("--diagnose-path", action="store_true", help="After a failed resume, probe the isolated base over its paired target and tailnet IP.")
+    parser.add_argument("--interrupt-mobile-tunnel", action="store_true", help="Interrupt the real packet interface inside the disposable simulator and verify the recovered node identity.")
     parser.add_argument("--restart-base", action="store_true", help="restart the isolated base while the app is in the background")
     parser.add_argument("--background-seconds", type=int, default=70, help="time spent in Settings before returning (default 70)")
     parser.add_argument("--offline-on-return", action="store_true", help="restart the base only after the foreground app observes the outage")
@@ -168,8 +316,10 @@ def main():
     if args.shared_editor and (not args.desktop_socket or args.desktop_documents or not args.shared_editor.startswith("/")):
         parser.error("--shared-editor needs the disposable monitor socket and the path to its editor fixture")
 
-    if args.background_seconds <= 60:
-        parser.error("Use more than one minute to exercise long-background recovery.")
+    if args.interrupt_mobile_tunnel and (not args.offline_on_return or args.background_seconds < 60):
+        parser.error("--interrupt-mobile-tunnel requires --offline-on-return and at least 60 seconds in the background")
+    if args.background_seconds < 1:
+        parser.error("Use a positive background duration in seconds.")
     if args.host.startswith("macos:") and args.base_window:
         parser.error("--base-window opens the Debian base manager and needs a Linux host")
     socket_limit = 103 if args.host.startswith("macos:") else 107

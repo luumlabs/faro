@@ -51,6 +51,10 @@ export interface ConnectOptions {
   host: string;
   /** Default 80 (the faro-tsnet sidecar's listen port). */
   port?: number;
+  /** Refresh the listener after the network or the app resumes. */
+  reset?: boolean;
+  /** Verify an unresponsive tunnel after repeated failures during a long foreground return. */
+  checkTunnel?: boolean;
 }
 
 export interface ConnectResult {
