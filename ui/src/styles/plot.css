@@ -44,6 +44,11 @@
 }
 .pl-large .pl-category-scroll {
   max-height: none;
+  overflow: visible;
+}
+/* The rows already expose every figure. Keep the reader's fallback table for the axes. */
+.plot-box:has(> .pl-category-chart) + .pl-numbers.sr {
+  display: none;
 }
 .pl-category-list {
   margin: 0;
@@ -56,6 +61,10 @@
 }
 .pl-category-name {
   display: block;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--paper);
   font: 500 1em/1.3 var(--serif);
   overflow-wrap: anywhere;
 }

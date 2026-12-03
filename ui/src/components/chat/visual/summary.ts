@@ -53,14 +53,21 @@ export function summary(c: Chart, locale: string): string {
         const labels = categoryLabels(list(c.labels).map(String), locale)
         const series = list(c.series).filter((x) => x && Array.isArray(x.values))
         const stacked = (c.type === 'bar' || c.type === 'area') && c.stacked === true && series.length > 1
-        // Stacked: what each category comes to; otherwise the first series (whatever tone tones.ts paints it in).
+        const count = t('visual.categorias', { n: labels.length })
+        if ((c.type === 'bar' || c.type === 'combo') && !stacked && series.length > 1) {
+          const readings = series.flatMap((s) => labels.flatMap((label, i) => {
+            const value = s.values[i]
+            return finite(value) ? [{ label: s.name ? `${label} (${s.name})` : label, value }] : []
+          }))
+          return say(count, highLow(readings, fmt(c)))
+        }
+        // A stack has one total per category. For a trend, follow one series across time.
         const values = labels.map((label, i) => {
           if (!stacked) return { label, value: series[0]?.values[i] }
           const there = series.map((x) => x.values[i]).filter(finite)
           return { label, value: there.length ? there.reduce((s, v) => s + v, 0) : null }
         })
         const items = values.filter((x): x is Named => finite(x.value))
-        const count = t('visual.categorias', { n: labels.length })
         return say(count, c.type === 'line' || c.type === 'area' ? firstToLast(items, fmt(c), locale) : highLow(items, fmt(c)))
       }
       case 'histogram': {

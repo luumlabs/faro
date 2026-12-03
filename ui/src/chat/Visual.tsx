@@ -81,7 +81,7 @@ function ChartLarge({ chart, locale, mode, onClose }: { chart: Chart; locale: st
           </div>
           <Controls numbers={table ? { open, id: open || keptHidden(table) ? id : undefined, onToggle: () => setOpen(!open) } : undefined} onClose={onClose} />
         </header>
-        <Plot chart={chart} locale={locale} mode={mode} />
+        <Plot chart={chart} locale={locale} mode={mode} tableOpen={open} />
         {table && (open || keptHidden(table)) && <Numbers chart={chart} table={table} locale={locale} id={id} open={open} />}
         {chart.caption && <p className="vis-sub">{chart.caption}</p>}
       </div>
@@ -141,7 +141,7 @@ function ChartBlock({ chart: given, locale }: { chart: Chart; locale: string }) 
       {picture ? (
         // A drawing that breaks on a shape nobody expected gives way to the numbers themselves.
         <Safe fallback={all}>
-          <Plot chart={chart} locale={locale} mode={mode} />
+          <Plot chart={chart} locale={locale} mode={mode} tableOpen={open} />
           {(open || keptHidden(table)) && <Numbers chart={chart} table={table} locale={locale} id={id} open={open} />}
         </Safe>
       ) : (

@@ -258,7 +258,7 @@ export interface AxesMode {
   setAxes: (axes: boolean) => void
 }
 
-export function Plot({ chart: c, locale, width, mode }: { chart: Chart; locale: string; width?: number; mode?: AxesMode }) {
+export function Plot({ chart: c, locale, width, mode, tableOpen = false }: { chart: Chart; locale: string; width?: number; mode?: AxesMode; tableOpen?: boolean }) {
   const [ref, measured] = useWidth()
   const env = usePlotEnv()
   // Seen large, the chart's letter and ink grow with it (diseno-visuales.md §1.7): it is laid out narrower and drawn
@@ -352,7 +352,7 @@ export function Plot({ chart: c, locale, width, mode }: { chart: Chart; locale: 
         <button type="button" className="pl-category-mode" aria-pressed={axes} onClick={() => setAxes(!axes)}>{t('visual.verEjes')}</button>
       )}
       {p.categoryRows && env.where !== 'deck' && !axes && c.type === 'bar' ? (
-        <CategoryBars chart={c} locale={locale} seed={seed} label={label} />
+        <CategoryBars chart={c} locale={locale} seed={seed} label={label} tableOpen={tableOpen} />
       ) : k > 1 ? (
         <Scaled k={k} width={W}>
           {body}

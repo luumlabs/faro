@@ -144,6 +144,8 @@ test('a screen reader hears what the chart is about and what stands out, not onl
   assert.equal(plain(summary(spend, 'es')), 'Gasto por mes: 6 categorías. Lo más alto, 1320 € en jul; lo más bajo, 840 € en nov.')
   assert.equal(plain(summary(temp, 'es')), 'Temperatura: 5 categorías. De 20 °C a 26 °C (+30 %).')
   assert.equal(plain(summary(two, 'es')), 'Casa y comida: 6 categorías. Lo más alto, 860 € en jul; lo más bajo, 650 € en nov.', 'a stack: what each category comes to')
+  const comparison: Chart = { type: 'bar', labels: ['Norte', 'Sur'], unit: 'km', series: [{ name: 'Mañana', values: [156, 0] }, { name: 'Tarde', values: [-8, 196] }] }
+  assert.equal(plain(summary(comparison, 'es')), 'Gráfica: 2 categorías. Lo más alto, 196 km en Sur (Tarde); lo más bajo, -8 km en Norte (Tarde).')
   assert.equal(plain(summary({ type: 'donut', slices: [{ label: 'Casa', value: 3 }, { label: 'Ocio', value: 1 }] }, 'es')), 'Gráfica: 2 categorías. La parte mayor es Casa, con 75 %.')
   assert.equal(plain(summary({ type: 'gauge', title: 'Ahorro', value: 40, min: 0, max: 100 }, 'es')), 'Ahorro: 40 de 100.')
   assert.equal(plain(summary({ type: 'gauge', title: 'Ahorro', value: 40, min: 0, max: 100, target: 60 }, 'es')), 'Ahorro: 40 de 100. Meta: 60.', 'the goal is a tick on the dial: a screen reader hears it in words')

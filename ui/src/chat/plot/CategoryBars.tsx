@@ -9,7 +9,7 @@ import { t } from '../../i18n/index.ts'
 import { Edge, paintsAll, shapeSeed, WashShape } from './Paint.tsx'
 
 /** The same domain and ink as the axes. A missing observation has no mark; zero has an edge at the origin. */
-export function CategoryBars({ chart, locale, seed, label }: { chart: BarChart; locale: string; seed: number; label: string }) {
+export function CategoryBars({ chart, locale, seed, label, tableOpen }: { chart: BarChart; locale: string; seed: number; label: string; tableOpen: boolean }) {
   const { x, zero, crossesZero, paint } = useMemo(() => {
     const [low, high] = lying(chart, locale).domain
     const x = (value: number) => 1 + ((value - low) / (high - low || 1)) * 198
@@ -25,9 +25,9 @@ export function CategoryBars({ chart, locale, seed, label }: { chart: BarChart; 
   const styles = useMemo(() => seriesStyles(chart), [chart])
   const single = chart.series.length === 1
   return (
-    <div className="pl-category-chart">
+    <div className="pl-category-chart" aria-hidden={tableOpen || undefined}>
       {(single || chart.xLabel || chart.yLabel) && <p className="pl-category-key">{[chart.xLabel, chart.yLabel, single ? chart.series[0]?.name : undefined].filter((word, i, all) => word && all.indexOf(word) === i).join(' · ')}</p>}
-      <div className="pl-category-scroll" role="group" tabIndex={0} aria-label={label}>
+      <div className="pl-category-scroll" role="group" tabIndex={tableOpen ? -1 : 0} aria-label={label}>
         <ol className="pl-category-list">
           {labels.map((category, i) => (
             <li key={i} data-highlight={chart.highlight && (chart.highlight === category || chart.highlight === chart.labels[i]) ? '' : undefined}>
