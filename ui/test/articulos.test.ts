@@ -169,7 +169,7 @@ test('a recent update and its original publication keep distinct labels across m
   const before = new Date(2026, 5, 3, 23, 59)
   const after = new Date(2026, 5, 4, 0, 1)
   assert.deepEqual(metaParts(card, before), ['example.org', 'Publicado ayer', 'Actualizado hoy'])
-  assert.equal(metaParts(card, after).at(-1), 'Actualizado ayer')
+  assert.deepEqual(metaParts(card, after), ['example.org', 'Publicado el 2 jun', 'Actualizado ayer'])
   assert.deepEqual(metaParts({ ...card, published: undefined }, after), ['example.org', 'Actualizado ayer'])
   assert.deepEqual(metaParts({ ...card, modified: undefined, datesVerified: undefined }, before), ['example.org', 'ayer'])
 })

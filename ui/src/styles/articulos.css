@@ -325,6 +325,10 @@
   letter-spacing: -0.008em;
 }
 /* De quién es, bajo el titular: una línea pequeña y callada. Solo lo que Faro la llamó lleva su sol. */
+.ac-story .ac-fact {
+  max-width: 100%;
+  white-space: normal;
+}
 .ac-story .ac-meta {
   margin-bottom: 2px;
 }
@@ -490,6 +494,10 @@
 }
 @supports (font: -apple-system-body) {
   @media (any-pointer: coarse) {
+    .ac-story .ac-meta {
+      font: -apple-system-caption1;
+      font-family: var(--sans);
+    }
     .ac-products {
       font: -apple-system-body;
       font-family: var(--sans);
@@ -923,6 +931,16 @@
   font: var(--t-small);
   font-variant-numeric: tabular-nums;
   color: var(--ink-faint);
+}
+@supports (font: -apple-system-footnote) {
+  @media (any-pointer: coarse) {
+    .rd-meta {
+      font: -apple-system-footnote;
+      font-family: var(--sans);
+      font-variant-numeric: tabular-nums;
+      overflow-wrap: anywhere;
+    }
+  }
 }
 .rd-title {
   margin: 0;

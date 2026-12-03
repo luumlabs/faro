@@ -24,6 +24,7 @@ const { Auth } = await import('../src/api/auth.ts')
 const { createApi } = await import('../src/api/http.ts')
 const { toolsFor } = await import('../src/tools/registry.ts')
 const { LinkPreviews } = await import('../src/services/link-preview.ts')
+const { linkByRef } = await import('../src/tools/visual-schema.ts')
 const { READER } = await import('../src/api/reader.ts')
 const { plainOf } = await import('../src/services/article.ts')
 import type { Fetcher } from '../src/services/link-preview.ts'
@@ -251,4 +252,34 @@ test('an incognito chat reads the article and leaves no article behind on the Ma
   assert.ok(view.blocks.length > 5)
   const kept = existsSync(join(dir, 'previews')) ? readdirSync(join(dir, 'previews')) : []
   assert.deepEqual(kept.filter((n) => n.endsWith('.doc') || n.endsWith('.json')), [])
+})
+
+
+test('opening a saved card repairs its dates and preserves the rest of its visual', async () => {
+  const { app, agent } = scene()
+  const get = await api(app)
+  const chat = app.conversations.create(agent.id)
+  const id = await shown(app, agent, chat.id, [{ url: GALLERY }, { url: DAILY, note: 'Opening of the harbor' }])
+  const meta = app.conversations.message(id)!.meta!
+  for (const ref of [0, 1]) {
+    const card = linkByRef(meta.visual, ref)!
+    card.published = '2020-01-01'
+    delete card.datesVerified
+  }
+  app.conversations.updateMessage(id, { meta })
+  const getCard = (ref: number) => linkByRef(app.conversations.message(id)!.meta!.visual, ref)!
+  const secondBefore = getCard(1)
+  const first = await get('/api/reader/' + id + '/0')
+  assert.equal(first.status, 200)
+  assert.equal(first.json.datesVerified, true)
+  assert.equal(first.json.published, undefined)
+  assert.deepEqual([getCard(0).published, getCard(0).datesVerified], [undefined, true])
+  assert.deepEqual(getCard(1), secondBefore)
+  const second = await get('/api/reader/' + id + '/1')
+  assert.equal(second.status, 200)
+  assert.equal(getCard(1).published, '2026-11-14T07:30:00.000Z')
+  assert.equal(getCard(1).note, secondBefore.note)
+  const saved = app.conversations.message(id)!.meta
+  await get('/api/reader/' + id + '/1')
+  assert.deepEqual(app.conversations.message(id)!.meta, saved)
 })

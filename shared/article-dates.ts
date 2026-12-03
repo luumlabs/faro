@@ -22,8 +22,8 @@ export function articleDates(raw: { published?: unknown; modified?: unknown; dat
   if (valid(raw.published)) dates.published = raw.published
   if (valid(raw.modified)) {
     const pub = dates.published, updated = raw.modified
-    const samePrecision = pub && (pub.length === 10 || updated.length === 10)
-    if (!pub || (samePrecision ? updated.slice(0, 10) >= pub.slice(0, 10) : Date.parse(updated) >= Date.parse(pub))) dates.modified = updated
+    const dayPrecision = pub && (pub.length === 10 || updated.length === 10)
+    if (!pub || (dayPrecision ? updated.slice(0, 10) >= pub.slice(0, 10) : Date.parse(updated) >= Date.parse(pub))) dates.modified = updated
   }
   return dates
 }

@@ -15,6 +15,8 @@ import { ARTICLE, extractArticle, factsOf, type ArticleDoc, type ArticleFacts } 
  */
 
 export interface ArticleRead {
+  /** Final publisher URL observed by the preview fetcher, when this read came from a fetched page. */
+  finalUrl?: string
   facts: ArticleFacts
   doc?: ArticleDoc
 }

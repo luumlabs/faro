@@ -318,7 +318,7 @@ test('the article is kept a week next to its preview (0600), read from there by 
     assert.deepEqual(JSON.parse(readFileSync(doc, 'utf8')), first.doc)
     // The reader reads what is kept: nobody is asked again.
     const read = await previews.article(ARTICLE_URL)
-    assert.deepEqual(read, { facts: first.facts, doc: first.doc })
+    assert.deepEqual(read, { finalUrl: ARTICLE_URL, facts: first.facts, doc: first.doc })
     assert.deepEqual((await previews.page(ARTICLE_URL)).doc, first.doc)
     const pages = () => calls.filter((c) => c === ARTICLE_URL).length
     assert.equal(pages(), 1)
@@ -513,4 +513,27 @@ test('a publication, an edit and an event in the prose have separate meanings', 
   assert.equal(review.facts.kind, 'article')
   assert.equal(review.facts.byline, 'Example editorial team')
   assert.equal(review.facts.modified, '2025-06-04')
+})
+
+
+test('editorial dates belong to the article opened by the reader', () => {
+  const url = 'https://press.example/harbor'
+  const other = { '@type': 'NewsArticle', url: '/concert', headline: 'Summer concert', datePublished: '2024-08-16' }
+  const current = { '@type': 'NewsArticle', url, headline: 'Harbor report' }
+  const scan = (graph: object[], body = '') => extractArticle('<head><script type="application/ld+json">' +
+    JSON.stringify({ '@graph': graph }) + '</script></head><article><h1>Harbor report</h1>' + body + '</article>', url, NOW)
+  const date = '<time itemprop="datePublished" datetime="2024-08-16"></time>'
+  for (const embedded of [
+    '<div itemscope itemtype="https://schema.org/Comment">' + date + '</div>',
+    '<aside>' + date + '</aside>',
+    '<article>' + date + '</article>',
+  ]) {
+    const read = scan([other, current], embedded)
+    assert.equal(read.facts.published, undefined)
+    assert.equal(read.publicationDate, undefined)
+  }
+  const ownDate = '2024-09-20'
+  assert.equal(scan([other, { ...current, datePublished: ownDate }]).facts.published, ownDate)
+  assert.equal(scan([other, current], '<header><time itemprop="datePublished" datetime="' + ownDate + '"></time></header>').facts.published, ownDate)
+  assert.equal(scan([other, { ...current, url: url + '?edition=2', headline: 'Another edition', datePublished: ownDate }]).facts.published, undefined)
 })

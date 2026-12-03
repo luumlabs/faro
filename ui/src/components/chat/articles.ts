@@ -1,6 +1,6 @@
 import { seedOf } from '../../art/marks-data.ts'
 import { publisherName } from '../../art/marks.ts'
-import { ago, dayShort } from '../../fmt.ts'
+import { ago, daysAgo, dayShort } from '../../fmt.ts'
 import { t } from '../../i18n/index.ts'
 import type { LinkCard } from './visual/types.ts'
 
@@ -92,25 +92,24 @@ export function cleanPageDescription(raw: string | undefined, title: string): st
 }
 
 const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/
-const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
 
 /**
  * When a page was published, in her words: a date alone is «hoy», «ayer» or the date; with its hour, how long ago.
  * Ahead of this device's clock it is the date, never «hace…». Undefined when there is no date to say.
  */
-export function whenWords(published: string | undefined, now: Date = new Date()): string | undefined {
-  if (!published) return undefined
-  const day = DATE_ONLY.exec(published)
-  if (day) {
-    const at = new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3]))
-    if (Number.isNaN(at.getTime())) return undefined
-    const days = Math.round((midnight(now) - midnight(at)) / 86_400_000)
-    return days === 0 ? t('fmt.hoy') : days === 1 ? t('fmt.ayer') : dayShort(at)
-  }
-  const ms = Date.parse(published)
-  if (!Number.isFinite(ms)) return undefined
-  const at = new Date(ms)
-  return ms > now.getTime() ? dayShort(at) : ago(at, now)
+function articleDateLabel(value: string | undefined, now: Date): { when: string; absolute: boolean } | undefined {
+  if (!value) return
+  const day = DATE_ONLY.exec(value)
+  const at = day ? new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3])) : new Date(value)
+  if (!Number.isFinite(at.getTime())) return
+  const days = daysAgo(at, now)
+  if (day && (days === 0 || days === 1)) return { when: t(days === 0 ? 'fmt.hoy' : 'fmt.ayer'), absolute: false }
+  if (day || at > now || days >= 7) return { when: dayShort(at, now), absolute: true }
+  return { when: ago(at, now), absolute: false }
+}
+
+export function whenWords(published: string | undefined, now = new Date()): string | undefined {
+  return articleDateLabel(published, now)?.when
 }
 
 /** Estimated reading time in minutes for a card (`readMinutes` or server-measured `minutes`). */
@@ -123,12 +122,12 @@ export function readMinutesOf(card: Pick<LinkCard, 'minutes' | 'readMinutes'>): 
  * The small line over a title: the site, when, and «6 min» only on a card that is read here (the minutes say «se lee
  * aquí»; one that opens in the browser says nothing of time).
  */
-export function metaParts(card: LinkCard, now?: Date): string[] {
+export function metaParts(card: LinkCard, now = new Date()): string[] {
   const parts = [card.site]
-  const when = whenWords(card.published, now)
-  if (when) parts.push(card.datesVerified ? t('articulos.publicadoFecha', { when }) : when)
-  const updated = card.modified !== card.published && whenWords(card.modified, now)
-  if (updated) parts.push(t('articulos.actualizadoFecha', { when: updated }))
+  const published = articleDateLabel(card.published, now)
+  if (published) parts.push(card.datesVerified ? t(published.absolute ? 'articulos.publicadoEl' : 'articulos.publicadoFecha', { when: published.when }) : published.when)
+  const updated = card.modified !== card.published && articleDateLabel(card.modified, now)
+  if (updated) parts.push(t(updated.absolute ? 'articulos.actualizadoEl' : 'articulos.actualizadoFecha', { when: updated.when }))
   const mins = readMinutesOf(card)
   if (card.readable && mins) parts.push(t('articulos.min', { n: mins }))
   return parts

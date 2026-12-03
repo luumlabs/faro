@@ -149,9 +149,9 @@ export function day(d: DateLike): string {
 }
 
 /** «2 nov» · «Nov 2»; with the year («2 nov 2025» · «Nov 2, 2025») when it is not this one, so last year never reads as today's date. */
-export function dayShort(d: DateLike): string {
+export function dayShort(d: DateLike, now = new Date()): string {
   const at = toDate(d)
-  if (at.getFullYear() !== new Date().getFullYear()) return dateFormat('dayShortYear', { day: 'numeric', month: 'short', year: 'numeric' }).format(at).replace('.', '')
+  if (at.getFullYear() !== now.getFullYear()) return dateFormat('dayShortYear', { day: 'numeric', month: 'short', year: 'numeric' }).format(at).replace('.', '')
   return dateFormat('dayShort', { day: 'numeric', month: 'short' }).format(at).replace('.', '')
 }
 
@@ -202,7 +202,7 @@ export function ago(d: DateLike, now = new Date()): string {
   if (days <= 0) return t('fmt.haceH', { n: Math.max(1, Math.round(s / 3600)) })
   if (days === 1) return t('fmt.ayer')
   if (days < 7) return t('fmt.elDia', { dia: weekday(at) })
-  return dayShort(at)
+  return dayShort(at, now)
 }
 
 /** «0:42» · «2:41» · «1:02:41». */

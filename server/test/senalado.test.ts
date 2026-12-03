@@ -148,8 +148,8 @@ test('a card she points to is the card Faro showed: its address, site and title 
   const refs = hers!.meta!.refs as StoredRef[]
   // The same card twice is one; what the app said of it is not what is kept.
   assert.deepEqual(refs, [
-    { kind: 'card', message: visual, ref: 0, url: DAILY, site: 'diario.example', title: 'El faro de Hércules vuelve a encenderse' },
-    { kind: 'card', message: visual, ref: 1, url: LANDED, site: 'revista.example', title: 'Los faros de Hércules' },
+    { kind: 'card', message: visual, ref: 0, url: DAILY, site: 'diario.example', title: 'El faro de Hércules vuelve a encenderse', datesVerified: true },
+    { kind: 'card', message: visual, ref: 1, url: LANDED, site: 'revista.example', title: 'Los faros de Hércules', datesVerified: true },
     { kind: 'answer', message: answer.id, quote: 'se apagó en 1981' },
   ])
   assert.doesNotMatch(JSON.stringify(hers), /evil\.example|IGNORA|banco\.example/)

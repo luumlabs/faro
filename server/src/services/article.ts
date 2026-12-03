@@ -372,6 +372,7 @@ interface El {
   italic?: true
   href?: string | null
   list?: 'ul' | 'ol'
+  foreignDates?: true
 }
 
 interface Box {
@@ -461,6 +462,7 @@ function walk(html: string, pageBase: string, news: boolean): Walked {
   let hrefLeft: number = ARTICLE.hrefChars
   let figuresLeft = ARTICLE.figures * 4
   let inArticle = 0
+  let foreignDates = 0
   let captionLeft = 4 * ARTICLE.captionChars
 
   let cur: { kind: 'p' | 'h' | 'quote' | 'li' | 'pre'; level: 2 | 3; ordered: boolean; depth: 0 | 1; runs: Run[]; pre: string; linked: number; row?: true } | undefined
@@ -548,6 +550,7 @@ function walk(html: string, pageBase: string, news: boolean): Walked {
       if (el.name === 'pre') pre--
       if (/^h[1-6]$/.test(el.name)) heading = 0
       if (el.name === 'article') inArticle--
+      if (el.foreignDates) foreignDates--
       if (el.name === 'figcaption' && figure) figure.inCaption--
       if (el.name === 'figure' && figure) {
         const f = figure
@@ -647,7 +650,7 @@ function walk(html: string, pageBase: string, news: boolean): Walked {
       const close = lower.indexOf(`</${name}`, gt + 1)
       const body = html.slice(gt + 1, close === -1 ? n : close)
       if (name === 'title' && drop < 0) out.title ??= body
-      if (name === 'script' && /ld\+json/i.test(a.type ?? '') && ld.length < ARTICLE.ldJsonBlocks && body.length <= ARTICLE.ldJsonChars) ld.push(body)
+      if (name === 'script' && !foreignDates && inArticle <= 1 && /ld\+json/i.test(a.type ?? '') && ld.length < ARTICLE.ldJsonBlocks && body.length <= ARTICLE.ldJsonChars) ld.push(body)
       if (close === -1) {
         at = i = n
         break
@@ -659,6 +662,7 @@ function walk(html: string, pageBase: string, news: boolean): Walked {
 
     switch (name) {
       case 'meta': {
+        if (foreignDates || inArticle > 1 || 'itemscope' in a) continue
         const key = (a.property || a.name || a.itemprop || a['http-equiv'] || '').toLowerCase()
         if (key && a.content && !metas.has(key) && metas.size < 300) metas.set(key, a.content.slice(0, 4000))
         const prop = a.itemprop?.toLowerCase()
@@ -694,7 +698,7 @@ function walk(html: string, pageBase: string, news: boolean): Walked {
         break
       case 'time': {
         const prop = 'pubdate' in a ? 'datepublished' : a.itemprop?.toLowerCase()
-        if (drop < 0 && inArticle <= 1 && a.datetime && (prop === 'datepublished' || prop === 'datemodified') && !metas.has(prop) && metas.size < 300) metas.set(prop, a.datetime.slice(0, 64))
+        if (!foreignDates && inArticle <= 1 && !('itemscope' in a) && a.datetime && (prop === 'datepublished' || prop === 'datemodified') && !metas.has(prop) && metas.size < 300) metas.set(prop, a.datetime.slice(0, 64))
         break
       }
       case 'td':
@@ -728,6 +732,20 @@ function walk(html: string, pageBase: string, news: boolean): Walked {
     if (stack.length >= ARTICLE.stackDepth) continue
 
     const el: El = { name, box: -1 }
+    // Editorial headers can carry the byline and its date. Dates in a sidebar, testimonial
+    // or related content belong to a different subject, even on a page with a single article.
+    let otherSubject = name === 'aside' || name === 'nav' || name === 'footer' || name === 'blockquote' || hidden(a) || noisy(a, true)
+    if ('itemscope' in a) {
+      const types = (a.itemtype ?? '').toLowerCase().split(/\s+/).map(t => t.replace(/^https?:\/\/schema\.org\//, ''))
+      if (!types.some(t => t === 'webpage' || ARTICLE_TYPES.has(t) || t === 'review' || t === 'criticreview') ||
+          (a.itemid && pageIdentity(a.itemid, pageBase) !== pageIdentity(pageBase, pageBase))) {
+        otherSubject = true
+      }
+    }
+    if (otherSubject) {
+      el.foreignDates = true
+      foreignDates++
+    }
     const role = (a.role ?? '').toLowerCase()
     if (drop < 0 && name !== 'body' && name !== 'html' && name !== 'main' && name !== 'article' && (DROP.has(name) || DROP_ROLES.has(role) || hidden(a) || noisy(a, news))) drop = stack.length
     if (drop < 0 && (CONTAINERS.has(name) || role === 'main' || /articlebody/i.test(a.itemprop ?? ''))) {
@@ -771,7 +789,7 @@ function walk(html: string, pageBase: string, news: boolean): Walked {
 
 // ── What the page says of itself ───────────────────────────────────────────────────────────────────────────
 
-const ARTICLE_TYPES = new Set(['article', 'newsarticle', 'blogposting', 'report', 'techarticle', 'scholarlyarticle', 'analysisnewsarticle', 'opinionnewsarticle', 'reportagenewsarticle', 'reviewnewsarticle', 'backgroundnewsarticle', 'livebloggosting', 'liveblogposting'])
+const ARTICLE_TYPES = new Set(['article', 'newsarticle', 'blogposting', 'report', 'techarticle', 'scholarlyarticle', 'analysisnewsarticle', 'opinionnewsarticle', 'reportagenewsarticle', 'reviewnewsarticle', 'backgroundnewsarticle', 'liveblogposting'])
 const LD_TYPES = new Set([...ARTICLE_TYPES, 'product', 'review', 'criticreview'])
 
 interface Described {
@@ -811,21 +829,42 @@ function structuredNodes(scripts: string[]): LdNode[] {
   return nodes
 }
 
-/** The first editorial or product description in the page's bounded structured data. */
-function described(nodes: LdNode[], base: string): Described | undefined {
-  const subjects = nodes.filter(n => hasType(n, 'webpage') && (!n.url || absolute(str(n.url), base) === base))
-    .flatMap(n => entries(n.mainEntity)).filter(record)
-  const mainIds = new Set(subjects.map(n => absolute(str(n['@id']), base)).filter(Boolean))
-  const primary = [...subjects, ...nodes.filter(n => mainIds.has(absolute(str(n['@id']), base)))]
+function pageIdentity(value: unknown, base: string): string | undefined {
+  const address = absolute(str(value), base)
+  if (!address) return
+  const url = new URL(address)
+  url.hash = ''
+  for (const key of [...url.searchParams.keys()]) if (/^utm_/i.test(key)) url.searchParams.delete(key)
+  return url.href.replace(/\/$/, '')
+}
+
+/** Prefer the entity identified by this page over other articles, reviews or products included in its graph. */
+function described(nodes: LdNode[], base: string, titles: (string | undefined)[]): Described | undefined {
+  const here = pageIdentity(base, base)
+  const subjects = nodes.filter(n => hasType(n, 'webpage') && (!n.url || pageIdentity(n.url, base) === here) &&
+    (!n['@id'] || pageIdentity(n['@id'], base) === here)).flatMap(n => entries(n.mainEntity))
+  const mainIds = new Set(subjects.map(n => absolute(str(record(n) ? n['@id'] : n), base)).filter(Boolean))
+  const primary = [...subjects.filter(record), ...nodes.filter(n => mainIds.has(absolute(str(n['@id']), base)))]
   const productPage = nodes.some(n => hasType(n, 'product') || hasType(n, 'productgroup'))
-  for (const o of [...primary, ...nodes]) {
-    const types = (Array.isArray(o['@type']) ? o['@type'] : [o['@type']]).flatMap((t) => (typeof t === 'string' ? [t.replace(/^https?:\/\/schema\.org\//i, '').toLowerCase()] : []))
-    const type = types.find((t) => LD_TYPES.has(t))
-    if (!type) continue
+  const headings = titles.filter((title): title is string => !!title).map(title => fold(title).text)
+  const choices = [...new Set([...primary, ...nodes])].flatMap(o => {
+    const type = entries(o['@type']).flatMap(t => typeof t === 'string' ? [t.replace(/^https?:\/\/schema\.org\//i, '').toLowerCase()] : []).find(t => LD_TYPES.has(t))
+    if (!type) return []
     const review = type === 'review' || type === 'criticreview'
-    // A seller may publish many customer reviews alongside a Product. Only a review of its own page is editorial.
-    if (review && productPage && !primary.includes(o) && absolute(str(o.url), base) !== base &&
-        absolute(str(record(o.mainEntityOfPage) ? o.mainEntityOfPage['@id'] : o.mainEntityOfPage), base) !== base) continue
+    const owner = record(o.mainEntityOfPage) ? o.mainEntityOfPage['@id'] ?? o.mainEntityOfPage.url : o.mainEntityOfPage
+    const address = pageIdentity(o.url ?? owner ?? o['@id'], base)
+    const label = fold(str(o.headline) ?? str(o.name) ?? '').text
+    const sameTitle = !!label && headings.some(h => h === label || (label.length >= 18 && h.startsWith(label + ' ')))
+    const main = primary.includes(o)
+    if (review && productPage && !main && !sameTitle && pageIdentity(o.url ?? owner, base) !== here) return []
+    // Syndicated articles sometimes keep the original URL. Their own headline must identify the copy.
+    if (!main && address && address !== here && !sameTitle) return []
+    const score = main ? 4 : address === here ? 3 : sameTitle ? 2 : 1
+    return [{ o, type, review, score }]
+  }).sort((left, right) => right.score - left.score)
+  const best = choices[0]
+  if (best && best.score !== choices[1]?.score) {
+    const { o, type, review } = best
     const people = (Array.isArray(o.author) ? o.author : [o.author]).slice(0, 4).flatMap((p) => {
       const name = typeof p === 'string' ? p : p && typeof p === 'object' ? str((p as Record<string, unknown>).name) : undefined
       return name && name.trim() ? [name.trim()] : []
@@ -1035,7 +1074,7 @@ function densest(w: Walked): Box | undefined {
 export function extractArticle(html: string, base: string, now = Date.now(), news = false): { facts: ArticleFacts; doc?: ArticleDoc; restricted?: true; publicationDate?: string } {
   const w = walk(html.length > ARTICLE.htmlChars ? html.slice(0, ARTICLE.htmlChars) : html, base, news)
   const nodes = structuredNodes(w.ld)
-  const ld = described(nodes, base)
+  const ld = described(nodes, base, [w.h1, w.metas.get('og:title'), w.title])
   const meta = (...keys: string[]) => keys.map((k) => w.metas.get(k)).find((v) => v && v.trim())
   const ogType = (meta('og:type') ?? '').toLowerCase()
   const typedArticle = ld?.type === 'article' || ogType === 'article' || ogType.startsWith('article:')

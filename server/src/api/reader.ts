@@ -120,6 +120,21 @@ export async function readArticle(app: App, messageId: string, rawRef: string, s
   const read = await app.previews.article(card.url, { signal, keep })
   if (!read) throw new UserError(say('http.noPudeElArticulo'), 502)
   if (!read.facts.readable || !read.doc) return closed
+  // Repair this card after opening its own publisher page. A concurrently edited or deleted
+  // message must not be replaced with the metadata that was present before the network read.
+  if (keep && !signal?.aborted && read.facts.datesVerified && read.finalUrl?.split('#')[0] === card.url.split('#')[0]) {
+    app.db.tx(() => {
+      const current = app.conversations.message(messageId)
+      const stored = current?.role === 'tool' && !current.hidden ? linkByRef(current.meta?.visual, ref) : undefined
+      if (!current || !stored || stored.url !== card.url || app.conversations.get(current.conversationId).incognito) return
+      const dates = articleDates(read.facts)
+      if (stored.datesVerified && stored.published === dates.published && stored.modified === dates.modified) return
+      delete stored.published
+      delete stored.modified
+      Object.assign(stored, dates)
+      app.conversations.updateMessage(messageId, { meta: current.meta })
+    })
+  }
   const figures = await figuresOf(app, m, ref, read.doc, keep, signal)
   return viewOf(card, read.facts, read.doc, figures)
 }

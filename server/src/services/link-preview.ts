@@ -622,9 +622,9 @@ export class LinkPreviews {
    */
   async article(url: string, o: { signal?: AbortSignal; keep?: boolean } = {}): Promise<ArticleRead | undefined> {
     const kept = this.kept(`page ${url}`)
-    if (kept?.ok && !kept.legacyArticleDates && kept.facts && (kept.doc || !kept.facts.readable)) return { facts: kept.facts, ...(kept.doc ? { doc: kept.doc } : {}) }
+    if (kept?.ok && !kept.legacyArticleDates && kept.facts && (kept.doc || !kept.facts.readable)) return { finalUrl: kept.final, facts: kept.facts, ...(kept.doc ? { doc: kept.doc } : {}) }
     const page = await this.once('page', url, { ...o, fresh: true }, (signal) => this.fetchPage(url, signal))
-    return page.ok && page.facts ? { facts: page.facts, ...(page.doc ? { doc: page.doc } : {}) } : undefined
+    return page.ok && page.facts ? { finalUrl: page.final, facts: page.facts, ...(page.doc ? { doc: page.doc } : {}) } : undefined
   }
 
   /** A picture by its address, checked and rebuilt like a card's. */

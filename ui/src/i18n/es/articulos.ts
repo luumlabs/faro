@@ -6,6 +6,8 @@ export default {
 
   // La tarjeta.
   min: '{n} min',
+  publicadoEl: 'Publicado el {when}',
+  actualizadoEl: 'Actualizado el {when}',
   publicadoFecha: 'Publicado {when}',
   actualizadoFecha: 'Actualizado {when}',
   por: 'Por {name}',

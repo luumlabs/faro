@@ -238,7 +238,7 @@ function SlipWords({ s, peek, titleId }: { s: Source; peek?: Peek; titleId?: str
   const meta = useArticleMeta({ url: s.url, site: s.site, title: '', ...articleDates(peek ?? {}), minutes: peek?.minutes, readable: peek?.readable })
   return (
     <>
-      <p className="src-meta">
+      <p className="src-meta" data-dated={!!(peek?.published || peek?.modified) || undefined}>
         {brand && <Mark mark={{ kind: 'brand', id: brand }} className="src-brand" />}
         <span>{meta.join(' · ')}</span>
       </p>
