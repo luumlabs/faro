@@ -2027,7 +2027,7 @@ button.slide-choice-opt:active:not(:disabled) {
 }
 .deck-index-num {
   flex: none;
-  font: italic 400 0.8125rem/1.5 var(--serif);
+  font: italic 400 0.8125em/1.5 var(--serif);
   font-variant-numeric: tabular-nums;
   color: var(--ink-soft);
 }
@@ -2043,17 +2043,15 @@ button.slide-choice-opt:active:not(:disabled) {
   width: fit-content;
   max-width: 100%;
   padding-bottom: 0.2em;
-  overflow: hidden;
-  font: 400 0.88rem/1.28 var(--serif);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font: 400 0.88em/1.28 var(--serif);
+  overflow-wrap: anywhere;
 }
 /* Where she is: the brush of ink under the name, with the stops of `--brush` (a gradient, not a mask: the name must not fade). */
 .deck-index-item[aria-current='step'] .deck-index-title {
   background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--ink) 55%, transparent) 12%, color-mix(in srgb, var(--ink) 55%, transparent) 80%, transparent) 0 100% / 100% 2px no-repeat;
 }
 .deck-index-kind {
-  font: italic 400 0.8125rem/1.3 var(--serif);
+  font: italic 400 0.8125em/1.3 var(--serif);
   color: var(--ink-faint);
 }
 
@@ -2102,7 +2100,7 @@ button.slide-choice-opt:active:not(:disabled) {
   }
   .deck-index-count {
     display: inline;
-    font: var(--t-small);
+    font: 400 .8125em/1.45 var(--sans);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
@@ -2120,10 +2118,14 @@ button.slide-choice-opt:active:not(:disabled) {
 }
 @supports (font: -apple-system-body) {
   @media (any-pointer: coarse) {
+    .deck .deck-index-item,
+    .deck .deck-act-index,
     .deck .slide,
     .deck-large .slide {
       font: -apple-system-body;
       font-family: var(--sans);
+    }
+    .deck .slide {
       --px: min(7vw, 2.25em);
     }
   }
