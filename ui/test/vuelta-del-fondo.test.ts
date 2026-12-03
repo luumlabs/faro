@@ -70,7 +70,7 @@ test('the private network inside the app tracks real suspension and network chan
   )
   // …and whoever comes while it is being told waits for both the 0 ms ForegroundGate barrier and waking: nothing is dialed through a node that has not heard.
   assert.match(controller, /                \}\n            \}\n        \}\n        await waking\?\.value\n    \}/)
-  assert.match(controller, /guard node != nil else \{ throw FaroTailscaleError\.notStarted \}\n[^\n]*\n        await foregroundGate\.waitIfWakePending\(\)\n        await waking\?\.value\n        guard node != nil else \{ throw FaroTailscaleError\.notStarted \}/)
+  assert.match(controller, /guard loggingOut == nil, node != nil else \{ throw FaroTailscaleError\.notStarted \}\s+let gen = generation[\s\S]*?await foregroundGate\.waitIfWakePending\(\)\s+await waking\?\.value\s+guard gen == generation, loggingOut == nil, node != nil else \{ throw FaroTailscaleError\.stopped \}/)
   assert.match(controller, /static let longSleep: Duration = \.seconds\(30\)/)
   assert.match(controller, /let monitor = NWPathMonitor\(\)/)
   // The beat that sees a sleep; on every beat the node looks at its interfaces; a node that starts now has not slept.
