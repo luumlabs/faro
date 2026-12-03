@@ -4,7 +4,7 @@
 
 **Current cycle, December 2, 2026.** Development focuses on the Mac base, iPhone and iPad. The detailed working plan tracks task isolation, reconnection, web research and Reddit, memory, tool use, skills and editable voice dictation. [Active roadmap and acceptance criteria in Spanish](ROADMAP.es.md#plan-de-trabajo)
 
-**Current step C5.4.** Verify that a saved Reddit citation opens the correct individual comment when Reddit is unavailable. In C5.3, signed build 2612031859 retained the visible sentence and restored focus to the original button in four reader paths. Tests used iPhone and iPad simulators with 155 messages and desktop Chromium with two separate saved chats. An older source request could previously replace the new selection, including across chats. [Detailed checklist](ROADMAP.es.md#seguimiento-paso-a-paso)
+**Current step D2.1.** Trace a task and its next two clarifications from the trunk to the receiving model, visible chat and stored branch. Signed build 2612031917 passed C5.4. Both mobile simulators opened the exact archived Reddit comment from its source button and its link in the answer. The signed Mac also recovered five older citation formats and upheld subsequent withdrawals after a restart. [Detailed checklist](ROADMAP.es.md#seguimiento-paso-a-paso)
 
 - [x] B7.3.1. On build 2612031040, the public chat searches found archived passages on one of the three topics.
 - [x] B7.3.2. Across 30 chat turns, six of 18 synthetic scenarios met all criteria on the earlier build. The failures included showing archived text after a removal and retrying too soon after a rate limit.
