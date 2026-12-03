@@ -6,7 +6,7 @@
 
 ## Seguimiento paso a paso
 
-**Paso actual D2.1.** Seguir una tarea y dos aclaraciones desde el tronco. La comprobación contrasta la sala visible, el destino de cada mensaje, el contexto que recibe el modelo y lo que queda archivado. El paso anterior, C5.4, quedó verificado en Faro 1917.
+**Paso actual D2.1b.** Al corregir el destinatario de una indicación, seguir la instrucción anterior desde su cola hasta el modelo que la recibe. D2.1a comprobó el destino de la aclaración, los títulos que lo distinguen y el reintento desde el tronco.
 
 Una casilla marcada significa que existe la prueba indicada. Para cada cambio, reproducir el fallo, corregirlo y pedir a un juez independiente que repita el caso. Si el juez encuentra un contraejemplo, reabrir ese mismo paso. Las áreas de la tabla posterior conservan sus números para poder consultar el alcance original.
 
@@ -181,7 +181,8 @@ Una casilla marcada significa que existe la prueba indicada. Para cada cambio, r
 - [ ] D2. **Tronco y ramas.** Repetir con tres mensajes que aclaran el tema gradualmente, dos tareas plausibles y una corrección desde el tronco. Verificar lo que acaba archivado en cada rama.
   - [ ] D2.1. Reproducir con ejemplos desidentificados de los chats locales una petición que sale del tronco, una aclaración en el segundo o tercer mensaje y una segunda tarea independiente. Verificar en el historial del modelo qué instrucción llegó a cada una.
     - [x] Reproducido en 1917. Tras elegir la segunda de dos tareas con títulos parecidos, una corrección que nombraba su tema sin repetir todo el título terminó en el tronco. Una reformulación posterior siguió en el tronco. El control de cambio entre dos ramas ordinarias sí esperó a la tercera intervención y conservó su decisión tras reiniciar.
-    - [ ] D2.1a. Distinguir una aclaración con tema identificable, una que dependa del encargo seleccionado y otra que todavía admita dos destinos. Contrastar el identificador del mensaje, el contexto que recibe cada modelo y la respuesta a un reenvío desde otro dispositivo.
+    - [x] D2.1a. Distinguir una aclaración con tema identificable, una que dependa del encargo seleccionado y otra que todavía admita dos destinos. Contrastar el identificador del mensaje, el contexto que recibe cada modelo y la respuesta a un reenvío desde otro dispositivo.
+      - [x] El selector y el acuse distinguieron dos tareas de título largo aun cuando sólo cambiaban palabras del medio. El cliente conservó esos nombres al repetir las dos solicitudes después de perder las respuestas HTTP. SQLite guardó una sola copia en cada destino. La corrección de rama en presente y en pasado llega a la rama nombrada. [Cambios y controles](https://github.com/luumlabs/faro/pull/28)
     - [ ] D2.1b. Si el usuario corrige el destinatario de una indicación anterior, distinguir una nota aún pendiente de otra que ya leyó el modelo. Verificar en ambas salas qué indicación se conservó, cuál se corrigió y cómo se informa al usuario.
   - [ ] D2.2. Completar una tarea programada mientras el usuario escribe y otra herramienta sigue trabajando. Contrastar borrador, botón de parar, aprobación y destino de la notificación antes y después de reiniciar.
   - [ ] D2.3. Probar una continuación ambigua, una corrección explícita de rama y un tema sin historial. Comprobar que una decisión interna conserva el chat visible. Verificar que el usuario pueda entrar directamente a una rama y volver al tronco. Usar sólo ejemplos desidentificados en los recibos.

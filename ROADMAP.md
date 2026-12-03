@@ -4,7 +4,7 @@
 
 **Current cycle, December 2, 2026.** Development focuses on the Mac base, iPhone and iPad. The detailed working plan tracks task isolation, reconnection, web research and Reddit, memory, tool use, skills and editable voice dictation. [Active roadmap and acceptance criteria in Spanish](ROADMAP.es.md#plan-de-trabajo)
 
-**Current step D2.1.** Trace a task and its next two clarifications from the trunk to the receiving model, visible chat and stored branch. Signed build 2612031917 passed C5.4. Both mobile simulators opened the exact archived Reddit comment from its source button and its link in the answer. The signed Mac also recovered five older citation formats and upheld subsequent withdrawals after a restart. [Detailed checklist](ROADMAP.es.md#seguimiento-paso-a-paso)
+**Current step D2.1b.** Verify where a previous instruction goes when the user corrects its recipient while two jobs are running. D2.1a checked the route of the clarification itself, distinctive labels, the real model input and replay after a lost response. [Detailed checklist](ROADMAP.es.md#seguimiento-paso-a-paso)
 
 - [x] B7.3.1. On build 2612031040, the public chat searches found archived passages on one of the three topics.
 - [x] B7.3.2. Across 30 chat turns, six of 18 synthetic scenarios met all criteria on the earlier build. The failures included showing archived text after a removal and retrying too soon after a rate limit.
