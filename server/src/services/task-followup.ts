@@ -1,3 +1,4 @@
+import { say } from '../i18n/index.ts'
 import { id, sha256, UserError } from '../util.ts'
 import type { App } from '../app.ts'
 import type { Db } from '../db.ts'
@@ -17,7 +18,7 @@ interface StoredChoice { origin_id: string | null; origin_tainted: number; text_
 type Adjustment = { task: TaskReference; inferredFrom?: { id: string; tainted: number } } | { choice: { requestId: string; options: ChoiceOption[] } }
 const choiceLifetime = 86_400_000
 const maximumOptions = 8
-export function unavailableTaskChoice(): never { throw new UserError('La elección de tarea ya no está disponible. Revisa el borrador antes de enviarlo.', 409) }
+export function unavailableTaskChoice(): never { throw new UserError(say('basics.taskChoiceUnavailable'), 409) }
 
 /** Drop expired routing details. A late retry keeps only the same opaque tombstone used for an erased send. */
 export function pruneTaskChoices(db: Db, now = Date.now()) {
@@ -125,7 +126,7 @@ export function resolveTaskAdjustment(app: App, agentId: string, source: string,
   const implicit = presentationChange.test(normalize(text)) && !/[?¿]/.test(text)
   if (implicit && !requestId) return
   const matches = candidatesForAdjustment(app, agentId, pending?.origin_id ?? source, text, implicit, pending)
-  if (matches.length > maximumOptions) throw new UserError('Abre la tarea desde Tareas o precisa a cuál te refieres. El borrador sigue en el tronco.', 409, 'task_choice_ambiguous')
+  if (matches.length > maximumOptions) throw new UserError(say('basics.ambiguousTaskDraft'), 409, 'task_choice_ambiguous')
   const pick = (t: Candidate) => ({ task: { id: t.id, title: t.title, conversationId: t.conversationId },
     ...(implicit && !pending ? { inferredFrom: { id: source, tainted: t.originTainted } } : {}) })
   if (!pending && matches.length === 1) return pick(matches[0]!)

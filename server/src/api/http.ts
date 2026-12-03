@@ -780,7 +780,7 @@ export function createApi(app: App, auth: Auth, network: { get(): unknown; set(v
             decision: { action: 'stay', branchId: cid, bridgeIds: [], reason: 'already-accepted', tier: 'explicit' } }
         }
         if (app.db.get('SELECT 1 FROM task_assignment_receipts WHERE agent_id=? AND key_digest=?', main.id, sha256(requestId)))
-          throw new UserError('El encargo original ya no está disponible.', 410)
+          throw new UserError(say('http.originalTaskUnavailable'), 410)
       }
       const sourceBranch = answering()
       // The trunk shows every branch: a question there that takes only its buttons refuses her words here too.

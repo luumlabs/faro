@@ -1,4 +1,5 @@
 export default {
+  originalTaskUnavailable: 'El encargo original ya no está disponible.',
   guestClipboard: 'Para pegar texto, vuelve a compartir desde el PC Linux y permite el acceso al portapapeles en el diálogo del sistema.',
   shareWayland: 'En el PC Linux, abre Base Faro y pulsa Compartir esta pantalla.',
   guestHeld: 'Otro participante tiene el control del escritorio.',

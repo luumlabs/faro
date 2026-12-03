@@ -792,7 +792,7 @@ export class Tasks {
 
   update(taskId: string, patch: { title?: string; instructions?: string; schedule?: Schedule; enabled?: boolean; reminder?: boolean }) {
     const task = this.get(taskId)
-    if (task.assignmentState && (patch.schedule || (patch.enabled && task.lastRunAt))) throw new UserError('Un encargo inmediato se ejecuta una sola vez.')
+    if (task.assignmentState && (patch.schedule || (patch.enabled && task.lastRunAt))) throw new UserError(say('basics.immediateTaskRunsOnce'))
     const schedule = patch.schedule ?? task.schedule
     const next = patch.schedule || (patch.enabled && (!task.enabled || !task.nextRunAt)) ? nextRun(schedule) : undefined
     // A new schedule that never runs would leave the task on but silent.

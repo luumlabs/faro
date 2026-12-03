@@ -1,4 +1,5 @@
 export default {
+  originalTaskUnavailable: 'The original task is no longer available.',
   guestClipboard: 'To paste text, share again from the Linux PC and allow clipboard access in the system dialog.',
   shareWayland: 'On the Linux PC, open Faro Base and choose Share this screen.',
   guestHeld: 'Another participant holds this desktop.',
