@@ -251,8 +251,11 @@
     height: 36px;
   }
   /* The photo belongs to the card. WebKit's image menu can cancel the long press before selection begins. */
-  .is-product .ac-photo {
+  .is-product .ac-photo,
+  .is-product .ac-photo * {
     -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
   }
   .is-product .ac-img {
     pointer-events: none;
