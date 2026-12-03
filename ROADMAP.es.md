@@ -6,7 +6,7 @@
 
 ## Seguimiento paso a paso
 
-**Paso actual B4.3.** Comprobar cómo distingue el chat los pasajes que discrepan, una ficha del índice y una página que no pudo abrir.
+**Paso actual B4.4.** Repetir desde la base Mac firmada la investigación de dos preguntas y las lecturas que discrepan. Cotejar los pasajes, las citas, los tiempos y el estado de la instalación antes de cerrar B4.
 
 Una casilla marcada significa que existe la prueba indicada. Para cada cambio, reproducir el fallo, corregirlo y pedir a un juez independiente que repita el caso. Si el juez encuentra un contraejemplo, reabrir ese mismo paso. Las áreas de la tabla posterior conservan sus números para poder consultar el alcance original.
 
@@ -32,7 +32,7 @@ Una casilla marcada significa que existe la prueba indicada. Para cada cambio, r
 - [ ] B4. Comprobar que la investigación entrega al modelo los pasajes necesarios para cada pregunta.
   - [x] B4.1. En el Mac 2612030530, un chat con modelo sintético preguntó qué ocurre con las demás tareas de un grupo de Python cuando falla una y qué motivo comunica una cancelación de JavaScript. El buscador público leyó la portada de asyncio y entregó cero de los dos pasajes esperados, en 1,29 s de herramienta. Con el descubrimiento controlado y las páginas públicas reales, Faro seleccionó la portada de Python y la página correcta de MDN. Ambas fuentes oficiales respondieron al comprobarlas por separado. [Documentación de Python](https://docs.python.org/3/library/asyncio-task.html#task-groups) · [Documentación de MDN](https://developer.mozilla.org/en-US/docs/Web/API/AbortController/abort)
   - [x] B4.2. El juez obtuvo las dos respuestas en el chat con las páginas públicas de Python y MDN. Un segundo caso con dos manuales de Docker conservó la ventana de fechas y la exclusión de dominio. En el ensayo con fichas largas, ambos pasajes y siete enlaces completos llegaron al modelo dentro de 18.839 de los 19.000 caracteres disponibles. Se cotejó cada URL con el índice y cada respuesta del modelo sintético con el registro de SQLite.
-  - [ ] B4.3. Ensayar fuentes que discrepan y una página que no se puede leer. Verificar que el texto recibido identifica la procedencia y qué pregunta quedó sin resolver.
+  - [x] B4.3. En cuatro chats de prueba, un juez cotejó lo recibido por el modelo sintético con SQLite. Dos informes sobre el mismo ensayo conservaron por separado sus mediciones de 24 y 36 horas. Una tercera cifra quedó en la ficha del proveedor con el error HTTP 503. Una imagen sin texto y dos enlaces que quedaron fuera del cupo conservaron sus estados distintos. Otro juez verificó el error 503 de Swift y el presupuesto de la búsqueda rápida. Una referencia de 4.122 caracteres llegó entera junto con el resumen acortado en una respuesta de 6.493 de los 6.500 caracteres permitidos.
   - [ ] B4.4. Un juez repetirá el caso desde el chat y cotejará los pasajes entregados con los documentos. Registrar las demoras y la diferencia frente a B4.1.
 - [ ] B5. Contrastar en Hermes Agent y Panel/Artex un método concreto de recuperación o verificación para investigación de fuentes públicas. Ensayarlo en Faro con una interrupción, una fuente contradictoria y una ruta alternativa. Adoptarlo si el juez confirma una mejora sobre la misma entrada.
 - [ ] B6. Repetir la muestra pública y las consultas de B1 desde el chat. Registrar aciertos, latencia, lecturas fallidas y uso del navegador. Comparar con B0 y publicar el resultado agregado.

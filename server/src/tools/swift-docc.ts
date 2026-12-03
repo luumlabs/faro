@@ -1,4 +1,5 @@
 import { safeFetch } from './netguard.ts'
+import { SearchHttpError } from './search-budget.ts'
 import { searchPassage } from './search-passage.ts'
 
 const book = 'https://docs.swift.org/swift-book'
@@ -117,7 +118,9 @@ export async function readSwiftChapter(page: string, query: string, limit: numbe
   const max = 1_000_000
   const {res,body,bytes,url} = await fetchPage(target, { signal, redirect:'error', headers:{accept:'application/json'} }, max, next => next === target && accept(next))
   signal.throwIfAborted()
-  if (!res.ok || url !== target || bytes.length >= max || !/^application\/json(?:\s*;|$)/i.test(res.headers.get('content-type') ?? '')) return
+  if (url !== target) return
+  if (!res.ok) throw new SearchHttpError('El capítulo de Swift', res.status)
+  if (bytes.length >= max || !/^application\/json(?:\s*;|$)/i.test(res.headers.get('content-type') ?? '')) return
   const doc = documentNode(body, page)
   if (!doc) return
   const {title,refs} = doc

@@ -13,13 +13,13 @@ const other = 'https://journal.example'
 const article = (label: string) => ({ body: '<html><body><article><h1>' + label + '</h1><p>' +
   (label + ' documents the operating conditions and observed materials. ').repeat(5) + '</p></article></body></html>' })
 
-function providers(t: TestContext, ranked: string[], fixture: Record<string, Reply>) {
+function providers(t: TestContext, ranked: string[], fixture: Record<string, Reply>, descriptions: Record<string, string> = {}) {
   const reads: string[] = []
   const lookups: string[] = []
   let active = 0
   let peak = 0
   t.mock.method(globalThis, 'fetch', async (url: unknown) => String(url).includes('api.openalex.org')
-    ? Response.json({ results: ranked.map(id => ({ id, title: 'Pigments' })) })
+    ? Response.json({ results: ranked.map(id => ({ id, title: 'Pigments', primary_location: { source: { display_name: descriptions[id] } } })) })
     : new Response('<feed></feed>'))
   const dnsMock = t.mock.method(dns, 'lookup', async (hostname: string) => {
     lookups.push(hostname)
@@ -112,6 +112,9 @@ test('deep reading a persistently unavailable manual has a finite attempt budget
   assert.deepEqual(reads, urls.slice(0, 3))
   assert.doesNotMatch(found.content, /Lectura profunda/)
   assert.deepEqual(found.urls, urls)
+  assert.match(found.content, /sin pasaje recuperado/i)
+  assert.equal(found.content.match(/HTTP 404/g)?.length, 3)
+  assert.match(found.content, /fichas de los proveedores/i)
 })
 
 test('an unread publisher gets its second page before an already cited publisher gets another excerpt', async t => {
@@ -200,4 +203,41 @@ test('the deep response reserves both passages before emitting complete index en
     domains:hosts,focus:'academic',scale:'deep',maxResults:16,extractTop:2})
   assert.ok(result.content.length <= 19_000)
   for (const phrase of marker) assert.ok(result.content.split('## Lectura profunda')[1]?.includes(phrase))
+})
+
+test('conflicting readings keep both citations and identify the unavailable source behind an indexed claim', async t => {
+  const first = manual + '/pigment-observation'
+  const second = other + '/pigment-replication'
+  const unavailable = 'https://annual.example/reflectance'
+  const urls = [first, second, unavailable]
+  const bodies = ['Pigment brightness rose by 12 units.', 'Pigment brightness fell by 8 units.']
+  providers(t, urls, {
+    [first]: article(bodies[0]!), [second]: article(bodies[1]!), [unavailable]: {status:503},
+  }, { [unavailable]: 'Indexed estimate gives 500 units.' })
+  const result = await runWebResearch({query:'pigment brightness', queries:['reflectance'],
+    domains:['handbook.example','journal.example','annual.example'],focus:'academic',scale:'deep',extractTop:3})
+  const [index, readings] = result.content.split('## Lectura profunda')
+  assert.ok(index?.includes('Indexed estimate gives 500 units.'))
+  assert.ok(!readings?.includes('500 units'))
+  assert.match(index!, /Consulta 2 · reflectance · sin pasaje recuperado/)
+  assert.ok(index?.split('\n').some(line => line.includes(unavailable) && line.includes('HTTP 503')))
+  const blocks = readings?.split(/^### /m).slice(1)
+  assert.equal(blocks?.length, 2)
+  for (const [i, url] of [first, second].entries()) {
+    const match = blocks?.find(block => block.includes(url))
+    assert.ok(match)
+    assert.ok(match.includes(bodies[i]!))
+    assert.ok(!match.includes(bodies[1 - i]!))
+  }
+  assert.ok(!readings?.includes(unavailable))
+})
+
+test('a failed Swift render document identifies the HTTP status on the indexed chapter', async t => {
+  const chapter = 'https://docs.swift.org/swift-book/documentation/the-swift-programming-language/concurrency/'
+  const json = 'https://docs.swift.org/swift-book/data/documentation/the-swift-programming-language/concurrency.json'
+  const { reads } = providers(t, [chapter], { [json]: {status:503} })
+  const result = await runWebResearch({query:'concurrency',focus:'academic',scale:'quick',extractTop:1,domains:['docs.swift.org']})
+  assert.deepEqual(reads, [json])
+  assert.match(result.content, /sin pasaje recuperado/)
+  assert.ok(result.content.split('\n').some(line => line.includes(chapter) && line.includes('HTTP 503')))
 })

@@ -135,7 +135,7 @@ export class OfficialDocs {
       const format = catalog.format ? indexContentType[catalog.format] : 'text/html'
       const request = this.fetchIndex(key,{ signal:budget, redirect:'error', headers:{accept:format,'user-agent':'FaroResearch/1.0 (+https://luumlabs.com)'} },byteLimit).then(({res,body,bytes,url}) => {
         budget.throwIfAborted()
-        if (!res.ok) throw new SearchHttpError('El índice documental respondió HTTP ' + res.status)
+        if (!res.ok) throw new SearchHttpError('El índice documental', res.status)
         if (url !== key || res.headers.get('content-type')?.toLowerCase().split(';')[0]?.trim() !== format || bytes.length >= byteLimit) {
           throw new SyntaxError('El índice documental cambió de formato, dirección o tamaño.')
         }

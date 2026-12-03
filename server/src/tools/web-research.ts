@@ -185,7 +185,7 @@ function combinedSignal(parent: AbortSignal | undefined, timeoutMs: number): Abo
 }
 
 function requireSearchResponse(res: Response): void {
-  if (!res.ok) throw new SearchHttpError(`El proveedor de búsqueda respondió HTTP ${res.status}.`)
+  if (!res.ok) throw new SearchHttpError('El proveedor de búsqueda', res.status)
 }
 
 function resultRows(value: unknown): any[] {
@@ -1280,8 +1280,12 @@ export function fuseAndRank(
 const SKIP_DEEP_FETCH = /\.(pdf|zip|dmg|pkg|exe|mp4|mp3|mov|png|jpg|jpeg|webp|gif)(?:[?#]|$)|news\.google\.com\/rss\/articles\/|youtube\.com\/watch|youtu\.be\/|reddit\.com\/r\/[^/]+\/comments\//i
 
 interface ReadPage { url: string; title: string; excerpt: string; question?: number }
+interface PageReadings {
+  pages: ReadPage[]
+  missed: Map<string, string>
+}
 
-async function readSearchPage(hit: SearchHit, query: string, chars: number, accept: (url: string) => boolean, signal: AbortSignal): Promise<ReadPage | undefined> {
+async function readSearchPage(hit: SearchHit, query: string, chars: number, accept: (url: string) => boolean, signal: AbortSignal): Promise<ReadPage | { httpStatus: number } | undefined> {
   try {
     // The public Swift book's HTML is a JavaScript shell. Its corresponding DocC render node contains the prose.
     if (swiftRenderUrl(hit.url)) return await readSwiftChapter(hit.url,query,chars,accept,signal)
@@ -1289,7 +1293,7 @@ async function readSearchPage(hit: SearchHit, query: string, chars: number, acce
       headers: { 'user-agent': BROWSER_UA, accept: 'text/html,application/json,text/plain;q=0.9,*/*;q=0.5' },
       signal,
     }, 1_500_000, accept)
-    if (!res.ok) return
+    requireSearchResponse(res)
     const type = (res.headers.get('content-type') ?? '').toLowerCase()
     if (!type.includes('html') && !type.includes('text/') && !type.includes('json')) return
     if (type.includes('html') && new URL(hit.url).hash) {
@@ -1305,12 +1309,14 @@ async function readSearchPage(hit: SearchHit, query: string, chars: number, acce
     const citation = new URL(url)
     citation.hash = ''
     return { url: citation.href, title: parsed?.title || hit.title, excerpt: searchPassage(text, query, chars) }
-  } catch {
+  } catch (err) {
+    if (err instanceof SearchHttpError) return { httpStatus: err.status }
     return
   }
 }
 
-async function extractTopPages(hits: SearchHit[], count: number, questions: ReadingQuestion[], accept: (url: string) => boolean, signal: AbortSignal, maxChars: number): Promise<ReadPage[]> {
+async function extractTopPages(hits: SearchHit[], count: number, questions: ReadingQuestion[], accept: (url: string) => boolean, signal: AbortSignal, maxChars: number): Promise<PageReadings> {
+  const missed = new Map<string, string>()
   const multiple = questions.length > 1
   // Ranked inputs are already canonical and unique. Redirects can still converge on one citation.
   const candidates = hits.flatMap((hit, rank) => {
@@ -1362,7 +1368,14 @@ async function extractTopPages(hits: SearchHit[], count: number, questions: Read
       pendingQuestions.add(questionIndex)
       const work = withinBudget(readSearchPage(next.hit, question.topic, chars, question.accept, readSignal), readSignal, undefined)
         .then(page => {
-          if (!page || (multiple && !passageMentionsQuestion(page.excerpt, question))) return
+          if (page && 'httpStatus' in page) {
+            missed.set(next.hit.url, `lectura sin pasaje · HTTP ${page.httpStatus}`)
+            return
+          }
+          if (!page || (multiple && !passageMentionsQuestion(page.excerpt, question))) {
+            missed.set(next.hit.url, 'lectura sin pasaje')
+            return
+          }
           if (multiple) page.question = questionIndex
           covered.add(questionIndex)
           representedHosts.add(next.host)
@@ -1377,7 +1390,7 @@ async function extractTopPages(hits: SearchHit[], count: number, questions: Read
     if (!pending.size) break
     await Promise.race(pending.values())
   }
-  return [...pages.values()].sort((a, b) => a.rank - b.rank).map(row => row.page)
+  return { pages: [...pages.values()].sort((a, b) => a.rank - b.rank).map(row => row.page), missed }
 }
 
 // ── General Web Backend Cascade ─────────────────────────────────────────────────────────────────────────────
@@ -1511,11 +1524,12 @@ function redditHit(post: RedditPost): SearchHit {
   }
 }
 
-function formatHit(h: SearchHit): string {
+function formatHit(h: SearchHit, readingStatus?: string): string {
   const tags: string[] = []
   if (h.published) tags.push(h.published)
   if (h.meta) tags.push(h.meta)
   if (h.source && !['duckduckgo', 'ddgs', 'tavily', 'brave', 'exa', 'searxng'].includes(h.source)) tags.push(h.source)
+  if (readingStatus) tags.push(readingStatus)
   const suffix = tags.length ? ` (${tags.join(' · ')})` : ''
   const line = `- ${h.title}${suffix} — ${h.url}`
   return h.snippet ? `${line}\n  ${h.snippet}` : line
@@ -1596,7 +1610,7 @@ export async function runWebResearch(
   if (webEngines.only === 'duck') {
     const d = await duckSearch(applyDomainOperators(scope.topic,domains,excludeDomains), deadlineSignal)
     const hits = d.hits.filter(h => scope.accept(h.url))
-    const content = (domains.length || excludeDomains.length) && !d.limited ? hits.map(formatHit).join('\n') || 'Sin resultados.' : d.content
+    const content = (domains.length || excludeDomains.length) && !d.limited ? hits.map(hit => formatHit(hit)).join('\n') || 'Sin resultados.' : d.content
     return {
       content: truncate(content, preset.maxChars),
       urls: searchUrlsOf(hits.map(h => h.url)),
@@ -1777,7 +1791,7 @@ export async function runWebResearch(
   const sourcesUsed = new Set(ranked.map(h => h.source))
   const evidenceProviders = new Set(ranked.map(h => h.evidenceProvider ?? h.source))
   const synthesis = !domains.length && !excludeDomains.length && recency === 'any'
-    ? syntheses.find((s) => sourcesUsed.has(s.source))?.text
+    ? syntheses.find((s) => sourcesUsed.has(s.source))
     : undefined
 
   if (!ranked.length) {
@@ -1798,7 +1812,9 @@ export async function runWebResearch(
   }
 
   // Deep / Exhaustive parallel page extraction via `safeFetch`
-  const readings = extractTop > 0 && ranked.length ? await extractTopPages(ranked, extractTop, readingQuestions, acceptUrl, totalSignal, preset.maxChars) : []
+  const { pages: readings, missed } = extractTop > 0
+    ? await extractTopPages(ranked, extractTop, readingQuestions, acceptUrl, totalSignal, preset.maxChars)
+    : { pages: [], missed: new Map<string, string>() }
   ctx.signal?.throwIfAborted()
 
   const sections: string[] = []
@@ -1809,7 +1825,7 @@ export async function runWebResearch(
 
 
   // Allow for every question's label before assigning space to citations and their excerpts.
-  const coverageBudget = readingQuestions.length > 1 ? readingQuestions.length * 280 : 0
+  const coverageBudget = extractTop > 0 ? readingQuestions.length * 280 : 0
   const readBudget = Math.max(0, preset.maxChars - sections.join('\n\n').length - coverageBudget - 100)
   const extracted: ReadPage[] = []
   let citationChars = 0
@@ -1827,7 +1843,7 @@ export async function runWebResearch(
     }
   }
 
-  if (extractTop > 0 && readingQuestions.length > 1) {
+  if (extractTop > 0 && (readingQuestions.length > 1 || !extracted.length)) {
     sections.push(readingQuestions.map((question, i) => {
       const refs = extracted.flatMap((page, index) => page.question === i ? [`[${index + 1}]`] : [])
       const state = refs.length ? 'pasaje ' + refs.join(', ') : 'sin pasaje recuperado'
@@ -1837,22 +1853,41 @@ export async function runWebResearch(
 
   const allReadings = extracted.length ? '## Lectura profunda de fuentes principales\n\n' +
     extracted.map((p, i) => `### [${i + 1}] ${p.title}\n${p.url}\n\n${p.excerpt}`).join('\n\n---\n\n') : ''
-  const summary = sections.join('\n\n')
-  let remaining = Math.max(0, preset.maxChars - summary.length - allReadings.length - 4)
-  const listings: string[] = []
-  if (synthesis && remaining > 80) {
-    const text = synthesis.length <= remaining ? synthesis : synthesis.slice(0, remaining - 1) + '…'
-    listings.push(text)
-    remaining -= text.length + 1
+  const heading = extractTop > 0 ? '## Fichas de los proveedores\n' : ''
+  let remaining = preset.maxChars - sections.join('\n\n').length - (allReadings ? allReadings.length + 2 : 0)
+  if (synthesis) {
+    const label = `Resumen del proveedor ${synthesis.source}\n`
+    const room = remaining - heading.length - 2
+    const citation = ranked.map(hit => formatHit({ ...hit, snippet: '' }, missed.get(hit.url)).length)
+      .find(size => size <= room) ?? 0
+    // Keep room for a source and avoid turning a partial URL into a different citation.
+    const limit = room - citation - label.length - 2
+    let text = synthesis.text
+    if (text.length > limit) {
+      const prefix = text.slice(0, Math.max(0, limit - 2))
+      const complete = (/\s/u.test(text[prefix.length] ?? '') ? prefix : prefix.replace(/\S+$/u, '')).trimEnd()
+      text = complete ? complete + ' …' : ''
+    }
+    if (text) {
+      const block = label + text
+      sections.push(block)
+      remaining -= block.length + 2
+    }
   }
+
+  remaining -= heading.length + 2
+  const listings: string[] = []
   for (const hit of ranked) {
-    let line = formatHit(hit)
-    if (line.length > remaining) line = formatHit({ ...hit, snippet: '' })
+    const status = missed.get(hit.url)
+    let line = formatHit(hit, status)
+    if (line.length > remaining) line = formatHit({ ...hit, snippet: '' }, status)
     if (line.length > remaining) continue
     listings.push(line)
     remaining -= line.length + 1
   }
-  const content = [summary, listings.join('\n'), allReadings].filter(Boolean).join('\n\n')
+  if (listings.length) sections.push(heading + listings.join('\n'))
+  if (allReadings) sections.push(allReadings)
+  const content = sections.join('\n\n')
 
   const allUrls = searchUrlsOf([...ranked.map((h) => h.url), ...extracted.map((p) => p.url)])
   return {

@@ -555,3 +555,39 @@ test('the public Reddit search accepts local query variants and checks their sco
     assert.equal(archive,5)
   } finally { await app.stop() }
 })
+
+test('the model can distinguish a search provider summary from an indexed description', async t => {
+  const { app, ctx } = makeEnv()
+  try {
+    let summary = 'Provider estimate gives nine days.'
+    let url = 'https://workshop.example/measurement'
+    await app.providers.configure('venice', { apiKey: 'test', enabled: true })
+    t.mock.method(globalThis, 'fetch', async (input: unknown) => {
+      if (String(input).endsWith('/chat/completions')) {
+        return Response.json({
+          choices: [{ message: { content: summary } }],
+          venice_parameters: { web_search_citations: [{
+            title: 'Workshop report', url, snippet: 'Index estimate gives six days.',
+          }] },
+        })
+      }
+      return new Response(null, {status: 503})
+    })
+    const result = await tool('web_search').run({query:'workshop measurement',scale:'quick'}, ctx())
+    assert.match(result.content, /Resumen del proveedor venice\nProvider estimate gives nine days\./)
+    assert.match(result.content, /workshop\.example\/measurement\n  Index estimate gives six days\./)
+    assert.doesNotMatch(result.content, /Lectura profunda/)
+    const oversizedUrl = 'https://workshop.example/appendix/' + 'x'.repeat(7000)
+    summary += ' Conditions were measured at midday. '.repeat(110) + oversizedUrl
+    const long = await tool('web_search').run({query:'workshop measurement',scale:'quick'}, ctx())
+    assert.ok(long.content.includes('Provider estimate gives nine days.'))
+    assert.ok(long.content.includes('https://workshop.example/measurement'))
+    assert.ok(!long.content.includes('workshop.example/appendix'))
+    assert.ok(long.content.length <= 6500)
+    url += '/' + 'y'.repeat(4100)
+    const longCitation = await tool('web_search').run({query:'workshop measurement',scale:'quick'}, ctx())
+    assert.ok(longCitation.content.includes(url))
+    assert.ok(longCitation.content.includes('Provider estimate gives nine days.'))
+    assert.ok(longCitation.content.length <= 6500)
+  } finally { app.db.close() }
+})
