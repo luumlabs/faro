@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { explicitNewsDay, mentionedNewsDays, searchEcbDecisions } from '../src/tools/news-editions.ts'
+import { explicitNewsDay, mentionedNewsDays, relatedNewsEdition, searchEcbDecisions } from '../src/tools/news-editions.ts'
 import { fuseAndRank, type SearchHit } from '../src/tools/web-research.ts'
 
 const day = '2024-09-12'
@@ -67,4 +67,16 @@ test('a terminal snapshot keeps the verified edition and never upgrades a legacy
   assert.ok(parseResearchSnapshot(current))
   assert.match(partialResearchContent(current), /receipt gives its effective date/)
   assert.deepEqual(partialResearchUrls(current), [primary.url])
+})
+
+test('a later edition can refer back to the requested day without spending a read on a different year', () => {
+  const news = (title: string, published = '2026-09-12') => relatedNewsEdition({
+    title, source: 'bing-news', url: 'https://daily.example/news', snippet: '', published,
+  }, day)
+  assert.equal(news('Interest rate decision on September 12th, 2026'), false)
+  assert.equal(news('Decisión de tipos del 12 de septiembre de 2026'), false)
+  assert.equal(news('Un año después de la decisión del banco'), true)
+  assert.equal(news('The consequences of the decision of September 12'), true)
+  assert.equal(news('Tipos del 12 de septiembre de 2026 respecto al 12 de septiembre de 2024'), true)
+  assert.equal(news('Rate change explained', '2024-09-13'), true)
 })

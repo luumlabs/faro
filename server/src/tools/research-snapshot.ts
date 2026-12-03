@@ -215,7 +215,11 @@ export function parseResearchSnapshot(input: unknown): ResearchSnapshot | undefi
     )
   )
     return
-  if (input.stage === 'discovery' && (input.attempts.length || input.readings.length)) return
+  if (input.stage === 'discovery' && input.attempts.length) {
+    // Only curated documentation can be read while the other discovery sources are still running.
+    const docs = new Set(input.hits.filter(row => (row.hit as SearchHit).source.startsWith('official-docs:')).map(row => (row.hit as SearchHit).url))
+    if (input.attempts.some(row => !docs.has(row.url))) return
+  }
   const urls = new Set(input.hits.map((row) => (row.hit as SearchHit).url))
   const attempted = new Set(input.attempts.map((row) => row.url))
   if (input.attempts.some((row) => !urls.has(row.url)) || input.readings.some((row) => !attempted.has(row.requestedUrl))) return
@@ -340,6 +344,9 @@ export class ResearchJournal {
       this.state.hits.push({ hit, questions: origins(hit) })
       if (Buffer.byteLength(JSON.stringify(this.state)) > MAX_RESEARCH_SNAPSHOT_BYTES / 2) this.state.hits.pop()
     }
+    const selected = new Set(this.state.hits.map(row => row.hit.url))
+    this.state.attempts = this.state.attempts.filter(row => selected.has(row.url))
+    this.state.readings = this.state.readings.filter(row => selected.has(row.requestedUrl))
     this.publish()
   }
 

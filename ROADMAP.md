@@ -4,7 +4,7 @@
 
 **Current cycle, December 2, 2026.** Development focuses on the Mac base, iPhone and iPad. The detailed working plan tracks task isolation, reconnection, web research and Reddit, memory, tool use, skills and editable voice dictation. [Active roadmap and acceptance criteria in Spanish](ROADMAP.es.md#plan-de-trabajo)
 
-**Current step B7.4.3.** Verify that already indexed headlines survive a slow publisher lookup. The signed 1452 build passed the wire attribution, paywall and historical edition checks. The next step, B7.5, measures search times. [Detailed checklist](ROADMAP.es.md#seguimiento-paso-a-paso)
+**Current step B7.5.3.** Alternate the signed builds on the same five questions and compare delivery times and the evidence each actually reads. The controlled reading and recovery tests have passed. [Detailed checklist](ROADMAP.es.md#seguimiento-paso-a-paso)
 
 - [x] B7.3.1. On build 2612031040, the public chat searches found archived passages on one of the three topics.
 - [x] B7.3.2. Across 30 chat turns, six of 18 synthetic scenarios met all criteria on the earlier build. The failures included showing archived text after a removal and retrying too soon after a rate limit.

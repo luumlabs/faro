@@ -12,7 +12,7 @@ import {
   readResearchCheckpoint as read,
   clearResearchCheckpoint as clear,
 } from '../src/services/research-checkpoints.ts'
-import type { ResearchSnapshot } from '../src/tools/research-snapshot.ts'
+import { parseResearchSnapshot, ResearchJournal, type ResearchSnapshot } from '../src/tools/research-snapshot.ts'
 
 const first: ResearchSnapshot = {
   version: 1,
@@ -376,4 +376,18 @@ test('a comment withdrawal survives reopening SQLite and cannot erase a sibling 
   assert.equal(persist(before), false)
   const alias = {...archived, url:thread + 'different-slug/retired/'}
   assert.equal(persist({...after, hits:[...after.hits, {hit:alias, questions:[0]}]}), false)
+})
+
+test('a verified documentation reading survives discovery and is retained only while its source is selected', () => {
+  let latest: ResearchSnapshot = first
+  const journal = new ResearchJournal(first.requestKey, 1, snapshot => { latest = snapshot })
+  const hit = { ...found.hits[0]!.hit, source: 'official-docs:mdn' }
+  journal.remember([hit], 0)
+  journal.attempt(hit.url)
+  journal.read(hit.url, found.readings[0]!, 0)
+  assert.deepEqual(parseResearchSnapshot(latest)?.readings, found.readings)
+  assert.equal(parseResearchSnapshot({ ...latest, hits: found.hits }), undefined)
+  journal.ranked([], () => [], 'empty')
+  assert.deepEqual(parseResearchSnapshot(latest)?.readings, [])
+  assert.deepEqual(latest.attempts, [])
 })

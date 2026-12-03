@@ -21,7 +21,7 @@ import { withinDomain, matchesDomains, searchDomainScope } from './search-domain
 export { cleanDomainFilter } from './search-domains.ts'
 import { searchPassage } from './search-passage.ts'
 import { rssItems } from './rss.ts'
-import { explicitNewsDay, mentionedNewsDays, newsCardsForDay, newsEditionRank, requestedEcb, searchEcbDecisions } from './news-editions.ts'
+import { explicitNewsDay, mentionedNewsDays, newsCardsForDay, newsEditionRank, relatedNewsEdition, requestedEcb, searchEcbDecisions } from './news-editions.ts'
 import { editorialLookup, editorialPageMatches, isPublisherHit, resolveNewsOriginal } from './news-original.ts'
 import { agenciesInQuery, articleAgency, newsAccessGate, newsAttribution, type NewsAgency } from './news-attribution.ts'
 import { revisionComparison, revisionCoverage, verifiedRevisionDay, newsCardsForMonths, searchPayrollNotices, namesBls, type RevisionComparison } from './news-revisions.ts'
@@ -29,7 +29,7 @@ import { publisherNews, requestedPublisher } from './publisher-news.ts'
 import { articleHeaders, safeFetch } from './netguard.ts'
 import { faroPorts, sandboxAvailable, sandboxed } from './seatbelt.ts'
 import { passageMentionsQuestion, readingScore, readingTerms, type ReadingQuestion } from './research-readings.ts'
-import { parseResearchSnapshot, partialResearchContent, partialResearchUrls, ResearchJournal, snapshotForNewsEditions, withdrawnRedditUrl, type RecoverySource, type ResearchRecovery } from './research-snapshot.ts'
+import { parseResearchSnapshot, partialResearchContent, partialResearchUrls, ResearchJournal, snapshotForNewsEditions, withdrawnRedditUrl, type RecoverySource, type ResearchRecovery, type ResearchSnapshot } from './research-snapshot.ts'
 export { parseResearchSnapshot, partialResearchContent, partialResearchUrls, type ResearchSnapshot } from './research-snapshot.ts'
 import { htmlFragmentPassage } from './html-fragment-passage.ts'
 import { extractRedditPostId, extractSubredditsFromQuery, redditCommentKey, redditEvidence, redditPostStats, runRedditResearch, type RedditComment, type RedditPost, type RedditTime } from './reddit.ts'
@@ -1387,15 +1387,25 @@ async function readSearchPage(hit: SearchHit, query: string, chars: number, acce
     // The public Swift book's HTML is a JavaScript shell. Its corresponding DocC render node contains the prose.
     if (swiftRenderUrl(hit.url)) return await readSwiftChapter(hit.url,query,chars,accept,signal)
     const manual = isAppleGuide(hit.url)
-    const target = manual ? appleGuideTarget(hit.url, query, hit.source) : undefined
+    let target = manual ? appleGuideTarget(hit.url, query, hit.source) : undefined
     if (manual && !target) return
     const editorial = isPublisherHit(hit)
     const editorialOrigin = editorial ? new URL(hit.url).origin : undefined
-    const allowed = editorial ? (url: string) => accept(url) && new URL(url).origin === editorialOrigin : target ? (url: string) => accept(url) && target.accepts(url) : accept
-    const { res, body, url } = await safeFetch(target?.url ?? hit.url, {
-      headers: articleHeaders,
-      signal,
-    }, 1_500_000, allowed)
+    const allowed = editorial ? (url: string) => accept(url) && new URL(url).origin === editorialOrigin : target ? (url: string) => accept(url) && Boolean(target?.accepts(url)) : accept
+    const request = { headers: articleHeaders, signal }
+    let response = await safeFetch(target?.url ?? hit.url, request, 1_500_000, allowed)
+    if (target && hit.source === 'official-docs:apple' && (response.res.status === 404 || response.res.status === 410)) {
+      // A short current-edition URL may disappear while the chapter actually listed in the catalog still exists.
+      const listed = appleGuideTarget(hit.url, query, 'listed-edition')
+      if (listed && listed.url !== target.url) {
+        target = listed
+        response = await safeFetch(listed.url, request, 1_500_000, allowed)
+      }
+    }
+    const { res, body, url } = response
+    if (!res.ok && target && target.url !== hit.url) {
+      return { missed: 'lectura sin pasaje · ruta abreviada del editor · HTTP ' + res.status }
+    }
     requireSearchResponse(res)
     const type = (res.headers.get('content-type') ?? '').toLowerCase()
     if (!type.includes('html') && !type.includes('text/') && !type.includes('json')) return
@@ -1441,11 +1451,17 @@ async function readSearchPage(hit: SearchHit, query: string, chars: number, acce
   }
 }
 
-async function extractTopPages(hits: SearchHit[], count: number, questions: ReadingQuestion[], accept: (url: string) => boolean, signal: AbortSignal, maxChars: number, journal?: ResearchJournal, news = false, revision?: RevisionComparison): Promise<PageReadings> {
+type SavedPageReads = Pick<ResearchSnapshot, 'attempts' | 'readings'>
+
+function readingChars(count: number, maxChars: number): number {
+  return Math.min(count >= 5 ? 2_200 : 2_800, Math.max(350, Math.floor((maxChars - 1400) / count) - 450))
+}
+
+async function extractTopPages(hits: SearchHit[], count: number, questions: ReadingQuestion[], accept: (url: string) => boolean, signal: AbortSignal, maxChars: number, journal?: ResearchJournal, news = false, revision?: RevisionComparison, early?: SavedPageReads): Promise<PageReadings> {
   const missed = new Map<string, string>()
   const multiple = questions.length > 1
   // Ranked inputs are already canonical and unique. Redirects can still converge on one citation.
-  const previous = journal?.state.resumed ? journal.state : undefined
+  const previous = journal?.state ?? early
   const finished = new Set<string>()
   for (const attempt of previous?.attempts ?? []) {
     if (attempt.status !== 'missed') continue
@@ -1460,11 +1476,13 @@ async function extractTopPages(hits: SearchHit[], count: number, questions: Read
     ) : [1]
     return [{ hit, rank, host: new URL(hit.url).hostname.replace(/^www\./, ''), scores }]
   })
+  const day = news && !multiple ? explicitNewsDay(questions[0]!.topic) : undefined
+  const datedPrimary = day && candidates.find(c => c.hit.source === 'publisher-archive' && c.hit.published?.startsWith(day))?.hit
   const seenHosts = new Set<string>()
   const representedHosts = new Set<string>()
   const pending = new Map<string, Promise<void>>()
   const pages = new Map<string, { rank: number; page: ReadPage }>()
-  const chars = Math.min(count >= 5 ? 2_200 : 2_800, Math.max(350, Math.floor((maxChars - 1400) / count) - 450))
+  const chars = readingChars(count, maxChars)
   const pendingQuestions = new Set<number>()
   const covered = new Set<number>()
   for (const reading of previous?.readings ?? []) {
@@ -1479,13 +1497,17 @@ async function extractTopPages(hits: SearchHit[], count: number, questions: Read
     covered.add(reading.question)
     for (const url of [reading.requestedUrl, reading.url]) representedHosts.add(new URL(url).hostname.replace(/^www\./, ''))
   }
-  let attemptsLeft = Math.max(0, count + 2 - (previous?.attempts.length ?? 0))
+  const spent = new Set([...(previous?.attempts ?? []), ...(early?.attempts ?? [])].map(row => row.url))
+  let attemptsLeft = Math.max(0, count + 2 - spent.size)
 
   while (true) {
     while (!signal.aborted && attemptsLeft && pending.size < 3 && pages.size + pending.size < count) {
       // Prefer a different publisher. Never send concurrent page reads to one candidate host.
       const unread = candidates.filter(c => !finished.has(c.hit.url) && !pages.has(canonicalUrlKey(c.hit.url)))
-      const free = unread.filter(c => !pending.has(c.host))
+      const primaryVerified = datedPrimary && [...pages.values()].some(p => p.page.requestedUrl === datedPrimary.url && p.page.verifiedForDay === day)
+      const primaryPending = datedPrimary && !finished.has(datedPrimary.url)
+      const free = unread.filter(c => !pending.has(c.host) &&
+        (!(primaryVerified || primaryPending) || !day || relatedNewsEdition(c.hit, day)))
       let next: typeof candidates[number] | undefined
       let questionIndex = 0
       let waitingForHost = false
@@ -1546,7 +1568,11 @@ async function extractTopPages(hits: SearchHit[], count: number, questions: Read
             pages.set(key, { rank: next.rank, page: { ...page, requestedUrl: next.hit.url } })
           }
         })
-        .finally(() => { pending.delete(next.host); pendingQuestions.delete(questionIndex) })
+        .finally(() => {
+          finished.add(next.hit.url)
+          pending.delete(next.host)
+          pendingQuestions.delete(questionIndex)
+        })
       pending.set(next.host, work)
     }
     if (!pending.size) break
@@ -1970,6 +1996,39 @@ export async function runWebResearch(
   const networkErrors: Error[] = []
   let duckWasLimited = false
 
+  const readDocsEarly = !previous && !privateMode && scale === 'deep' && extractTop > 0 &&
+    recency === 'any' && ['general', 'code', 'reference'].includes(focus)
+  const early: SavedPageReads = { attempts: [], readings: [] }
+  const docReads: Promise<void>[] = []
+  const busyDocHosts = new Set<string>()
+  let observeReads = () => {}
+  const startDocRead = (hits: SearchHit[], question: ReadingQuestion, i: number) => {
+    if (!readDocsEarly || deadlineSignal.aborted || docReads.length >= Math.min(extractTop, 3)) return
+    const hit = hits.find(hit => hit.source.startsWith('official-docs:') && question.accept(hit.url) && !SKIP_DEEP_FETCH.test(hit.url))
+    if (!hit || early.attempts.some(row => row.url === hit.url)) return
+    const host = new URL(hit.url).hostname
+    if (busyDocHosts.has(host)) return
+    journal?.attempt(hit.url)
+    if (journal && !journal.state.attempts.some(row => row.url === hit.url)) return
+    busyDocHosts.add(host)
+    const attempt: ResearchSnapshot['attempts'][number] = { url: hit.url, status: 'started' }
+    early.attempts.push(attempt)
+    const signal = combinedSignal(totalSignal, 8_000)
+    const work = withinBudget(readSearchPage(hit, question.topic, readingChars(extractTop, preset.maxChars), question.accept, signal), signal, undefined)
+      .then(page => {
+        if (totalSignal.aborted) return
+        if (!page || 'missed' in page || (localScopes.length > 1 && !passageMentionsQuestion(page.excerpt, question))) {
+          attempt.status = 'missed'
+          attempt.detail = page && 'missed' in page ? page.missed : 'lectura sin pasaje'
+          journal?.miss(hit.url, attempt.detail)
+          return
+        }
+        early.readings.push({ ...page, requestedUrl: hit.url, question: i })
+        journal?.read(hit.url, page, i)
+      }).finally(() => { busyDocHosts.delete(host); observeReads() })
+    docReads.push(work)
+  }
+
   const track = <T>(p: Promise<T>, fallback: T): Promise<T> => {
     return p.catch((e: any) => {
       if (e instanceof Error && e.name !== 'AbortError') networkErrors.push(e)
@@ -2009,12 +2068,22 @@ export async function runWebResearch(
     const collect = (work: Promise<SearchHit[]>, source?: RecoverySource) => {
       jobs.push(track(work.then(hits => retainHits(hits,source)), undefined))
     }
+    const documentLookup = (primary || (extractTop > 0 && (scale === 'deep' || scale === 'exhaustive'))) &&
+      recency === 'any' && ['code','general','reference'].includes(focus) && !privateMode
+    const collectDocs = () => {
+      jobs.push(track(officialDocs.search(q, local.accept, local.domains, deadlineSignal, lang).then(hits => {
+        retainHits(hits)
+        startDocRead(hits, question, questionIndex)
+      }), undefined))
+    }
     const book = localBook[questionIndex]
     if (book?.hits.length && previous?.stage !== 'reading') retainHits(book.hits)
     if (previous) {
       const restored = previous.hits.filter(row=>row.questions.includes(questionIndex) && restoreHit(row.hit)).map(row=>row.hit)
       retainHits(restored)
       if (previous.stage === 'discovery' && collectRemaining > 0 && !book?.sufficient) {
+        // Each question may be at a different stage. An unfinished public catalog is safe to resume.
+        if (documentLookup && !restored.some(hit => hit.source.startsWith('official-docs:'))) collectDocs()
         // The previous process may already have spent money. Only try a public, keyless alternative.
         if (focus === 'community' && extractSubredditsFromQuery(q).length) {
           if (primary && allowReddit) collect(getReddit(deadlineSignal, 8, true).then(communityHits))
@@ -2055,10 +2124,7 @@ export async function runWebResearch(
       continue
     }
     if (book?.sufficient) continue
-    const documentLookup = primary || (extractTop > 0 && (scale === 'deep' || scale === 'exhaustive'))
-    if (documentLookup && recency === 'any' && ['code','general','reference'].includes(focus) && !privateMode) {
-      collect(officialDocs.search(q, local.accept, local.domains, deadlineSignal, lang))
-    }
+    if (documentLookup) collectDocs()
 
     // General web query
     if (privateMode || focus === 'general' || focus === 'reference' || (primary && (scale === 'deep' || scale === 'exhaustive' || focus === 'news'))) {
@@ -2149,32 +2215,45 @@ export async function runWebResearch(
   }
 
   const namedCommunity = focus === 'community' && redditCommunities.length > 0
+  let redditFinished = true
   if (!previous && allowReddit && redditQueries.length) {
+    redditFinished = false
     const redditMs = scale === 'quick' ? 1_800 : scale === 'standard' ? 3_000 : 6_000
     const signal = combinedSignal(deadlineSignal, namedCommunity ? Math.max(redditMs, collectMs - 500) : redditMs)
     jobs.push(getReddit(signal, focus === 'community' ? 8 : 4, true).then((result) => {
       const hits = communityHits(result)
       if (hits.length) lists.push(hits)
-    }))
+    }).finally(() => { redditFinished = true }))
   }
 
   // Allow a short grace period for other sources once quick/standard has sufficient independent evidence.
   let grace: ReturnType<typeof setTimeout> | undefined
   const fast = scale === 'quick' || scale === 'standard'
   const observe = () => {
-    if (!fast || grace || deadlineSignal.aborted) return
+    if (grace || deadlineSignal.aborted) return
+    if (!fast) {
+      // The requested documentation has already been read. Give remaining indexes a short opportunity
+      // to add evidence, once Reddit has finished and each question has its own verified passage.
+      if (!readDocsEarly || !redditFinished || !readingQuestions.every((_, i) => early.readings.some(r => r.question === i))) return
+      const targets = new Set(lists.flat().filter(h => !SKIP_DEEP_FETCH.test(h.url)).map(h => canonicalUrlKey(h.url)))
+      if (targets.size < extractTop) return
+      grace = setTimeout(() => collecting.abort(), 300)
+      return
+    }
     if (namedCommunity && !redditNote && redditStatus === 'unavailable') return
     const coverage = fuseAndRank(lists, { ...rankScope, query: req.query, maxResults })
     if (coverage.length < (scale === 'quick' ? 3 : 6)) return
     if (new Set(coverage.map((h) => new URL(h.url).hostname)).size < (scale === 'quick' ? 2 : 3)) return
     grace = setTimeout(() => collecting.abort(), discoveryGraceMs)
   }
+  observeReads = observe
   try {
     await withinBudget(Promise.all(jobs.map((job) => job.then(observe))), deadlineSignal, [])
   } finally {
     clearTimeout(grace)
     collecting.abort()
   }
+  if (docReads.length) await Promise.all(docReads)
   ctx.signal?.throwIfAborted()
   if (editorLookups.length) {
     const resolved = await Promise.all(editorLookups)
@@ -2254,7 +2333,7 @@ export async function runWebResearch(
 
   // Deep / Exhaustive parallel page extraction via `safeFetch`
   const { pages: readings, missed } = extractTop > 0
-    ? await extractTopPages(ranked, extractTop, readingQuestions, acceptUrl, totalSignal, preset.maxChars, journal, focus === 'news', revision)
+    ? await extractTopPages(ranked, extractTop, readingQuestions, acceptUrl, totalSignal, preset.maxChars, journal, focus === 'news', revision, early)
     : { pages: [], missed: new Map<string, string>() }
   ctx.signal?.throwIfAborted()
 

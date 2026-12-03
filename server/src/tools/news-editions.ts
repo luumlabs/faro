@@ -56,6 +56,24 @@ export function newsEditionRank(query: string, day: string) {
   }
 }
 
+/** When an exact primary edition is available, prefer secondary readings tied to the same event.
+ * Unstamped stories, nearby coverage and retrospective or advance reports still get a reading slot. */
+export function relatedNewsEdition(hit: SearchHit, day: string): boolean {
+  if (!hit.published) return true
+  const published = Date.parse(hit.published)
+  if (!Number.isFinite(published) || Math.abs(published - Date.parse(day)) <= 7 * 86_400_000) return true
+  const text = hit.title + ' ' + hit.snippet
+  if (mentionedNewsDays(text).has(day) || monthMentions(text).some(m => m.month === day.slice(0, 7))) return true
+  // A retrospective may name the day without repeating its year.
+  const names = months[Number(day.slice(5, 7)) - 1]!
+  const n = Number(day.slice(8))
+  const shortDay = new RegExp('\\b(?:' + n + '(?: de)? (?:' + names + ')|(?:' + names + ') ' + n + '(?:st|nd|rd|th)?)\\b', 'i')
+  // Remove explicit dates before the yearless check, so January 30, 2026 cannot stand for January 30, 2025.
+  const undatedText = text.toLowerCase().replace(dayFirst, ' ').replace(monthFirst, ' ')
+  if (shortDay.test(undatedText)) return true
+  return /\b(?:retrospectiv[aeo]s?|anniversary|aniversario|recuerda|recordando|ahead of|revisits?|one year (?:on|later)|un a[ñn]o (?:despu[eé]s|antes)|looking back|flashback|repercusiones)\b/i.test(text)
+}
+
 /** Preserve a report written later when its evidence connects it to the event. */
 export function newsCardsForDay(hits: SearchHit[], readings: {url: string; requestedUrl?: string}[], day?: string) {
   if (!day) return hits
