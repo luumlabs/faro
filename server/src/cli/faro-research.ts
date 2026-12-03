@@ -63,11 +63,11 @@ const numFlag = (flags: Record<string, string | boolean>, k: string) => {
   return Number.isFinite(n) ? n : undefined
 }
 
-async function main() {
+async function main(): Promise<number> {
   const { positional, flags } = parseFlags(process.argv.slice(2))
   if (flags.help || flags.h || !positional.length) {
     process.stdout.write(HELP)
-    process.exit(0)
+    return 0
   }
 
   const domain = positional[0]!.toLowerCase()
@@ -88,7 +88,7 @@ async function main() {
     const action = actionMap[subcmd]
     if (!action) {
       process.stderr.write(`Subcomando Reddit desconocido: ${subcmd}\n\n${HELP}`)
-      process.exit(2)
+      return 2
     }
     const res = await runRedditResearch({
       action,
@@ -103,14 +103,14 @@ async function main() {
       discoverUrls: makeRedditDiscoverer(undefined),
     })
     process.stdout.write(asJson ? `${JSON.stringify({ ok: true, ...res }, null, 2)}\n` : `${res.markdown}\n`)
-    return
+    return 0
   }
 
   if (domain === 'web') {
     const query = positional.slice(1).join(' ').trim()
     if (!query) {
       process.stderr.write(`Falta la consulta.\n\n${HELP}`)
-      process.exit(2)
+      return 2
     }
     const validScales: readonly SearchScale[] = ['quick', 'standard', 'deep', 'exhaustive']
     const validFocus: readonly SearchFocus[] = ['general', 'news', 'community', 'reddit', 'academic', 'code', 'reference']
@@ -122,7 +122,7 @@ async function main() {
     const rawLang = strFlag(flags, 'lang')
     if (rawScale && !validScales.includes(rawScale as SearchScale)) {
       process.stderr.write(`Escala desconocida: ${rawScale} (usa: ${validScales.join(', ')})\n`)
-      process.exit(2)
+      return 2
     }
     const res = await runWebResearch({
       query,
@@ -136,14 +136,19 @@ async function main() {
       extractTop: numFlag(flags, 'extract'),
     })
     process.stdout.write(asJson ? `${JSON.stringify({ ok: true, ...res }, null, 2)}\n` : `${res.content}\n`)
-    return
+    return 0
   }
 
   process.stderr.write(`Comando desconocido: ${domain}\n\n${HELP}`)
-  process.exit(2)
+  return 2
 }
 
-main().catch((err) => {
+// The command has finished once its result is written. Provider lookup and keep-alive
+// timers may otherwise keep a standalone CLI alive long after the last byte of JSON.
+main().catch(err => {
   process.stderr.write(`Error: ${String(err?.message ?? err)}\n`)
-  process.exit(1)
+  return 1
+}).then(async code => {
+  await Promise.all([process.stdout, process.stderr].map(stream => new Promise<void>(resolve => stream.write('', () => resolve()))))
+  process.exit(code)
 })

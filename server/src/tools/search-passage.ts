@@ -1,5 +1,7 @@
 const stop = new Set('the and what with from does can how for que por para con como una las los del documentacion documentation'.split(' '))
-const words = (s: string) => s.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
+// Keep offsets in the original page. These equivalents affect passage scoring only.
+const equivalents: Record<string, string> = { busqueda: 'search', binario: 'binary', binaria: 'binary', cambio: 'change', historial: 'history', ventana: 'window', ventanas: 'windows' }
+const words = (s: string) => (s.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).map(word => equivalents[word] ?? word)
 
 /** Keep the printed excerpt contiguous. Score short stretches of prose and center the reading around the best one. */
 export function searchPassage(text: string, query: string, limit: number): string {

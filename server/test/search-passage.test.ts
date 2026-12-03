@@ -39,3 +39,11 @@ test('written Markdown link labels can supply evidence while their destinations 
   const doc = 'Overview of the manual and related areas. '.repeat(150) + claim + ' More details.'.repeat(60)
   assert.ok(searchPassage(doc, 'passive checkpoint WAL', 2200).includes(claim))
 })
+
+test('a Spanish query selects an English explanatory passage with its original wording', () => {
+  const detail = 'Git bisect uses binary search to locate the change that introduced a regression.'
+  const doc = 'Git bisect supports several options for choosing labels. '.repeat(72) + detail + ' Additional sections follow.'.repeat(36)
+  const excerpt = searchPassage(doc, 'Git bisect búsqueda binaria de un cambio', 300)
+  assert.ok(excerpt.includes(detail))
+  assert.ok(doc.includes(excerpt.replace(/^… /, '').replace(/ …$/, '')))
+})

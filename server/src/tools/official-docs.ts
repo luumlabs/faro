@@ -12,7 +12,7 @@ const catalogs: Catalog[] = [
   { name: 'PostgreSQL', brand: /\bpostgres(?:ql)?\b/i, index: 'https://www.postgresql.org/docs/current/bookindex.html', page: /^\/docs\/current\/[\w-]+\.html$/ },
   { name: 'Docker Compose', brand: /\bdocker\s+compose\b/i, index: 'https://docs.docker.com/compose/', navigation: 'include', page: /^\/compose\/(?:how-tos|intro|features)\/[\w/-]+\/$/ },
   ...(['2.2', '2.1'] as const).map(wcagEdition => ({
-    name: 'W3C WCAG ' + wcagEdition, brand: /\bwcag\b/i, wcagEdition,
+    name: 'W3C WCAG ' + wcagEdition, brand: /\bwcag(?=\b|\d)/i, wcagEdition,
     index: 'https://www.w3.org/WAI/WCAG' + wcagEdition.replace('.', '') + '/Understanding/',
     page: new RegExp('^/WAI/WCAG' + wcagEdition.replace('.', '') + '/Understanding/[a-z0-9-]+(?:\\.html)?$'),
   })),
@@ -33,8 +33,12 @@ const stop = new Set(('a an about and are as at can code command current differe
 const equivalent: Record<string,string> = { perfil:'profile', perfiles:'profile', servicio:'service', enfoque:'focus', foco:'focus', apariencia:'appearance', compatibilidad:'compatibility', compatible:'compatibility', supported:'compatibility', modelo:'model', atajo:'shortcut', teclado:'keyboard', gesto:'gesture', rama:'branch', indice:'index', bloqueo:'lock', concurrencia:'concurrency', transaccion:'transaction', ruta:'path', modulo:'module', archivo:'file', copia:'copy', respaldo:'backup', tabla:'table', funcion:'function', directorio:'directory', registro:'log', ventana:'window' }
 
 function terms(text: string): string[] {
+  // Match the terminology of both editions of the iPad manual. Picture-in-picture and
+  // switching between apps are different tasks from using two apps together.
+  const windowing = /\b(?:multitarea|multitasking)\b/i.test(text) && /\b(?:dos|varias|two|multiple) (?:apps|aplicaciones|windows|ventanas)\b/i.test(text)
+    || /\b(?:varias ventanas (?:al mismo tiempo|a la vez)|multiple windows (?:at once|at the same time))\b/i.test(text)
   const tokens = text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').match(/[a-z][a-z\d]*/g) ?? []
-  const kept = new Set<string>()
+  const kept = new Set<string>(windowing ? ['window', 'multitasking'] : [])
   for (let word of tokens) {
     if (word.length < 2 || stop.has(word)) continue
     word = equivalent[word] ?? word
@@ -62,9 +66,10 @@ function entries(html: string, catalog: Catalog): Entry[] {
   return [...unique.values()]
 }
 
-function ranked(query: string[], catalog: Catalog, rows: Entry[]): SearchHit[] {
+function ranked(query: string[], catalog: Catalog, rows: Entry[], criterion?: string): SearchHit[] {
   const pages = new Map<string,{score:number; row:Entry}>()
   for (const row of rows) {
+    if (criterion && row.title.match(/^\s*(\d+\.\d+\.\d+)\b/)?.[1] !== criterion) continue
     const labels = query.filter(t => row.label.includes(t))
     const slugs = query.filter(t => row.slug.includes(t))
     const matched = new Set([...labels,...slugs])
@@ -75,8 +80,8 @@ function ranked(query: string[], catalog: Catalog, rows: Entry[]): SearchHit[] {
       if (!row.label.includes('compatibility') || (subjects.length && !subjects.some(t => labels.includes(t)))) continue
     }
     const exact = (row.label.length === 1 && labels.length === 1) || (row.slug.length === 1 && slugs.length === 1)
-    if (!matched.size || (matched.size < 2 && !exact)) continue
-    const score = 3*matched.size + labels.length/Math.max(1,row.label.length) + slugs.length/Math.max(1,row.slug.length)
+    if (!criterion && (!matched.size || (matched.size < 2 && !exact))) continue
+    const score = (criterion ? 3 : 0) + 3*matched.size + labels.length/Math.max(1,row.label.length) + slugs.length/Math.max(1,row.slug.length)
     const page = row.url.split('#')[0]!
     if (score > (pages.get(page)?.score ?? 0)) pages.set(page,{score,row})
   }
@@ -143,16 +148,20 @@ export class OfficialDocs {
     // These catalogs describe today's manuals. A question naming an older release needs a versioned source.
     const versioned = /\b(?:sqlite|python|git|postgres(?:ql)?|docker(?:\s+compose)?|ipados|ipad|ios|macos|safari|version|versi[oó]n|release|edici[oó]n)\s*[:=-]?\s*v?\d+\b|\bv?\d+\.\d+(?:\.\d+)?\b|\b(?:19|20)\d{2}\b/i
     const wcagRelease = /\bwcag\s*(2\.[12])(?![\w.])/i.exec(topic)
-    const unversionedTopic = wcagRelease ? topic.replace(wcagRelease[0], 'WCAG') : topic
-    if (!words.length || versioned.test(unversionedTopic) || /\bwcag\s*\d+/i.test(unversionedTopic)) return []
+    // A WCAG success criterion is stable within its edition (e.g. WCAG 2.2 SC 2.4.13).
+    const criterion = /\bwcag(?=\b|\d)/i.test(topic) ? /\b(?:success criterion|criterion|criterio(?: de (?:éxito|exito|conformidad))?|sc)\s*[:#]?\s*(\d+\.\d+\.\d+)(?![\w.])/i.exec(topic) : null
+    const editionOnly = criterion ? topic.replace(criterion[0], '') : topic
+    const unversionedTopic = wcagRelease ? editionOnly.replace(wcagRelease[0], 'WCAG') : editionOnly
+    if ((!words.length && !criterion) || versioned.test(unversionedTopic) || /\bwcag\s*\d+/i.test(unversionedTopic)) return []
     const selected = catalogs.filter(catalog => {
       const host = new URL(catalog.index).hostname
+      if (criterion && !catalog.wcagEdition) return false
       if (wcagRelease && catalog.wcagEdition !== wcagRelease[1]) return false
       if (catalog.wcagEdition && catalog.wcagEdition !== (wcagRelease?.[1] ?? '2.2')) return false
       return (!catalog.lang || catalog.lang === lang) && scope.accept(catalog.index) && acceptUrl(catalog.index) &&
         (catalog.brand.test(topic) || scope.domains.some(d => withinDomain(host,d)))
     }).slice(0,2)
-    const answers = await Promise.allSettled(selected.map(async catalog => ranked(words,catalog,await this.rows(catalog,signal)).filter(h => scope.accept(h.url) && acceptUrl(h.url))))
+    const answers = await Promise.allSettled(selected.map(async catalog => ranked(words,catalog,await this.rows(catalog,signal),criterion?.[1]).filter(h => scope.accept(h.url) && acceptUrl(h.url))))
     const hits = answers.flatMap(a => a.status === 'fulfilled' ? a.value : [])
     if (!hits.length && answers.some(a => a.status === 'rejected')) throw answers.find(a => a.status === 'rejected')!.reason
     return hits

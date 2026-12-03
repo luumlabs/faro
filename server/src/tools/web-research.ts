@@ -1228,7 +1228,9 @@ async function readSearchPage(hit: SearchHit, query: string, chars: number, acce
     if (!res.ok) return
     const type = (res.headers.get('content-type') ?? '').toLowerCase()
     if (!type.includes('html') && !type.includes('text/') && !type.includes('json')) return
-    const parsed = type.includes('html') ? extractPageMarkdown(body, url, 'article') : undefined
+    // Article extraction may select one unrelated subsection of a reference manual.
+    const mode = hit.source.startsWith('official-docs:') ? 'full' : 'article'
+    const parsed = type.includes('html') ? extractPageMarkdown(body, url, mode) : undefined
     const text = (parsed?.text ?? body).trim()
     if (!text || (parsed && text.length < 120)) return
     if (type.includes('json') && /^(?:null|\{\s*\}|\[\s*\]|"")$/.test(text)) return

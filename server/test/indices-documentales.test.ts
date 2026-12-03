@@ -126,14 +126,27 @@ test('WCAG documents follow the requested edition and the domain and never silen
   const calls: string[] = []
   const source = new OfficialDocs(async url => {
     calls.push(url)
-    return response(url, '<body><a href="focus-visible">Focus Visible</a><a href="/WAI/WCAG22/Understanding/focus-appearance">Focus Appearance</a></body>')
+    return response(url, '<body><a href="focus-visible">2.4.7 Focus Visible</a><a href="/WAI/WCAG22/Understanding/focus-appearance">2.4.13 Focus Appearance</a></body>')
   })
   const chapter = 'https://www.w3.org/WAI/WCAG22/Understanding/focus-appearance'
   assert.equal((await source.search('WCAG 2.2 focus appearance W3C', pass, [], active()))[0]?.url, chapter)
   assert.equal((await source.search('WCAG apariencia del foco', pass, [], active(), 'es'))[0]?.url, chapter)
   assert.equal((await source.search('WCAG 2.1 focus visible', pass, [], active()))[0]?.url, 'https://www.w3.org/WAI/WCAG21/Understanding/focus-visible')
+  for (const label of ['criterion', 'criterio de conformidad', 'SC']) {
+    assert.equal((await source.search('WCAG 2.2 ' + label + ' 2.4.13 focus appearance', pass, [], active()))[0]?.url, chapter)
+  }
+  assert.equal((await source.search('WCAG 2.1 SC 2.4.7', pass, [], active()))[0]?.url, 'https://www.w3.org/WAI/WCAG21/Understanding/focus-visible')
+  assert.deepEqual(await source.search('WCAG 2.1 SC 2.4.13 focus appearance', pass, [], active()), [])
   for (const query of ['WCAG 2.0 focus appearance', 'WCAG 2.2.1 focus appearance', 'WCAG 3 focus appearance', 'WCAG 2.1 and 2.2 focus changes', 'WCAG 2.2 focus 2017', 'WCAG 2.2 focus site:example.org']) {
     assert.deepEqual(await source.search(query, pass, [], active()), [])
   }
   assert.deepEqual(calls, ['https://www.w3.org/WAI/WCAG22/Understanding/', 'https://www.w3.org/WAI/WCAG21/Understanding/'])
+})
+
+test('the iPad multitasking index distinguishes simultaneous windows from picture in picture', async () => {
+  const source = new OfficialDocs(async url => {
+    return response(url, '<body><a href="/es-es/guide/ipad/ipad001/27/ipados/27">Trabajar con varias ventanas al mismo tiempo</a><a href="/es-es/guide/ipad/ipad002/27/ipados/27">Multitarea con Imagen dentro de imagen</a></body>')
+  })
+  const hits = await source.search('iPad cómo usar dos apps con multitarea', pass, [], active(), 'es')
+  assert.deepEqual(hits.map(row => row.url), ['https://support.apple.com/es-es/guide/ipad/ipad001/27/ipados/27'])
 })
