@@ -6,7 +6,7 @@
 
 ## Seguimiento paso a paso
 
-**Paso actual B5.2.** Reiniciar una base de prueba después de que la primera página entregue un pasaje y antes de que responda la segunda. Comprobar qué recuerda el chat y qué vuelve a solicitar Faro.
+**Paso actual B5.3.** Conservar la evidencia útil de una búsqueda interrumpida y continuar con la pregunta pendiente. El punto de comparación son cuatro reinicios medidos en B5.2.
 
 Una casilla marcada significa que existe la prueba indicada. Para cada cambio, reproducir el fallo, corregirlo y pedir a un juez independiente que repita el caso. Si el juez encuentra un contraejemplo, reabrir ese mismo paso. Las áreas de la tabla posterior conservan sus números para poder consultar el alcance original.
 
@@ -36,7 +36,7 @@ Una casilla marcada significa que existe la prueba indicada. Para cada cambio, r
   - [x] B4.4. Con el mismo pedido y el mismo presupuesto de lectura, el chat del Mac firmado pasó de cero a dos preguntas respaldadas por sus documentos. El juez midió 1,53 s de herramienta frente a 1,29 s antes. Una segunda ejecución desde la instalación tardó 1,27 s. En cinco chats con modelo sintético coincidieron los resultados recibidos por el modelo y los guardados en SQLite. El modo local recuperó dos páginas sin contactar los catálogos opcionales. La búsqueda principal usó la red pública. Los fallos de lectura, las discrepancias y la privacidad se probaron con transporte controlado.
 - [ ] B5. Comparar y probar un método de recuperación o verificación en investigación de fuentes públicas.
   - [x] B5.1. Hermes conserva el historial de herramientas y contempla un resultado desconocido tras una caída. Panel/Artex registra el enfoque, su resultado y cuándo merece la pena volver a intentarlo. En Faro, el juez retuvo la segunda de dos páginas. Después de que llegara la primera, la base conservaba la solicitud, pero carecía de un recibo con ese pasaje. Al liberar la segunda página apareció un recibo con ambas lecturas, idéntico al que recibió el modelo. [Sesiones de Hermes Agent](https://github.com/NousResearch/hermes-agent/blob/4c9a5541cc22f748b4da9ea72f3312a08db65408/website/docs/user-guide/sessions.md#L540-L558) · [Recibo de herramienta en Faro](https://github.com/luumlabs/faro/blob/356b6d55ce7c6a558824db2b210a47c1adc5c1e6/server/src/agents/runtime.ts#L2507)
-  - [ ] B5.2. Reproducir esa diferencia con una investigación pública interrumpida después de una lectura útil. Guardar las fuentes conservadas, las consultas repetidas y la pregunta que sigue abierta.
+  - [x] B5.2. Cuatro cierres forzados de la base de prueba reprodujeron el fallo y sus controles. Con una página ya leída y otra pendiente, el turno reanudado volvió a consultar cinco índices. La primera página pasó a devolver HTTP 503 y se perdió su medición de 24 horas. También se perdió una ficha de proveedor ya recibida durante el descubrimiento. Cuando el recibo completo estaba guardado antes del cierre, el chat conservó las dos fuentes y realizó cero consultas después. Los ensayos usaron transporte y modelo sintéticos.
   - [ ] B5.3. Implementar el cambio mínimo que recupere ese trabajo. Probar una fuente discrepante y una vía alternativa disponible, con un límite explícito de intentos.
   - [ ] B5.4. Un juez repetirá la misma entrada desde el chat. Comparar cobertura, acciones duplicadas y tiempo antes de adoptar el cambio.
 - [ ] B6. Repetir la muestra pública y las consultas de B1 desde el chat. Registrar aciertos, latencia, lecturas fallidas y uso del navegador. Comparar con B0 y publicar el resultado agregado.
