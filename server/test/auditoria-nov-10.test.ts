@@ -230,6 +230,31 @@ test('M6: runGranted refuses a turn whose signal is already aborted (an abort li
 
 // ── A6 · every call is followed by its result, whatever was stored in between ──
 
+test('interruption receipts can only be appended to the latest occurrence of an id in their own chat', t => {
+  const { app, c, agent } = setup()
+  t.after(() => app.db.close())
+  const rooms = app.conversations
+  const other = rooms.create(agent.id)
+  const call = (room: string, ...ids: string[]) => rooms.add(room, {
+    role: 'assistant', content: '', toolCalls: ids.map(id => ({ id, name: 'web_search', arguments: '{}' })),
+  })
+  const receipt = (room: string, id: string) => rooms.add(room, {
+    role: 'tool', content: 'finished', toolCallId: id, toolName: 'web_search',
+  })
+  call(c.id, 'reused', 'shadowed')
+  receipt(c.id, 'reused')
+  const latest = call(c.id, 'reused', 'shadowed', 'shadowed', 'next')
+  call(other.id, 'reused')
+  receipt(other.id, 'reused')
+  receipt(c.id, 'shadowed')
+  assert.deepEqual(rooms.unanswered(c.id).map(row => [row.messageSeq, row.call.id, row.first]), [
+    [latest.seq, 'reused', true], [latest.seq, 'next', false],
+  ])
+  receipt(c.id, 'reused')
+  assert.deepEqual(rooms.unanswered(c.id, latest.seq - 1).map(row => row.call.id), ['next'])
+  assert.deepEqual(rooms.unanswered(other.id), [])
+})
+
 test('A6: pairToolCalls pairs by id, moves what was stored in between after the results, and drops orphans and duplicates', () => {
   const user = (content: string): ChatMessage => ({ role: 'user', content })
   const call = (...ids: string[]): ChatMessage => ({ role: 'assistant', content: '', toolCalls: ids.map((id) => ({ id, name: 'browser_click', arguments: '{}' })) })

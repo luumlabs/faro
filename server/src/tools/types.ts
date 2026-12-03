@@ -10,6 +10,8 @@ export interface ToolContext {
   agent: Agent
   conversationId: string
   runId: string
+  /** Host-owned assistant message and tool call. Only the chat runtime can resume its pending research. */
+  researchCall?: { messageSeq: number; callId: string; restoring?: true }
   signal: AbortSignal
   /** Delegation depth: 0 for a person's request, +1 per task hop (agent_task_create). */
   depth: number

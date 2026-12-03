@@ -35,6 +35,8 @@ import { owedNews } from '../services/agenda.ts'
 import { bus } from '../bus.ts'
 import { id, log, parseJson, sleep, stableJson, truncate, UserError } from '../util.ts'
 import { INTERRUPTED_UNKNOWN } from './conversations.ts'
+import { clearResearchCheckpoint, readResearchCheckpoint } from '../services/research-checkpoints.ts'
+import { partialResearchContent, partialResearchUrls } from '../tools/research-snapshot.ts'
 import { forModel } from '../services/model-images.ts'
 import type { Picture } from '../services/picture-fit.ts'
 import { QueueStore, STALE_PERSON_MS, type QueueOpts, type QueueRow, type StepRow } from './queue-store.ts'
@@ -262,6 +264,8 @@ export function putQuestion(app: App, conversationId: string, question: ToolQues
 /** A title or activity line cut to fit; truncate() adds a «[N caracteres más]» note meant for models, not people. */
 const clip = (text: string, max: number) => (text.length <= max ? text : `${text.slice(0, max).trimEnd()}…`)
 
+type ResearchCall = { messageSeq: number; callId: string }
+
 export interface Input {
   text: string
   images?: StoredImage[]
@@ -285,6 +289,10 @@ export interface Input {
   steerTarget?: string
   /** This continuation resumes the turn that was already executing when Faro stopped. Server-authored only. */
   resumingInterrupted?: true
+  /** Bound by the host to the active search in this queue item. Contains no search arguments. */
+  pendingResearch?: ResearchCall
+  /** Original queue item for corrections already accepted before this read-only research turn was restored. */
+  researchSteerTarget?: string
   /**
    * Kept with the stored message: what Faro knows of its words (the agent's words it quotes: services/vigia.ts
    * `quotedWords`; an order an agent wrote after reading outside content: `taintedOrder`), read by tools/provenance.ts.
@@ -810,7 +818,8 @@ export class Runtime {
     return bound.filter(q => {
       if (q.kind !== 'person' || !q.input.messageId || q.input.hidden) return false
       if (q.input.delivery !== 'queue') return active.currentItem?.kind !== 'scheduled' && this.isCoalesceablePerson(q)
-      if (!q.input.steerTarget || q.input.steerTarget !== active.currentItem?.rowId) return false
+      const current = active.currentItem
+      if (!q.input.steerTarget || (q.input.steerTarget !== current?.rowId && q.input.steerTarget !== current?.input.researchSteerTarget)) return false
       return this.app.conversations.message(q.input.messageId)?.meta?.steering === 'requested'
     })
   }
@@ -837,6 +846,9 @@ export class Runtime {
     const active = this.active.get(conversationId)
     const target = this.steeringTarget(active)
     const item = active?.queue.find(q => q.kind === 'person' && q.input.messageId === messageId)
+    const restored = active?.currentItem ?? active?.queue[0]
+    if (item && meta.steering === 'requested' && meta.queued === true && restored?.input.researchSteerTarget &&
+        restored.input.researchSteerTarget === item.input.steerTarget && meta.steerTarget === item.input.steerTarget) return { status: 'requested' }
     if (!item || !target || meta.queued !== true || target.rowId !== meta.steerTarget || meta.steering === 'too_late') {
       if (meta.steering === 'available' || meta.steering === 'requested')
         this.app.conversations.updateMessage(message.id, { meta: { ...meta, steering: 'too_late' } })
@@ -2078,6 +2090,9 @@ export class Runtime {
     let noted = false
     const stopped = () => {
       // The calls it cut get their true outcome (closeCut), and she reads whether something was left half done.
+      if (!noted && input.resumingInterrupted && input.pendingResearch) {
+        this.keepRecoveredResearch(conversationId, input.pendingResearch, undefined, ctx.incognito)
+      }
       if (!noted) app.conversations.add(conversationId, this.closeCut(conversationId, this.closing ? 'quit' : lockedOut(signal) ? 'lock' : 'stop', undefined, fromSeq))
       noted = true
       return signal.reason ?? new Error('Detenido')
@@ -2206,6 +2221,18 @@ export class Runtime {
           if (current !== permissions) {
             permissions = current
             system = systemPrompt(app, agent, tools, frozen.text, frozen.skills, { bank: bankCarried(app.db, conversationId) })
+          }
+        }
+        // Complete the original read-only call before the model decides what to do next. Corrections are consumed above.
+        if (step === 0 && input.resumingInterrupted && input.pendingResearch) {
+          const saved = input.pendingResearch
+          const pending = this.pendingResearchCall(conversationId, saved)
+          if (pending) {
+            const result = !opts.instructionRevoked && !ending && !ctx.incognito
+              ? await this.execute(pending, tools, { ...ctx, researchCall: { ...saved, restoring: true } })
+              : undefined
+            if (signal.aborted) throw stopped()
+            if (this.keepRecoveredResearch(conversationId, saved, result, ctx.incognito)) markTainted()
           }
         }
         let history = await readHistory()
@@ -2440,7 +2467,7 @@ export class Runtime {
         // A call's secret arguments run but are not kept (tools/secret-args.ts): what is stored, sent to the apps and
         // replayed to the model holds their mask.
         const kept = withoutSecretArgs(message, tools)
-        app.conversations.add(conversationId, {
+        const assistant = app.conversations.add(conversationId, {
           id: messageId,
           role: 'assistant',
           content: kept.content,
@@ -2499,7 +2526,12 @@ export class Runtime {
         for (const call of message.toolCalls) {
           // C9 live steering: a message of hers that is waiting is read at the next step; a call with a side effect
           // does not start before that (execute checks it once it knows what the call does), a read finishes.
-          const r = await this.execute(call, tools, ctx, stepProgress, () => !ending && (((canTakeIn || routineId) && this.hasPendingTakeIn(conversationId)) || routineInput().length > 0))
+          const callCtx = call.name === 'web_search' && !ctx.incognito
+            ? { ...ctx, researchCall: { messageSeq: assistant.seq, callId: call.id } } : ctx
+          if (callCtx.researchCall && active?.currentItem?.rowId) {
+            this.store.bindResearch(active.currentItem.rowId, assistant.seq, call.id)
+          }
+          const r = await this.execute(call, tools, callCtx, stepProgress, () => !ending && (((canTakeIn || routineId) && this.hasPendingTakeIn(conversationId)) || routineInput().length > 0))
           const shown = (r.attachments ?? []).map((a) => app.conversations.saveImage(Buffer.from(a.data, 'base64'), a.mime))
           // A shown image's id lets the agent reuse it (a slide deck's image slide); a chart or deck rides in meta.visual.
           const receipt = toolResultMessage(r)
@@ -3793,12 +3825,37 @@ export class Runtime {
     return this.unsettled.has(taskId)
   }
 
+  private pendingResearchCall(conversationId: string, saved: ResearchCall): ToolCall | undefined {
+    return this.app.conversations.unanswered(conversationId, saved.messageSeq - 1)
+      .find(entry => entry.messageSeq === saved.messageSeq && entry.call.id === saved.callId && entry.call.name === 'web_search')?.call
+  }
+
+  private partialResearch(saved: NonNullable<ReturnType<typeof readResearchCheckpoint>>): ToolResult {
+    return { content: partialResearchContent(saved), searchUrls: partialResearchUrls(saved), tainted: true }
+  }
+
+  /** A forget, deletion or tool receipt may arrive while the network read is suspended. Commit only to its live owner. */
+  private keepRecoveredResearch(conversationId: string, owner: ResearchCall, observed?: ToolResult, incognito = false): boolean {
+    return this.app.db.tx(() => {
+      const call = this.pendingResearchCall(conversationId, owner)
+      if (!call) {
+        clearResearchCheckpoint(this.app.db, conversationId, owner.messageSeq, owner.callId)
+        return false
+      }
+      const saved = !incognito && readResearchCheckpoint(this.app.db, conversationId, owner.messageSeq, owner.callId)
+      const result = saved ? observed ?? this.partialResearch(saved) : { content: 'La lectura interrumpida ya no está disponible en este chat.' }
+      if (result.tainted && !this.app.conversations.get(conversationId).tainted) this.app.conversations.update(conversationId, { tainted: true })
+      this.app.conversations.add(conversationId, { role: 'tool', ...toolResultMessage(result), toolCallId: call.id, toolName: call.name, source: 'tool' })
+      return result.tainted === true
+    })
+  }
+
   /**
    * The calls a stopped or cut turn left without a result get their true outcome, and the line she reads says
    * whether something outside Faro was left half done. `why`: she pressed Stop, her screen locked under a run on her
    * Mac, Faro was closing, or (at the next start) it had stopped without warning. Returns the visible line for her.
    */
-  private closeCut(conversationId: string, why: 'stop' | 'lock' | 'quit' | 'restart', acting?: { title: string; tier: number }, sinceSeq?: number, acted = false, skipProgress = false): { role: 'assistant'; content: string; source: string } {
+  private closeCut(conversationId: string, why: 'stop' | 'lock' | 'quit' | 'restart', acting?: { title: string; tier: number }, sinceSeq?: number, acted = false, skipProgress = false, deferResearch?: ResearchCall): { role: 'assistant'; content: string; source: string } {
     const cut = acting ?? this.cut.get(conversationId)
     this.cut.delete(conversationId)
     const how = why === 'stop' ? 'lo detuvo tu persona' : why === 'lock' ? 'se bloqueó la pantalla de la Mac' : why === 'quit' ? 'Faro se cerró' : 'Faro se cerró de golpe'
@@ -3806,7 +3863,15 @@ export class Runtime {
     try {
       unanswered = this.app.conversations.unanswered(conversationId, sinceSeq)
     } catch {}
-    for (const { call, first } of unanswered) {
+    for (const { call, first, messageSeq } of unanswered) {
+      if (call.name === 'web_search') {
+        if (deferResearch?.messageSeq === messageSeq && deferResearch.callId === call.id) continue
+        const saved = readResearchCheckpoint(this.app.db, conversationId, messageSeq, call.id)
+        if (saved) {
+          this.keepRecoveredResearch(conversationId, { messageSeq, callId: call.id })
+          continue
+        }
+      }
       const content = !first
         ? `No se hizo: ${how} antes de empezarlo.`
         : cut && cut.tier >= 1
@@ -3868,19 +3933,10 @@ export class Runtime {
   }
 
   private restoreQueue(left: Leftover) {
-    for (const row of left.rows) {
-      if (row.kind !== 'person' || row.input.delivery !== 'queue' || !row.input.messageId || !row.input.steerTarget) continue
-      const stored = this.app.conversations.message(row.input.messageId)
-      if (stored?.meta?.steering === 'requested' || stored?.meta?.steering === 'available') {
-        const requested = stored.meta.steering === 'requested'
-        if (requested) row.opts = { ...row.opts, instructionRevoked: true, humanMessageId: undefined, paymentIntentId: undefined }
-        this.app.conversations.updateMessage(stored.id, { meta: { ...stored.meta, steering: 'too_late', ...(requested ? { instructionRevoked: true } : {}) } })
-      }
-    }
-
     const app = this.app
     safely(() => this.pruneReceipts())
     const { rows, steps } = left
+    const researchTurns = new Map<string, string>()
     // A crash may commit archive before its cleanup hook. Keep durable human words/results in the existing
     // archived chat before removing the queue row; unlike a deleted chat, its history is still meant to exist.
     for (const row of rows) {
@@ -3924,21 +3980,31 @@ export class Runtime {
       // is not a step that changes anything): a task it created in this run that already acted.
       const delegated = !r.acted && this.delegatedActed(r)
       safely(() => {
-        const line = this.closeCut(r.conversationId, 'restart', r.acting ? { title: r.acting, tier: 1 } : undefined, undefined, r.acted || delegated, !tracksUserProgress({ kind: 'chat' }, r.kind, r.opts, undefined))
+        const clean = !r.acted && !r.acting
+        const resumeChat = (r.kind === 'person' || r.kind === 'resume') && clean && Date.now() - Date.parse(r.startedAt ?? r.createdAt) < STALE_PERSON_MS
+        const owner = r.input.pendingResearch
+        const interruptedResearch = resumeChat && owner && this.pendingResearchCall(r.conversationId, owner)
+        const saved = interruptedResearch && !r.opts.incognito && !r.opts.instructionRevoked
+          ? readResearchCheckpoint(app.db, r.conversationId, owner.messageSeq, owner.callId) : undefined
+        const pendingResearch = saved && !saved.resumed ? owner : undefined
+        const line = this.closeCut(r.conversationId, 'restart', r.acting ? { title: r.acting, tier: 1 } : undefined, undefined, r.acted || delegated, !tracksUserProgress({ kind: 'chat' }, r.kind, r.opts, undefined), pendingResearch)
         // It had only read, looked, filled without sending or delegated: nothing of its own outside Faro can be half
         // done, so it simply goes on where it was (H12), instead of waiting for her «sigue». A routine does so past its
         // first round (cut in its first one, it runs again when due).
-        const clean = !r.acted && !r.acting
         // A round before the step ceiling, or an agent it delegated to, may have acted: then it is told so, never that
         // nothing changed outside Faro.
         const before = r.opts.actedBefore ? ' Antes de este turno ya habías cambiado cosas fuera de Faro:' : delegated ? ' Un agente al que delegaste algo en este turno ya actuó fuera de Faro:' : ' No habías cambiado nada fuera de Faro:'
-        const goOn: Input = { text: `(Faro se reinició mientras trabajabas en esto.${before} sigue donde lo dejaste, sin repetir lo que ya está hecho.)`, source: 'continue', hidden: true, resumingInterrupted: true }
+        const goOn: Input = { text: `(Faro se reinició mientras trabajabas en esto.${before} sigue donde lo dejaste, sin repetir lo que ya está hecho.)`, source: 'continue', hidden: true, resumingInterrupted: true, ...(pendingResearch ? { pendingResearch } : {}) }
         if (r.kind === 'scheduled') {
           // Cut in its first round after a delegate acted: run again from the start, it would ask for the same again.
           // It is reported as one that acted itself.
           if (delegated && !r.opts.actedBefore) this.routineCut({ ...r, acted: true })
           else if (!clean || !r.opts.actedBefore || !this.routineGoesOn(r, goOn, true)) this.routineCut(r)
-        } else if ((r.kind === 'person' || r.kind === 'resume') && clean && Date.now() - Date.parse(r.startedAt ?? r.createdAt) < STALE_PERSON_MS) {
+        } else if (resumeChat) {
+          if (interruptedResearch || r.input.researchSteerTarget) {
+            goOn.researchSteerTarget = r.input.researchSteerTarget ?? r.id
+            researchTurns.set(goOn.researchSteerTarget, r.conversationId)
+          }
           app.conversations.add(r.conversationId, restartedNote())
           this.enqueue(r.conversationId, { kind: 'resume', input: goOn, opts: r.opts, done: this.restoredFollowUp(r) })
         } else app.conversations.add(r.conversationId, line)
@@ -3947,6 +4013,23 @@ export class Runtime {
     for (const s of steps) safely(() => this.recoverStep(s, alive(s.conversationId)))
     // Approved steps that waited behind an earlier ask on the same site or app wait for it again, as before the restart.
     for (const conversationId of [...this.asked.keys()]) safely(() => this.release(conversationId))
+    // If startup itself was interrupted, this continuation may still be queued for its very first step.
+    for (const r of rows) if (r.kind === 'resume' && r.state === 'queued' && r.input.resumingInterrupted && r.input.researchSteerTarget)
+      researchTurns.set(r.input.researchSteerTarget, r.conversationId)
+    for (const row of rows) {
+      if (row.kind !== 'person' || row.input.delivery !== 'queue' || !row.input.messageId || !row.input.steerTarget) continue
+      const stored = app.conversations.message(row.input.messageId)
+      if (stored?.conversationId !== row.conversationId || !stored.meta) continue
+      const requested = stored.meta.steering === 'requested'
+      if (!requested && stored.meta.steering !== 'available') continue
+      if (requested) {
+        row.opts = { ...row.opts, instructionRevoked: true, humanMessageId: undefined, paymentIntentId: undefined }
+        // Only an acknowledged correction of this same research turn can carry across the restart.
+        if (stored.meta.queued === true && stored.meta.steerTarget === row.input.steerTarget &&
+            researchTurns.get(row.input.steerTarget) === row.conversationId) continue
+      }
+      app.conversations.updateMessage(stored.id, { meta: { ...stored.meta, steering: 'too_late', ...(requested ? { instructionRevoked: true } : {}) } })
+    }
     for (const r of rows.filter((x) => x.state === 'queued')) {
       if (!alive(r.conversationId)) continue
       safely(() => {

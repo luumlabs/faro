@@ -36,6 +36,10 @@ export function scrub(path: string, compact = true) {
     db.exec('PRAGMA secure_delete = ON; PRAGMA foreign_keys = ON;')
     const has = (table: string, column: string) => (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).some((c) => c.name === column)
     let removed = false
+    // An interrupted request is resumed only from the live store, never copied into a restored profile.
+    if (has('research_checkpoints', 'snapshot')) {
+      removed = Number(db.prepare('DELETE FROM research_checkpoints').run().changes) > 0
+    }
     // A pending private transition must survive recovery as uncertainty about the profile,
     // without keeping the identifiers of private chats that this copy removes.
     if (has('settings', 'value')) {

@@ -241,3 +241,33 @@ test('a failed Swift render document identifies the HTTP status on the indexed c
   assert.match(result.content, /sin pasaje recuperado/)
   assert.ok(result.content.split('\n').some(line => line.includes(chapter) && line.includes('HTTP 503')))
 })
+
+test('an interrupted reading resumes the pending source with the previous passage and no new discovery', async t => {
+  const first = manual + '/east', second = other + '/west'
+  const fixture: Record<string,Reply> = {[first]:article('East receipt'), [second]:{stalls:true}}
+  const {reads} = providers(t, [first,second], fixture)
+  const controller = new AbortController()
+  const req = {query:'pigments', focus:'academic' as const, scale:'quick' as const, extractTop:2,
+    domains:['handbook.example','journal.example']}
+  let snapshot: import('../src/tools/web-research.ts').ResearchSnapshot | undefined
+  await assert.rejects(runWebResearch(req, {signal:controller.signal, recovery:{save(s) {
+    snapshot=structuredClone(s)
+    if (s.readings.some(r=>r.requestedUrl===first)) controller.abort()
+  }}}), {name:'AbortError'})
+  assert.ok(snapshot?.readings.some(r=>r.excerpt.includes('East receipt')))
+  assert.deepEqual(reads,[first,second])
+  const discovery = t.mock.method(globalThis,'fetch',()=>{throw new Error('Discovery was retried')})
+  fixture[first] = {status:503}
+  fixture[second] = article('West receipt')
+  const result = await runWebResearch(req, {recovery:{previous:snapshot, save(s){snapshot=s}}})
+  assert.equal(discovery.mock.callCount(),0)
+  assert.deepEqual(reads,[first,second,second])
+  assert.match(result.content,/East receipt/)
+  assert.match(result.content,/West receipt/)
+  assert.equal(snapshot?.resumed,true)
+  const after = await runWebResearch(req,{recovery:{previous:snapshot,save(){throw Error('unexpected write')}}})
+  assert.equal(discovery.mock.callCount(),0)
+  assert.deepEqual(reads,[first,second,second])
+  assert.match(after.content,/Investigación parcial/)
+  assert.ok(after.content.includes('East receipt') && after.content.includes('West receipt'))
+})

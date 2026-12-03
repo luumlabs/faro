@@ -706,23 +706,31 @@ export class ConversationService {
   }
 
   /**
-   * Tool calls in this conversation that never got a result (a turn stopped or cut while they ran or before they
-   * started), oldest first: the first of each turn is the one that was running.
+   * Interrupted calls that can still receive a result in this conversation, oldest first. An id reused on a later
+   * turn now belongs to its latest call. pairToolCalls supplies the unknown outcome for a superseded call.
    */
   unanswered(conversationId: string, sinceSeq = 0): { messageSeq: number; call: ToolCall; first: boolean }[] {
-    const rows = this.db.all("SELECT seq, tool_calls FROM messages WHERE conversation_id = ? AND role = 'assistant' AND tool_calls IS NOT NULL AND seq > ? ORDER BY seq DESC LIMIT 20", conversationId, sinceSeq).reverse()
+    const rows = this.db.all("SELECT seq, tool_calls FROM messages WHERE conversation_id = ? AND role = 'assistant' AND tool_calls IS NOT NULL AND seq > ? ORDER BY seq DESC LIMIT 20", conversationId, sinceSeq)
     if (!rows.length) return []
-    const answered = new Set(
-      this.db.all("SELECT tool_call_id FROM messages WHERE conversation_id = ? AND role = 'tool' AND seq >= ?", conversationId, rows[0]!.seq).map((r) => r.tool_call_id as string),
-    )
+    // Providers may reuse a call id on a later turn. Its older receipt belongs only to the earlier owner.
+    const receipts = new Map<string, number>()
+    for (const row of this.db.all<{ tool_call_id: string; seq: number }>(
+      "SELECT tool_call_id, max(seq) AS seq FROM messages WHERE conversation_id = ? AND role = 'tool' AND seq > ? GROUP BY tool_call_id", conversationId, rows.at(-1)!.seq,
+    )) {
+      receipts.set(row.tool_call_id, row.seq)
+    }
+    const seen = new Set<string>()
     const out: { messageSeq: number; call: ToolCall; first: boolean }[] = []
     for (const r of rows) {
-      let first = true
+      const pending: typeof out = []
       for (const call of parseJson<ToolCall[]>(r.tool_calls, [])) {
-        if (answered.has(call.id)) continue
-        out.push({ messageSeq: r.seq, call, first })
-        first = false
+        if (seen.has(call.id)) continue
+        seen.add(call.id)
+        const owner = Number(r.seq)
+        if ((receipts.get(call.id) ?? 0) > owner) continue
+        pending.push({ messageSeq: owner, call, first: pending.length === 0 })
       }
+      out.unshift(...pending)
     }
     return out
   }

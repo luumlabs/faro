@@ -311,6 +311,23 @@ export const SIDE_TABLES = `
   CREATE INDEX IF NOT EXISTS branch_bridges_from ON branch_bridges(from_branch_id, created_at);
 `
 
+// A change of privacy also revokes an active web read from a task which inherited that room.
+// The registered row is removed: only the synchronous first event of a fresh call can create it.
+export const RESEARCH_CHECKPOINT_TTL_MS = 24 * 60 * 60 * 1000
+const researchPrivacyTriggers = [
+  ['conversation', 'UPDATE OF incognito, bank ON conversations'],
+  ['scheduled', 'UPDATE OF incognito, bank, origin_conversation_id, conversation_id ON tasks'],
+  ['new_scheduled', 'INSERT ON tasks'],
+  ['delegated', 'UPDATE OF incognito, bank, thread_id, origin_conversation_id, parent_id, root_id ON agent_tasks'],
+  ['new_delegated', 'INSERT ON agent_tasks'],
+  ['thread', 'UPDATE OF conversation_id ON agent_threads'],
+].map(([name, event]) => `CREATE TRIGGER research_privacy_${name} AFTER ${event}
+  WHEN EXISTS (SELECT 1 FROM research_checkpoints) BEGIN
+    DELETE FROM research_checkpoints WHERE message_seq IN (
+      SELECT m.seq FROM research_checkpoints r JOIN messages m ON m.seq = r.message_seq
+      WHERE EXISTS (SELECT 1 FROM private_research_rooms p WHERE p.room = m.conversation_id));
+  END;`).join('\n')
+
 export const MIGRATIONS: string[] = [
   `
   CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -1265,6 +1282,41 @@ export const MIGRATIONS: string[] = [
   CREATE INDEX task_choices_age ON task_followup_choices(created_at);`,
   // NULL identifies older records: positive cached tokens are known, a stored zero had two meanings.
   `ALTER TABLE model_spend ADD COLUMN cache_read_reported INTEGER CHECK(cache_read_reported IN (0,1));`,
+  `CREATE TABLE research_checkpoints (
+    message_seq INTEGER NOT NULL REFERENCES messages(seq) ON DELETE CASCADE,
+    call_id TEXT NOT NULL, saved_at INTEGER NOT NULL,
+    snapshot TEXT NOT NULL CHECK(json_valid(snapshot) AND length(CAST(snapshot AS BLOB)) <= 196608),
+    PRIMARY KEY (message_seq, call_id)
+  ) WITHOUT ROWID;
+  CREATE INDEX research_checkpoints_age ON research_checkpoints(saved_at);
+  CREATE VIEW private_research_rooms(room) AS
+    SELECT id FROM conversations WHERE incognito <> 0 OR bank <> 0
+    UNION ALL SELECT t.conversation_id FROM tasks t LEFT JOIN conversations origin ON origin.id = t.origin_conversation_id
+      WHERE t.incognito <> 0 OR t.bank <> 0 OR origin.incognito <> 0 OR origin.bank <> 0
+    UNION ALL SELECT h.conversation_id FROM agent_threads h JOIN agent_tasks t ON t.thread_id = h.id
+      LEFT JOIN conversations origin ON origin.id = t.origin_conversation_id
+      LEFT JOIN agent_tasks parent ON parent.id = t.parent_id LEFT JOIN agent_tasks root ON root.id = t.root_id
+      LEFT JOIN conversations parent_origin ON parent_origin.id = parent.origin_conversation_id
+      LEFT JOIN conversations root_origin ON root_origin.id = root.origin_conversation_id
+      WHERE t.incognito <> 0 OR t.bank <> 0 OR origin.incognito <> 0 OR origin.bank <> 0
+        OR parent.incognito <> 0 OR parent.bank <> 0 OR root.incognito <> 0 OR root.bank <> 0
+        OR parent_origin.incognito <> 0 OR parent_origin.bank <> 0 OR root_origin.incognito <> 0 OR root_origin.bank <> 0;
+  ${researchPrivacyTriggers}
+  CREATE TRIGGER research_message_changed AFTER UPDATE OF conversation_id, tool_calls, role, source, hidden ON messages
+    WHEN NEW.conversation_id IS NOT OLD.conversation_id OR NEW.tool_calls IS NOT OLD.tool_calls
+      OR NEW.role IS NOT OLD.role OR NEW.source IS NOT OLD.source OR NEW.hidden IS NOT OLD.hidden
+    BEGIN DELETE FROM research_checkpoints WHERE message_seq = OLD.seq; END;
+  CREATE TRIGGER research_tool_answered AFTER INSERT ON messages
+    WHEN NEW.role = 'tool' AND EXISTS (SELECT 1 FROM research_checkpoints WHERE call_id = NEW.tool_call_id)
+    BEGIN
+      DELETE FROM research_checkpoints WHERE call_id = NEW.tool_call_id AND message_seq = (
+        SELECT m.seq FROM messages m WHERE m.conversation_id = NEW.conversation_id AND m.seq < NEW.seq AND m.role = 'assistant'
+          AND EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(m.tool_calls) THEN m.tool_calls END) j
+                      WHERE json_extract(CASE WHEN j.type = 'object' THEN j.value END, '$.id') = NEW.tool_call_id)
+        ORDER BY m.seq DESC LIMIT 1);
+    END;
+  CREATE TRIGGER research_forgotten_insert AFTER INSERT ON memory_tombstones BEGIN DELETE FROM research_checkpoints; END;
+  CREATE TRIGGER research_forgotten_update AFTER UPDATE ON memory_tombstones BEGIN DELETE FROM research_checkpoints; END;`,
 ]
 
 /**
@@ -1344,6 +1396,8 @@ export class Db {
       throw e
     }
     this.raw.exec(SIDE_TABLES)
+    const checkedAt = Date.now()
+    this.raw.prepare('DELETE FROM research_checkpoints WHERE saved_at <= ? OR saved_at > ?').run(checkedAt - RESEARCH_CHECKPOINT_TTL_MS, checkedAt)
     this.ensureStandingBank()
     // What a restored copy does not know (payments and model spend since it was made) comes back from the damaged file.
     if (this.recovered) {

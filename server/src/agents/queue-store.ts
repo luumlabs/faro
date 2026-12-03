@@ -156,6 +156,14 @@ export class QueueStore {
     )
   }
 
+  bindResearch(rowId: string, messageSeq: number, callId: string) {
+    // A forget can redact a running input. Add only the reference to the live row.
+    this.safely('bind research', () => this.db.run(
+      "UPDATE run_queue SET input = json_set(input, '$.pendingResearch', json_object('messageSeq', ?, 'callId', ?)) WHERE id = ?",
+      messageSeq, callId, rowId,
+    ))
+  }
+
   /** Part of takeIn's transaction. A failed write must roll back the message's read receipt as well. */
   revokeInstruction(rowId: string) {
     const result = this.db.run(`UPDATE run_queue SET opts = json_set(json_remove(opts, '$.humanMessageId', '$.paymentIntentId'), '$.instructionRevoked', json('true')) WHERE id = ?`, rowId)

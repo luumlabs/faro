@@ -1090,6 +1090,18 @@ test('steering during a tool waits for its receipt, holds subsequent writes and 
   } finally { finished.open(); restoreList(); restoreWrite(); app.db.close() }
 })
 
+test('binding a research call to the queue preserves a redaction made while the turn was running', t => {
+  const { app, agent } = setup(0)
+  t.after(() => app.db.close())
+  const room = app.conversations.create(agent.id)
+  const queue = new QueueStore(app.db)
+  const row = queue.add(room.id, { kind: 'person', input: { text: 'Original words', source: 'mac' }, opts: { depth: 0 } })!
+  queue.started(row)
+  queue.update(row, { input: { text: 'Redacted', source: 'mac' } })
+  queue.bindResearch(row, 123, 'same-call')
+  assert.deepEqual(queue.input(row), { text: 'Redacted', source: 'mac', pendingResearch: { messageSeq: 123, callId: 'same-call' } })
+})
+
 test('recovering an explicitly requested correction never redirects the replacement run or repeats the recorded tool', async () => {
   const {app,agent,dir}=setup(0), c=app.conversations.create(agent.id)
   const s = new QueueStore(app.db)

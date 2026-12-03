@@ -3,6 +3,7 @@ import { truncate } from '../util.ts'
 import { safeFetch } from './netguard.ts'
 import { checkOutboundUrl, checkSearchQuery, rememberOpened, urlOrigin } from './provenance.ts'
 import { decodeEntities, extractPageMarkdown, htmlToText, lowerAscii } from '../services/html-text.ts'
+import { readResearchCheckpoint, saveResearchCheckpoint } from '../services/research-checkpoints.ts'
 import { staysOnMac } from '../services/side-providers.ts'
 import { say, language } from '../i18n/index.ts'
 import {
@@ -102,6 +103,11 @@ const webSearch = defineTool<WebSearchArgs>({
     const recency = RECENCIES.includes(a.recency as SearchRecency) ? (a.recency as SearchRecency) : 'any'
     const lang = LANGS.includes(a.lang as SearchLang) ? (a.lang as SearchLang) : 'auto'
     const defaultLang: 'es' | 'en' = language().lang === 'en' ? 'en' : 'es'
+    const owner = ctx.incognito ? undefined : ctx.researchCall
+    const previous = owner?.restoring ? readResearchCheckpoint(ctx.app.db, ctx.conversationId, owner.messageSeq, owner.callId) : undefined
+    if (ctx.researchCall?.restoring && !previous) {
+      return { content: 'La lectura interrumpida ya no está disponible en este chat.' }
+    }
     const found = await runWebResearch(
       {
         query: a.query,
@@ -119,9 +125,14 @@ const webSearch = defineTool<WebSearchArgs>({
         app: ctx.app,
         agentId: ctx.agent.id,
         conversationId: ctx.conversationId,
+        incognito: ctx.incognito,
         alone: !!ctx.alone,
         signal: ctx.signal,
         defaultLang,
+        recovery: owner ? {
+          previous,
+          save: snapshot => saveResearchCheckpoint(ctx.app.db, ctx.conversationId, owner.messageSeq, owner.callId, snapshot),
+        } : undefined,
       },
     )
     return { content: found.content, tainted: true, ...(found.urls.length ? { searchUrls: found.urls } : {}) }
