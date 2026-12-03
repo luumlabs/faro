@@ -258,3 +258,93 @@ test('ordinary community lookup uses an exact language link to rank an older pag
   assert.deepEqual((await runRedditResearch({...args,query:args.query+' -site:wikipedia.org'})).urls, [])
   assert.ok(paths.every(path=>path.hostname!=='es.wikipedia.org'))
 })
+
+test('deep searches cite the participant and date of a relevant nested reply in both search modes', async t => {
+  quiet(t)
+  const stamp = Math.floor(Date.now() / 1000)
+  const root = '/r/woodworking/comments/bench1/oil/'
+  const reply = 'I tested walnut oil on three birch boards and the finish dried evenly.'
+  const post = {id: 'bench1', subreddit: 'woodworking', title: 'Walnut oil on birch', selftext: 'Does this finish hold up?', created_utc: stamp - 3600, num_comments: 9}
+  const comment = (id: string, body: string, score: number) => ({
+    id, body, score, author: 'fixture_' + id, subreddit: 'woodworking', link_id: 't3_bench1',
+    created_utc: stamp - 300, permalink: root + id + '/',
+  })
+  let includeReply = true
+  t.mock.method(globalThis, 'fetch', async (input: unknown) => {
+    const u = new URL(String(input))
+    if (u.pathname.endsWith('/posts/search')) return Response.json({data: [post]})
+    if (u.pathname.endsWith('/comments/tree')) {
+      const nested = comment('tested1', 'The workshop was newly painted. '.repeat(36) + reply, 1)
+      return Response.json({data: [
+        {...comment('pop1', 'The workshop has a beautiful view.', 100), replies: includeReply ? [nested] : []},
+        comment('ask1', 'Would walnut oil be appropriate for birch boards?', 50),
+        comment('wish1', 'I would try walnut oil on birch if I had a spare board.', 40),
+        comment('note1', 'I tested a saw blade. The group recommends walnut oil on birch.', 20),
+      ]})
+    }
+    if (u.hostname === 'html.duckduckgo.com') return new Response('<html></html>')
+    return Response.json({data: [], hits: [], query: {search: []}})
+  })
+  const query = 'r/woodworking walnut oil birch experiences'
+  for (const focus of ['reddit', 'community'] as const) {
+    for (const enabled of [true, false]) {
+      includeReply = enabled
+      const result = await runWebResearch({query, focus, scale: 'deep', extractTop: 0, lang: 'en', recency: 'any'})
+      const url = 'https://www.reddit.com' + root + 'tested1/'
+      const citation = result.hits.find(hit => hit.url === url)
+      assert.equal(result.urls.includes(url), enabled)
+      assert.equal(result.content.includes(reply), enabled)
+      if (enabled) {
+        assert.ok(citation)
+        assert.equal(citation.snippet, reply)
+        assert.equal(citation.published, new Date((stamp - 300) * 1000).toISOString())
+        assert.match(citation.meta!, /comentario de u\/fixture_tested1/)
+        assert.match(citation.meta!, /estado actual en Reddit sin verificar/)
+      } else {
+        assert.match(result.content, /no se identificó con seguridad un relato/)
+      }
+    }
+  }
+})
+
+test('an archived comment supplies the date and passage across index order and title slugs', () => {
+  const path = 'https://www.reddit.com/r/woodworking/comments/bench1/'
+  const date = new Date(Date.now() - 48 * 3600_000).toISOString()
+  const copied = {title: 'Result', url: path + '_/reply1/', snippet: 'Index entry', source: 'fixture', published: new Date().toISOString()}
+  const archived = {...copied, url: path + 'walnut_oil/reply1/', snippet: 'I tested walnut oil.', published: date,
+    source: 'reddit', redditEvidence: 'archive' as const, evidenceProvider: 'Arctic Shift'}
+  for (const lists of [[[copied], [archived]], [[archived], [copied]]]) {
+    assert.deepEqual(fuseAndRank(lists, {query: 'walnut oil', maxResults: 3}), [archived])
+    assert.deepEqual(fuseAndRank(lists, {query: 'walnut oil', maxResults: 3, recency: 'day'}), [])
+  }
+})
+
+test('a Spanish experience request distinguishes a personal report from advice, quoted claims and promotion', async t => {
+  quiet(t)
+  const path = '/r/taller/comments/libro1/adhesivo/'
+  const report = 'Uso pasta de arroz para encuadernar mis cuadernos.'
+  const samples = [
+    'El uso de pasta de arroz es común en encuadernación.',
+    '“Uso pasta de arroz para todos mis libros”, dijo otro participante.',
+    'Uso pasta de arroz en mi taller. Código de descuento en mi tienda.',
+  ]
+  let body = report
+  t.mock.method(globalThis, 'fetch', async (input: unknown) => {
+    const url = new URL(String(input))
+    if (url.pathname.endsWith('/posts/search')) return Response.json({data: [{
+      id: 'libro1', title: 'Pasta de arroz', selftext: '¿Cómo se usa?', subreddit: 'taller', num_comments: 1, created_utc: twoDaysAgo,
+    }]})
+    if (url.pathname.endsWith('/comments/tree')) return Response.json({data: [{
+      id: 'lector1', author: 'fixture', body, created_utc: twoDaysAgo, link_id: 't3_libro1', subreddit: 'taller', permalink: path + 'lector1/',
+    }]})
+    return Response.json({data: []})
+  })
+  const request = {query:'r/taller pasta de arroz experiencias', time:'all' as const, includeComments:true, archiveKeywordSearch:false}
+  const positive = await runRedditResearch(request)
+  assert.ok(positive.markdown.includes(report))
+  assert.doesNotMatch(positive.markdown, /no se identificó con seguridad/)
+  for (body of samples) {
+    const other = await runRedditResearch(request)
+    assert.match(other.markdown, /no se identificó con seguridad/)
+  }
+})

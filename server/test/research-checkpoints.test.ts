@@ -356,3 +356,24 @@ test('a late archive response cannot undo a withdrawal, reopen a forgotten check
   assert.equal(store({...first, withdrawnReddit:['fired1']}), false)
   assert.equal(read(f.db, room, seq, 'search'), undefined)
 })
+
+test('a comment withdrawal survives reopening SQLite and cannot erase a sibling or be reversed by a late callback', t => {
+  const f = fixture(t)
+  const room = f.room('comment-room')
+  const seq = f.call(room, 'lookup')
+  const persist = (s: ResearchSnapshot) => save(f.db, room, seq, 'lookup', s)
+  assert.ok(persist(first))
+  const thread = 'https://www.reddit.com/r/pottery/comments/abc123/'
+  const hit = {url:thread, title:'Ceramic glaze', snippet:'Post record', source:'reddit', redditEvidence:'archive' as const}
+  const sibling = {...hit, url:thread + 'glaze/sibling/', snippet:'Valid reply'}
+  const archived = {...hit, url:thread + 'glaze/retired/', snippet:'Previous text'}
+  const before: ResearchSnapshot = {...first, hits:[hit, sibling, archived].map(hit => ({hit, questions:[0]}))}
+  assert.ok(persist(before))
+  const after = {...before, withdrawnReddit:['abc123/retired'], hits:before.hits.slice(0,2)}
+  assert.ok(persist(after))
+  f.reopen()
+  assert.deepEqual(read(f.db, room, seq, 'lookup')?.hits.map(row => row.hit.url), [thread,sibling.url])
+  assert.equal(persist(before), false)
+  const alias = {...archived, url:thread + 'different-slug/retired/'}
+  assert.equal(persist({...after, hits:[...after.hits, {hit:alias, questions:[0]}]}), false)
+})

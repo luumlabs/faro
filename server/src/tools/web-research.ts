@@ -25,10 +25,10 @@ import { publisherNews } from './publisher-news.ts'
 import { safeFetch } from './netguard.ts'
 import { faroPorts, sandboxAvailable, sandboxed } from './seatbelt.ts'
 import { passageMentionsQuestion, readingScore, readingTerms, type ReadingQuestion } from './research-readings.ts'
-import { parseResearchSnapshot, partialResearchContent, partialResearchUrls, ResearchJournal, type RecoverySource, type ResearchRecovery } from './research-snapshot.ts'
+import { parseResearchSnapshot, partialResearchContent, partialResearchUrls, ResearchJournal, withdrawnRedditUrl, type RecoverySource, type ResearchRecovery } from './research-snapshot.ts'
 export { parseResearchSnapshot, partialResearchContent, partialResearchUrls, type ResearchSnapshot } from './research-snapshot.ts'
 import { htmlFragmentPassage } from './html-fragment-passage.ts'
-import { extractRedditPostId, extractSubredditsFromQuery, redditEvidence, redditPostStats, runRedditResearch, type RedditPost, type RedditTime } from './reddit.ts'
+import { extractRedditPostId, extractSubredditsFromQuery, redditCommentKey, redditEvidence, redditPostStats, runRedditResearch, type RedditComment, type RedditPost, type RedditTime } from './reddit.ts'
 
 /*
  * Multi-scale, multi-source web research engine for Faro.
@@ -1196,15 +1196,17 @@ export function fuseAndRank(
   const nowMs = Date.now()
   const since = days ? nowMs - days * 86_400_000 : undefined
   const archive = new Map(opts.archive)
+  const archivedComments = new Map<string, ArchivedThread>()
   for (const list of lists) {
     for (const hit of list) {
       if (hit.redditEvidence !== 'archive' || !URL.canParse(hit.url)) continue
       const url = new URL(hit.url)
       const id = threadIdentity(url)
-      if (id && !opts.archive?.has(id)) {
-        const community = /^\/r\/([\w]+)\//i.exec(url.pathname)?.[1]?.toLowerCase() ?? ''
-        archive.set(id, { hit, community, eligible: true })
-      }
+      const comment = redditCommentKey(url)
+      const community = /^\/r\/([\w]+)\//i.exec(url.pathname)?.[1]?.toLowerCase() ?? ''
+      const record = {hit, community, eligible: true}
+      if (id && !opts.archive?.has(id)) archive.set(id, record)
+      if (comment && !archivedComments.has(comment)) archivedComments.set(comment, record)
     }
   }
   const bucket = new Map<string, { hit: SearchHit; contributions: Map<string, number> }>()
@@ -1215,7 +1217,8 @@ export function fuseAndRank(
       const url = new URL(h.url)
       const redditUrl = /(^|\.)reddit\.com$/i.test(url.hostname) || url.hostname === 'redd.it'
       const id = redditUrl ? threadIdentity(url) : undefined
-      const known = id ? archive.get(id) : undefined
+      const comment = redditUrl ? redditCommentKey(url) : undefined
+      const known = id ? archive.get(id) : comment ? archivedComments.get(comment) : undefined
       if (redditUrl && opts.redditCommunities?.length) {
         const named = /^\/r\/([\w]+)(?:\/|$)/i.exec(url.pathname)?.[1]?.toLowerCase()
         const community = known?.community || named
@@ -1233,7 +1236,7 @@ export function fuseAndRank(
         const stamp = h.published ? Date.parse(h.published) : NaN
         if (!Number.isFinite(stamp) || stamp < since || stamp > nowMs) continue
       }
-      const key = id ? `reddit-thread:${id}` : canonicalUrlKey(h.url)
+      const key = id ? `reddit-thread:${id}` : comment ? `reddit-comment:${comment}` : canonicalUrlKey(h.url)
       const weight = h.weight ?? 1.0
       const rrf = weight / (60 + rank + 1)
       const existing = bucket.get(key)
@@ -1584,19 +1587,51 @@ export function makeRedditDiscoverer(app: App | undefined, gctx: Partial<General
 // ── Main Multi-Scale Research Orchestrator ──────────────────────────────────────────────────────────────────
 
 function redditHit(post: RedditPost): SearchHit {
-  const comment = post.topComments?.[0]
   const date = new Date(post.createdUtc * 1_000)
   const text = post.excerpt ?? post.selftext
   return {
     title: `[r/${post.subreddit}] ${post.title}`,
     url: post.url,
-    snippet: comment ? `${text.slice(0, 140)} | u/${comment.author}: ${comment.body.slice(0, 140)}` : text.slice(0, 240),
+    snippet: text.slice(0, 260),
     source: 'reddit',
     redditEvidence: post.evidence,
     evidenceProvider: post.evidence === 'archive' ? 'Arctic Shift' : post.indexProvider,
-    meta: [redditEvidence(post), ...redditPostStats(post)].join(' · '),
+    meta: [redditEvidence(post, false), ...redditPostStats(post)].join(' · '),
     published: post.createdUtc > 0 && Number.isFinite(date.getTime()) ? date.toISOString() : undefined,
   }
+}
+
+// A comment has its own author, date and permanent link. Keep its evidence separate from the post.
+function redditCommentHit(post: RedditPost, comment: RedditComment): SearchHit | undefined {
+  if (!comment.permalink) return
+  const date = new Date(comment.createdUtc * 1000)
+  return {
+    title: `[r/${post.subreddit}] Comentario en «${post.title}»`,
+    url: 'https://www.reddit.com' + comment.permalink,
+    snippet: comment.body.slice(0, 260),
+    source: 'reddit',
+    redditEvidence: 'archive',
+    evidenceProvider: 'Arctic Shift',
+    meta: `Archivo Arctic Shift · comentario de u/${comment.author} · estado actual en Reddit sin verificar`,
+    published: comment.createdUtc > 0 && Number.isFinite(date.getTime()) ? date.toISOString() : undefined,
+  }
+}
+
+function redditSearchHits(posts: RedditPost[], limit: number): SearchHit[] {
+  const first: SearchHit[] = []
+  const parents: SearchHit[] = []
+  for (const post of posts) {
+    const parent = redditHit(post)
+    const comment = post.topComments?.[0]
+    const hit = comment && redditCommentHit(post, comment)
+    if (!hit) {
+      first.push(parent)
+      continue
+    }
+    first.push(hit)
+    parents.push(parent)
+  }
+  return [...first, ...parents].slice(0, limit)
 }
 
 function formatHit(h: SearchHit, readingStatus?: string): string {
@@ -1703,8 +1738,7 @@ export async function runWebResearch(
   const redditArchive = new Map<string, ArchivedThread>()
   const withdrawnIds = previous?.withdrawnReddit === 'all' ? 'all' : new Set(previous?.withdrawnReddit)
   const withdrawn = (url: string) => {
-    const id = extractRedditPostId(url)
-    return !!id && (withdrawnIds === 'all' || journal?.state.withdrawnReddit === 'all' || withdrawnIds.has(id))
+    return withdrawnRedditUrl(journal?.state.withdrawnReddit === 'all' ? 'all' : withdrawnIds, url)
   }
   const rankScope = { domains, excludeDomains, recency, redditCommunities, archive: redditArchive, withdrawn }
   const getReddit = (signal: AbortSignal, limit: number, supplemental: boolean) => runRedditResearch({
@@ -1736,6 +1770,20 @@ export async function runWebResearch(
       })
       journal?.archiveBatch(updates, limit)
     } : undefined,
+    onCommentBatch: (post, removed) => {
+      if (signal.aborted) return
+      if (withdrawnIds !== 'all') for (const key of removed) withdrawnIds.add(key)
+      if (!journal) return
+      const withdrawals = [...removed].map(id => ({id, removed: true, questions: []}))
+      const passages = (post.topComments ?? []).flatMap(comment => {
+        const hit = redditCommentHit(post, comment)
+        if (!hit || !scope.accept(hit.url) || withdrawn(hit.url)) return []
+        const id = redditCommentKey(new URL(hit.url))
+        const questions = (archiveQuestions.get(post.id) ?? []).filter(i => localScopes[i]?.accept(hit.url))
+        return id ? [{id, hit, questions}] : []
+      })
+      journal.archiveBatch([...withdrawals, ...passages], limit)
+    },
     queries: redditQueries.slice(1),
     time: recency === 'any' ? 'all' : recency,
     includeComments: (focus === 'reddit' || focus === 'community') && (scale === 'deep' || scale === 'exhaustive'),
@@ -1748,7 +1796,7 @@ export async function runWebResearch(
       return d.hits.filter(h=>!!extractRedditPostId(h.url))
     } : makeRedditDiscoverer(ctx.app, { ...gctx, supplemental }),
   }).then(result => {
-    // Final cards can include a comment observed after the archive batch was checkpointed.
+    // A final post excerpt can change after all the available passages have been compared.
     for (const post of result.posts) {
       const record = redditArchive.get(post.id)
       if (record?.eligible && post.evidence === 'archive') record.hit = redditHit(post)
@@ -1763,7 +1811,7 @@ export async function runWebResearch(
     redditStatus = result.posts.length ? 'matched' : result.limited ? 'unavailable' : 'empty'
     redditNote = result.posts.length ? '' : result.markdown
     partialRedditNote = result.note ?? ''
-    return result.posts.map(redditHit)
+    return redditSearchHits(result.posts, maxResults)
   }
 
   if (focus === 'reddit') {
@@ -1774,7 +1822,7 @@ export async function runWebResearch(
     }
     const result = allowReddit ? await getReddit(deadlineSignal, Math.min(20, maxResults), false) : null
     ctx.signal?.throwIfAborted()
-    const fresh = result?.posts.map(redditHit) ?? []
+    const fresh = redditSearchHits(result?.posts ?? [], maxResults)
     // A failed follow-up request cannot erase an earlier archive page. A later removal overrides every copy.
     const saved = (previous?.hits ?? []).filter(row => row.hit.redditEvidence === 'archive' && inRestoreScope(row)).map(row => row.hit)
     const hits = previous ? fuseAndRank([fresh, saved], {
@@ -1782,11 +1830,12 @@ export async function runWebResearch(
     }) : fresh.filter(hit => !withdrawn(hit.url))
     const status = !allowReddit ? 'excluded' : hits.length ? 'matched' : result?.limited ? 'unavailable' : 'empty'
     const interrupted = previous?.stage === 'discovery'
-    const content = interrupted && hits.length ? [
-      'Investigación reanudada tras una interrupción.',
+    const hasComments = result?.posts.some(post => post.topComments?.length)
+    const content = hits.length && (interrupted || hasComments || hits.length !== fresh.length) ? [
+      interrupted ? 'Investigación reanudada tras una interrupción.' : '',
       result?.note ?? (result?.limited ? 'La consulta a Reddit quedó incompleta.' : ''),
       ...hits.map(hit => formatHit(hit)),
-    ].filter(Boolean).join('\n') : hits.length === fresh.length ? result?.markdown : hits.map(hit => formatHit(hit)).join('\n')
+    ].filter(Boolean).join('\n') : result?.markdown
     journal?.ranked(hits, hit => archiveOrigins(hit) ?? [0], status)
     return {
       content: truncate(content ?? 'Reddit queda fuera de los dominios solicitados.', preset.maxChars),

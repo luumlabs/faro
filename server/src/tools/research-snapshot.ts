@@ -1,6 +1,6 @@
 import { isIP } from 'node:net'
 import { isPrivateAddress } from './netguard.ts'
-import { extractRedditPostId } from './reddit.ts'
+import { extractRedditPostId, redditCommentKey } from './reddit.ts'
 import type { SearchHit } from './web-research.ts'
 
 export const recoverySources = ['google-news', 'duckduckgo', 'openalex', 'stackoverflow', 'hackernews', 'wikipedia'] as const
@@ -95,10 +95,19 @@ function boundedHit(raw: SearchHit): SearchHit | undefined {
   return validHit(hit) ? hit : undefined
 }
 
-export function withdrawnRedditUrl(withdrawn: ResearchSnapshot['withdrawnReddit'], url: string): boolean {
+export function withdrawnRedditUrl(withdrawn: ResearchSnapshot['withdrawnReddit'] | ReadonlySet<string>, url: string): boolean {
   if (!withdrawn) return false
-  const id = extractRedditPostId(url)
-  return !!id && (withdrawn === 'all' || withdrawn.includes(id))
+  const postId = extractRedditPostId(url)
+  if (!postId) return false
+  if (withdrawn === 'all') return true
+  const contains = (key: string) => Array.isArray(withdrawn) ? withdrawn.includes(key) : withdrawn.has(key)
+  if (contains(postId)) return true
+  try {
+    const comment = redditCommentKey(new URL(url))
+    return !!comment && contains(comment)
+  } catch {
+    return false
+  }
 }
 
 export function parseResearchSnapshot(input: unknown): ResearchSnapshot | undefined {
@@ -131,7 +140,7 @@ export function parseResearchSnapshot(input: unknown): ResearchSnapshot | undefi
       )) ||
     (input.withdrawnReddit !== undefined && input.withdrawnReddit !== 'all' &&
       (!Array.isArray(input.withdrawnReddit) || input.withdrawnReddit.length > maxWithdrawals ||
-        !input.withdrawnReddit.every(id => typeof id === 'string' && /^[a-z0-9]{5,10}$/.test(id)) ||
+        !input.withdrawnReddit.every(id => typeof id === 'string' && /^[a-z0-9]{5,10}(?:\/[a-z0-9]{1,10})?$/.test(id)) ||
         new Set(input.withdrawnReddit).size !== input.withdrawnReddit.length)) ||
     (input.redditStatus !== undefined &&
       (typeof input.redditStatus !== 'string' ||
@@ -256,8 +265,10 @@ export class ResearchJournal {
     if (this.state.stage !== 'discovery' || !rows.length) return
     const withdrawn = new Set(this.state.withdrawnReddit === 'all' ? [] : this.state.withdrawnReddit)
     const affected = new Set<string>()
+    const ineligible = new Set<string>()
     for (const row of rows) {
       affected.add(row.id)
+      if (!row.hit) ineligible.add(row.id)
       if (row.removed) withdrawn.add(row.id)
     }
     const previous = this.state.withdrawnReddit
@@ -267,7 +278,9 @@ export class ResearchJournal {
     }
     const retained = this.state.hits.filter(({ hit }) => {
       const id = extractRedditPostId(hit.url)
-      return !id || (!affected.has(id) && !withdrawnRedditUrl(this.state.withdrawnReddit, hit.url))
+      if (!id) return true
+      const key = redditCommentKey(new URL(hit.url)) ?? id
+      return !affected.has(key) && !ineligible.has(id) && !withdrawnRedditUrl(this.state.withdrawnReddit, hit.url)
     })
     const changed = retained.length !== this.state.hits.length ||
       (previous !== 'all' && withdrawn.size !== (previous?.length ?? 0))
@@ -275,13 +288,16 @@ export class ResearchJournal {
     const known = archive.length
     for (const row of rows) {
       if (!row.hit || row.hit.redditEvidence !== 'archive' ||
-        this.state.withdrawnReddit === 'all' || withdrawn.has(row.id)) continue
+        withdrawnRedditUrl(this.state.withdrawnReddit, row.hit.url)) continue
       const hit = boundedHit(row.hit)
-      if (hit && extractRedditPostId(hit.url) === row.id) archive.push({hit, questions: row.questions})
+      if (!hit) continue
+      const key = redditCommentKey(new URL(hit.url)) ?? extractRedditPostId(hit.url)
+      if (key === row.id) archive.push({hit, questions: row.questions})
     }
     if (changed || archive.length !== known) {
       // Under the same result budget, a recovered passage is more useful than a title-only card.
-      archive.sort((a, b) => Number(!!b.hit.snippet) - Number(!!a.hit.snippet))
+      const value = (hit: SearchHit) => !hit.snippet ? 0 : redditCommentKey(new URL(hit.url)) ? 2 : 1
+      archive.sort((a, b) => value(b.hit) - value(a.hit))
       this.state.hits = retained.filter(row => row.hit.redditEvidence !== 'archive')
       for (const row of archive.slice(0, limit)) {
         if (this.state.hits.length >= maxHits) break

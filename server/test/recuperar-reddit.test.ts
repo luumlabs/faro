@@ -246,3 +246,71 @@ test('community search reports the withdrawal when only an independent article r
   assert.ok(!result.content.includes(oldTitle))
   assert.match(result.content, /retirada/)
 })
+
+for (const focus of ['reddit', 'community'] as const) {
+  test('each comment tree is durable, including withdrawals that leave siblings intact: ' + focus, async t => {
+    const lab = setup(t)
+    const otherwise = globalThis.fetch
+    const now = Math.floor(Date.now() / 1000) - 60
+    const parent = 'fired1'
+    const sibling = 'sibling'
+    const oldBody = 'I used ceramic glaze on a blue bowl and the finish stayed smooth.'
+    const liveBody = 'I tested ceramic glaze on six cups and the finish stayed clear.'
+    const comment = (id: string, body: string, score: number) => ({
+      id, body, score, author:'qa-potter', link_id:'t3_' + parent,
+      created_utc:now, subreddit:'pottery', permalink:'/r/pottery/comments/' + parent + '/bowls/' + id + '/',
+    })
+    const old = comment('stale42', oldBody, 20)
+    const live = comment(sibling, liveBody, 10)
+    const post = (id: string, score: number) => ({
+      id, score, title:'Ceramic glaze experiences', subreddit:'pottery', created_utc:now - 300, num_comments:4,
+    })
+    const article = 'https://craft.example.org/manual'
+    let mode: 'interrupted' | 'failure' | 'withdrawal' = 'interrupted'
+    t.mock.method(globalThis, 'fetch', async (url: RequestInfo | URL, init?: RequestInit) => {
+      const u = new URL(String(url))
+      if (u.hostname === 'hn.algolia.com') return Response.json({hits:[
+        {objectID:'123', url:article, title:'Ceramic glaze manual', created_at:new Date(now * 1000).toISOString()},
+      ]})
+      if (u.pathname === '/api/posts/search') {
+        if (mode === 'failure') return new Response('', {status:503})
+        return Response.json({data:[post(parent, 20), post('fired2', 10)]})
+      }
+      if (u.pathname === '/api/comments/tree') {
+        if (u.searchParams.get('link_id') !== parent) {
+          lab.signal.abort()
+          return new Response('', {status:503})
+        }
+        return Response.json({data: mode === 'withdrawal' ? [old, {...old, removed:true}] : [old, live]})
+      }
+      return otherwise(url, init)
+    })
+    const query = {...req, focus, scale:'deep' as const}
+    const save = lab.save.bind(lab)
+    await assert.rejects(runWebResearch(query, {signal:lab.signal.signal, recovery:{save}}), {name:'AbortError'})
+    const first = lab.snapshots.at(-1)!
+    const savedComment = first.hits.find(row => row.hit.url.endsWith(old.permalink))?.hit
+    assert.equal(savedComment?.snippet, oldBody)
+    assert.equal(savedComment?.published, new Date(now * 1000).toISOString())
+    assert.match(savedComment?.meta ?? '', /qa-potter/)
+    assert.ok(first.hits.some(row => row.hit.url.endsWith(live.permalink)))
+
+    mode = 'failure'
+    const recovered = await runWebResearch(query, {recovery:{previous:first, save}})
+    assert.equal(recovered.limited, true)
+    assert.ok(recovered.hits.some(hit => hit.url === savedComment?.url && hit.snippet === oldBody))
+
+    mode = 'withdrawal'
+    lab.signal = new AbortController()
+    await assert.rejects(runWebResearch(query, {signal:lab.signal.signal, recovery:{previous:first, save}}), {name:'AbortError'})
+    const afterRemoval = lab.snapshots.at(-1)!
+    assert.deepEqual(afterRemoval.withdrawnReddit, ['fired1/stale42'])
+    assert.ok(!JSON.stringify(afterRemoval).includes(oldBody))
+    assert.ok(afterRemoval.hits.some(row => row.hit.url.endsWith(live.permalink)))
+    const partial = await runWebResearch(query, {recovery:{previous:afterRemoval, save}})
+    assert.ok(partial.urls.includes('https://www.reddit.com' + live.permalink))
+    assert.ok(partial.urls.includes(href(parent)))
+    assert.ok(!partial.content.includes(oldBody))
+    if (focus === 'community') assert.ok(partial.urls.includes(article))
+  })
+}

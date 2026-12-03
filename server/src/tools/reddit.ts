@@ -120,6 +120,8 @@ export interface RedditSearchOptions {
   onArchivedPost?: (post: RedditPost, matchesTopic: boolean) => void
   /** One notification per archive response, after reconciling duplicate records and applying search scope. */
   onArchiveBatch?: (rows: { post: RedditPost; eligible: boolean; queries: number[] }[]) => void
+  /** Selected, bounded comments and explicit removals from this single archived tree. */
+  onCommentBatch?: (post: RedditPost, removed: ReadonlySet<string>) => void
   withdrawnIds?: ReadonlySet<string> | 'all'
   acceptUrl?: (url: string) => boolean
   discoverUrls?: (query: string, opts: { recency?: RedditTime; limit?: number; signal?: AbortSignal; onUnavailable?: () => void }) => Promise<SearchHit[]>
@@ -215,12 +217,25 @@ function isBotAuthor(author: string | undefined): boolean {
   return /(?:^|[-_])bot$/.test(a)
 }
 
+const removedMarker = /^\[\s*(?:deleted|removed(?: by (?:reddit|moderators?))?)\s*\]$/i
+
+function removedText(value: unknown): boolean {
+  if (typeof value !== 'string') return false
+  const text = value.trim()
+  if (text.startsWith('[')) return removedMarker.test(text)
+  return text.startsWith('&') && removedMarker.test(decodeEntities(text).trim())
+}
+
+function archiveRemoved(raw: any, ...texts: unknown[]): boolean {
+  return raw.removed === true || Boolean(raw.removed_by_category) || texts.some(removedText)
+}
+
 function cleanBody(text: unknown, maxLen: number): string {
   const s = decodeEntities(String(text ?? ''))
     .replace(/\r\n/g, '\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim()
-  if (!s || s === '[deleted]' || s === '[removed]') return ''
+  if (!s || removedMarker.test(s)) return ''
   return s.length > maxLen ? `${s.slice(0, maxLen - 1).trimEnd()}…` : s
 }
 
@@ -239,6 +254,13 @@ function archivePath(raw: unknown) {
   return /^\/(?:r\/([a-z0-9_]{2,24})\/)?comments\/([a-z0-9]{5,10})(?:\/([a-z0-9_%~-]+)(?:\/([a-z0-9]+))?)?\/?$/i.exec(raw)
 }
 
+/** Stable across the title slug and tracking parameters on a Reddit comment link. */
+export function redditCommentKey(url: URL): string | undefined {
+  if (!/(^|\.)reddit\.com$/i.test(url.hostname)) return
+  const path = archivePath(url.pathname)
+  return path?.[4] ? path[2]!.toLowerCase() + '/' + path[4].toLowerCase() : undefined
+}
+
 function canonicalRedditUrl(permalink: string | undefined, subreddit: string | undefined, id: string): string {
   const path = archivePath(permalink)
   if (path && path[2]!.toLowerCase() === id && path[1]?.toLowerCase() === subreddit?.toLowerCase() && !path[4]) {
@@ -252,8 +274,7 @@ function normalizePost(raw: any): RedditPost | undefined {
   const id = String(raw?.id ?? '').trim().toLowerCase()
   const subreddit = cleanSubreddit(raw?.subreddit)
   if (!/^[a-z0-9]{5,10}$/.test(id) || !subreddit) return undefined
-  const gone = /^\[\s*(?:deleted|removed(?: by (?:reddit|moderators?))?)\s*\]$/i
-  if (raw.removed_by_category || [raw.title, raw.selftext].some(value => typeof value === 'string' && gone.test(value.trim()))) {
+  if (archiveRemoved(raw, raw.title, raw.selftext)) {
     const url = canonicalRedditUrl(undefined, subreddit, id)
     return {evidence:'archive', removed:true, id, subreddit, title:'', selftext:'', createdUtc:0, url, permalink:new URL(url).pathname}
   }
@@ -348,10 +369,10 @@ interface CommentScope {
   subreddit?: string
   now: number
   after?: number
+  forSearch?: boolean
 }
 
-function commentBelongs(raw: any, scope: CommentScope): boolean {
-  const { postId, subreddit, now, after } = scope
+function commentInThread(raw: any, postId: string, subreddit?: string): boolean {
   if (raw.link_id != null && String(raw.link_id).toLowerCase().replace(/^t3_/, '') !== postId) return false
   if (raw.subreddit != null && subreddit && String(raw.subreddit).toLowerCase() !== subreddit.toLowerCase()) return false
   if (raw.permalink != null) {
@@ -361,36 +382,87 @@ function commentBelongs(raw: any, scope: CommentScope): boolean {
     if (path[1] && expectedSub && path[1].toLowerCase() !== String(expectedSub).toLowerCase()) return false
     if (path[4] && raw.id != null && path[4].toLowerCase() !== String(raw.id).toLowerCase()) return false
   }
+  return true
+}
+
+function commentInWindow(raw: any, { now, after }: CommentScope): boolean {
   const stamp = Number(raw.created_utc)
   if (raw.created_utc != null && (!Number.isFinite(stamp) || stamp < 0 || stamp > now)) return false
   return !after || stamp >= after
 }
 
-function parseCommentNodes(nodes: any[], scope: CommentScope, depth = 0): RedditComment[] {
+function commentId(raw: any): string | undefined {
+  const id = raw.id ?? archivePath(raw.permalink)?.[4]
+  return typeof id === 'string' && /^[a-z0-9]{1,10}$/i.test(id) ? id.toLowerCase() : undefined
+}
+
+function commentThread(raw: any): string | undefined {
+  const id = String(raw.link_id ?? archivePath(raw.permalink)?.[2] ?? '').toLowerCase().replace(/^t3_/, '')
+  return /^[a-z0-9]{5,10}$/.test(id) ? id : undefined
+}
+
+function commentChildren(raw: any): any[] {
+  const children = raw.replies?.data?.children ?? raw.replies
+  return Array.isArray(children) ? children : []
+}
+
+// The archive can return an old body and its later removal in either order.
+// Check the whole scoped response before truncating, ranking or filtering on time.
+function removedCommentKeys(rows: any[], subreddit?: string, thread?: string): Set<string> {
+  const removed = new Set<string>()
+  const pending = rows.slice()
+  while (pending.length) {
+    const row = pending.pop()
+    const raw = row?.data ?? row
+    if (!raw || typeof raw !== 'object') continue
+    const postId = thread ?? commentThread(raw)
+    if (!postId || !commentInThread(raw, postId, subreddit)) continue
+    if (archiveRemoved(raw, raw.body)) {
+      const id = commentId(raw)
+      if (id) removed.add(postId + '/' + id)
+    }
+    if (thread) {
+      for (const child of commentChildren(raw)) pending.push(child)
+    }
+  }
+  return removed
+}
+
+function commentPermalink(raw: any, postId: string, id: string | undefined, subreddit?: string): string | undefined {
+  if (!id) return
+  if (archivePath(raw.permalink)?.[4]?.toLowerCase() === id) return raw.permalink
+  return subreddit ? `/r/${subreddit.toLowerCase()}/comments/${postId}/_/${id}/` : `/comments/${postId}/_/${id}/`
+}
+
+function parseCommentNodes(nodes: any[], scope: CommentScope, removed: Set<string>, depth = 0): RedditComment[] {
   const out: RedditComment[] = []
-  for (const raw of nodes ?? []) {
-    const d = raw?.data ?? raw
-    if (!d || typeof d !== 'object') continue
-    const author = String(d.author ?? '')
-    const body = cleanBody(d.body, depth === 0 ? 700 : 420)
-    const childList = Array.isArray(d.replies?.data?.children) ? d.replies.data.children : Array.isArray(d.replies) ? d.replies : []
-    const replies = depth < 2 ? parseCommentNodes(childList, scope, depth + 1) : []
-    if (!commentBelongs(d, scope)) continue
+  for (const row of nodes) {
+    const raw = row?.data ?? row
+    if (!raw || typeof raw !== 'object' || !commentInThread(raw, scope.postId, scope.subreddit)) continue
+    const id = commentId(raw)
+    const hidden = archiveRemoved(raw, raw.body) || (id !== undefined && removed.has(scope.postId + '/' + id))
+    if (!hidden && !commentInWindow(raw, scope)) continue
+    const replies = depth < (scope.forSearch ? 7 : 2)
+      ? parseCommentNodes(commentChildren(raw), scope, removed, depth + 1) : []
+    const author = String(raw.author ?? '')
+    const body = hidden ? '' : cleanBody(raw.body, scope.forSearch ? 10_000 : depth === 0 ? 700 : 420)
     if (!body || isBotAuthor(author)) {
-      // If a deleted parent holds valuable replies, surface top replies at current depth.
-      if (replies.length) out.push(...replies.slice(0, 2))
+      for (const reply of scope.forSearch ? replies : replies.slice(0, 2)) out.push(reply)
       continue
     }
+    const subreddit = cleanSubreddit(raw.subreddit) ?? scope.subreddit ?? archivePath(raw.permalink)?.[1]
+    const permalink = commentPermalink(raw, scope.postId, id, subreddit)
     out.push({
-      id: String(d.id ?? ''),
+      id: id ?? '',
       author,
-      score: Number.isFinite(Number(d.score)) ? Number(d.score) : 0,
-      createdUtc: Number.isFinite(Number(d.created_utc)) ? Number(d.created_utc) : 0,
+      score: Number.isFinite(Number(raw.score)) ? Number(raw.score) : 0,
+      createdUtc: Number.isFinite(Number(raw.created_utc)) ? Number(raw.created_utc) : 0,
       body,
       depth,
-      ...(typeof d.subreddit === 'string' ? { subreddit: d.subreddit } : {}),
-      ...(typeof d.permalink === 'string' ? { permalink: d.permalink } : {}),
-      ...(replies.length ? { replies: replies.sort((a, b) => b.score - a.score).slice(0, depth === 0 ? 3 : 2) } : {}),
+      linkId: scope.postId,
+      ...(subreddit ? { subreddit } : {}),
+      ...(permalink ? { permalink } : {}),
+      ...(replies.length ? { replies: scope.forSearch ? replies : replies.slice(0, depth === 0 ? 3 : 2) } : {}),
     })
   }
   return out.sort((a, b) => b.score - a.score)
@@ -398,13 +470,20 @@ function parseCommentNodes(nodes: any[], scope: CommentScope, depth = 0): Reddit
 
 /** Fetch top nested comments of a Reddit thread via Arctic Shift `/api/comments/tree`. */
 export async function fetchRedditCommentTree(
-  postId: string, limit = 80, signal?: AbortSignal, subreddit?: string, onUnavailable?: () => void, after?: number,
+  postId: string, limit = 80, signal?: AbortSignal, subreddit?: string, onUnavailable?: () => void, after?: number, forSearch = false,
+  recovery?: { withdrawn?: ReadonlySet<string> | 'all'; observed: (removed: ReadonlySet<string>) => void },
 ): Promise<RedditComment[]> {
   const id = extractRedditPostId(postId)
   if (!id) return []
   const res = await arcticGet('/comments/tree', { link_id: id, limit: Math.min(200, Math.max(10, limit)) }, signal)
   if (!res.ok) { onUnavailable?.(); return [] }
-  return parseCommentNodes(res.data, { postId: id, subreddit, after, now: Math.floor(Date.now() / 1000) })
+  const removed = removedCommentKeys(res.data, subreddit, id)
+  recovery?.observed(new Set(removed))
+  if (recovery?.withdrawn === 'all' || recovery?.withdrawn?.has(id)) return []
+  for (const key of recovery?.withdrawn ?? []) {
+    if (key.startsWith(id + '/')) removed.add(key)
+  }
+  return parseCommentNodes(res.data, { postId: id, subreddit, after, forSearch, now: Math.floor(Date.now() / 1000) }, removed)
 }
 
 const STOPWORDS = new Set([
@@ -511,6 +590,58 @@ function topicExcerpt(text: string, queries: string[]): string {
   return (start ? '…' : '') + prose.slice(start, start + 235).trim() + (start + 235 < prose.length ? '…' : '')
 }
 
+// First-person wording affects ranking only. A quotation, proposal or recommendation may use the same verbs.
+const accountOfUse = /\b(?:(?:i|we) (?:personally |actually |usually |regularly )?(?:used?|tried|tested|built|installed|configured|restored|repaired|switched|ran|run|set up|keep|sync(?:ed)?|back(?:ed)? up)|(?:i|we)(?:'ve| have) (?:been (?:using|testing)|used|tried|tested|restored)|(?:probé|usé|instalé|configuré|restauré|reparé|monté|llevo usando))(?=$|[^\p{L}])/iu
+const presentInSpanish = /(?:^|[,;:]\s*|\byo\s+)(?:(?:también|normalmente|personalmente)\s+)*(?:uso|utilizo)\s+/iu
+const promotion = /\b(?:affiliate|sponsored|promo code|discount code|buy now|c[oó]digo de descuento|patrocinad[oa])\b/i
+const describesOwnUse = (s: string) => accountOfUse.test(s.replace(/[‘’]/g, "'")) || presentInSpanish.test(s)
+const uncertainOrIndirect = /\b(?:would|should|might|could|want to|plan to|going to|wish|recommend|(?:someone|they|she|he|friend|author|op) (?:said|wrote)|podria|deberia|quiero|planeo|recomiendo|dijo|affiliate|sponsored|patrocinad[oa])\b/
+
+// Compare statements within one contribution. The original words go to the model.
+function queryPassage(body: string, subjects: string[][], reporting: boolean, matchesDevice: (text: string) => boolean) {
+  const canReport = reporting && !promotion.test(body)
+  let best = { excerpt: '', rank: 0, reported: false }
+  for (const sentence of body.split(/(?<=[.!?;])\s+|\n+/u)) {
+    const text = sentence.trim()
+    if (!text || /^(?:>|&gt;|[“"«]|https?:\/\/)/i.test(text)) continue
+    const words = new Set(tokenize(text))
+    const normalized = searchableText(text)
+    for (const terms of subjects) {
+      const matched = terms.filter(term => words.has(term) || words.has(term + 's') || (term.endsWith('s') && words.has(term.slice(0, -1))))
+      if (!matched.length) continue
+      const reported = canReport && matched.length >= Math.ceil(terms.length / 2) && matchesDevice(normalized) &&
+        !/[?¿]/.test(text) && !uncertainOrIndirect.test(normalized) && describesOwnUse(text)
+      const rank = matched.length / terms.length + Math.min(matched.length, 4) / 10 + (reported ? 2 : 0)
+      if (rank > best.rank) {
+        const excerpt = text.length > 260 ? topicExcerpt(text, matched) : text
+        best = {excerpt, rank, reported: reported && describesOwnUse(excerpt)}
+      }
+    }
+  }
+  return best
+}
+
+function selectComments(tree: RedditComment[], subjects: string[][], reporting: boolean, matchesDevice: (text: string) => boolean) {
+  const candidates: { comment: RedditComment; rank: number; reported: boolean }[] = []
+  const visit = (nodes: RedditComment[]) => {
+    for (const { replies, ...comment } of nodes) {
+      const passage = queryPassage(comment.body, subjects, reporting, matchesDevice)
+      if (passage.rank && comment.permalink) {
+        candidates.push({comment: {...comment, body: passage.excerpt}, rank: passage.rank, reported: passage.reported})
+      }
+      if (replies) visit(replies)
+    }
+  }
+  visit(tree)
+  candidates.sort((a, b) => b.rank - a.rank || b.comment.score - a.comment.score)
+  const seen = new Set<string>()
+  return candidates.filter(({comment}) => {
+    if (seen.has(comment.permalink!)) return false
+    seen.add(comment.permalink!)
+    return true
+  }).slice(0, 3)
+}
+
 /** Local BM25-inspired relevance + engagement + recency scoring on subreddit posts. */
 function scorePost(post: RedditPost, query: string, sort: RedditSort, nowSec: number): number {
   const tokens = [...new Set(tokenize(query))]
@@ -562,9 +693,9 @@ export function redditPostStats(post: RedditPost): string[] {
   ]
 }
 
-export function redditEvidence(post: RedditPost): string {
+export function redditEvidence(post: RedditPost, includeComments = true): string {
   if (post.evidence === 'index') return `Enlace indexado${post.indexProvider ? ' por ' + post.indexProvider : ''}`
-  const material = post.topComments?.length ? 'comentarios recuperados' : post.selftext ? 'texto de la publicación' : 'ficha de la publicación'
+  const material = includeComments && post.topComments?.length ? 'comentarios recuperados' : post.selftext ? 'texto de la publicación' : 'ficha de la publicación'
   return `Archivo Arctic Shift · ${material} · estado actual en Reddit sin verificar`
 }
 
@@ -581,24 +712,35 @@ function formatPostLine(post: RedditPost, includeBody: boolean): string {
   }
   if (post.topComments?.length) {
     for (const c of post.topComments.slice(0, 3)) {
-      lines.push(`  > u/${c.author} (▲${c.score}): ${c.body.replace(/\s+/g, ' ').slice(0, 260)}`)
+      const href = c.permalink && `https://www.reddit.com${c.permalink}`
+      const date = formatDate(c.createdUtc)
+      lines.push(`  > u/${c.author} (▲${c.score}${date ? ' · ' + date : ''}): ${c.body.replace(/\s+/g, ' ').slice(0, 260)}${href ? ' — ' + href : ''}`)
     }
   }
   return lines.join('\n')
 }
 
-function renderCommentTree(comments: RedditComment[], maxTop = 18): string {
+function renderCommentTree(comments: RedditComment[], maxTop: number, budget: number) {
   const lines: string[] = []
+  const urls = new Set<string>()
   const walk = (list: RedditComment[], indent: string, cap: number) => {
-    for (const c of list.slice(0, cap)) {
-      const date = formatDate(c.createdUtc)
-      const head = `${indent}- **u/${c.author}** (▲${c.score}${date ? ` · ${date}` : ''}): ${c.body.replace(/\n+/g, ' ')}`
-      lines.push(head)
-      if (c.replies?.length) walk(c.replies, `${indent}  `, 3)
+    for (const comment of list.slice(0, cap)) {
+      const date = formatDate(comment.createdUtc)
+      const header = `${indent}- **u/${comment.author}** (▲${comment.score}${date ? ' · ' + date : ''}): `
+      const href = comment.permalink ? 'https://www.reddit.com' + comment.permalink : undefined
+      const citation = href ? '\n' + indent + '  ' + href : ''
+      const space = budget - header.length - citation.length - 1
+      if (space <= 32) continue
+      const body = truncate(comment.body.replace(/\n+/g, ' '), space)
+      const line = header + body + citation
+      lines.push(line)
+      budget -= line.length + 1
+      if (href) urls.add(href)
+      if (comment.replies?.length) walk(comment.replies, indent + '  ', 3)
     }
   }
   walk(comments, '', maxTop)
-  return lines.join('\n')
+  return {markdown: lines.join('\n'), urls: [...urls]}
 }
 
 /** Main Reddit engine entrypoint shared by `web_reddit`, `web_search(focus: 'reddit')`, and the `faro-research` CLI. */
@@ -675,11 +817,32 @@ export async function runRedditResearch(opts: RedditSearchOptions): Promise<Redd
     }
     const path = new URL(target, 'https://www.reddit.com').pathname
     const community = /^\/r\/([a-z0-9_]+)\/comments\//i.exec(path)?.[1]
+    const targetComment = archivePath(path)?.[4]?.toLowerCase()
     if (post) {
       opts.onArchivedPost?.(post, true)
-      if ((community && post.subreddit.toLowerCase() !== community.toLowerCase()) || post.createdUtc > nowSec || (afterEpoch && post.createdUtc < afterEpoch)) {
+      if ((community && post.subreddit.toLowerCase() !== community.toLowerCase()) || post.createdUtc > nowSec || (!targetComment && afterEpoch && post.createdUtc < afterEpoch)) {
         return { action, posts: [], comments: [], subreddits: [], urls: [], sourcesUsed, markdown: 'La ficha del archivo no corresponde a la comunidad o la fecha del hilo solicitado.' }
       }
+    }
+    if (targetComment) {
+      const response = await arcticGet('/comments/ids', {ids: targetComment}, opts.signal)
+      const scope: CommentScope = {postId, subreddit: post?.subreddit ?? community, now: nowSec, after: afterEpoch, forSearch: true}
+      // The ID endpoint is global. Require the record to identify the same post before attaching it to this citation.
+      const rows = response.data.filter(row => row && commentId(row) === targetComment &&
+        commentThread(row) === postId && commentInThread(row, postId, scope.subreddit))
+      const removed = removedCommentKeys(rows, scope.subreddit, postId)
+      const comment = parseCommentNodes(rows, scope, removed).find(c => c.id === targetComment && c.permalink)
+      const limited = !response.ok || postUnavailable
+      if (!comment) {
+        const markdown = removed.has(postId + '/' + targetComment) ? 'El archivo indica que este comentario fue retirado.'
+          : !response.ok ? 'No se pudo consultar el comentario en Arctic Shift.' : 'El archivo no devolvió el comentario solicitado.'
+        return {action, posts: [], comments: [], subreddits: [], urls: [], sourcesUsed: [], limited, markdown}
+      }
+      const href = 'https://www.reddit.com' + comment.permalink
+      const date = formatDate(comment.createdUtc)
+      const info = ['Archivo Arctic Shift', 'comentario de u/' + comment.author, date, 'estado actual en Reddit sin verificar'].filter(Boolean)
+      const markdown = [info.join(' · '), href, comment.body, postUnavailable ? 'No se pudo comprobar la ficha de la publicación en el archivo.' : ''].filter(Boolean).join('\n')
+      return {action, posts: [], comments: [comment], subreddits: [], urls: [href], sourcesUsed: ['arctic-shift'], limited, markdown}
     }
     const tree = await fetchRedditCommentTree(postId, Math.min(150, Math.max(40, limit * 6)), opts.signal,
       post?.subreddit ?? community, () => { treeUnavailable = true }, afterEpoch)
@@ -700,18 +863,22 @@ export async function runRedditResearch(opts: RedditSearchOptions): Promise<Redd
           ...(post.selftext ? ['', post.selftext] : []),
         ].join('\n')
       : `# Hilo de Reddit (${postId})\n${url}\n${postUnavailable ? 'No se pudo consultar la ficha de la publicación.' : 'No hay ficha de la publicación en el archivo.'}`
-    const commentsBlock = tree.length ? `\n\n## Comentarios destacados (${tree.length} principales)\n${renderCommentTree(tree, Math.max(12, limit))}`
-      : treeUnavailable ? '\n\nNo se pudo consultar el archivo de comentarios.' : '\n\n(Sin comentarios recuperados en el archivo.)'
+    const source = 'Fuente: archivo Arctic Shift. Estado actual en Reddit sin verificar.'
+    const heading = `## Comentarios destacados (${tree.length} principales)`
+    const prefix = source + '\n\n' + header + '\n\n'
+    const rendered = renderCommentTree(tree, Math.max(12, limit), 18_000 - prefix.length - heading.length - 1)
+    const commentsBlock = tree.length ? heading + '\n' + rendered.markdown
+      : treeUnavailable ? 'No se pudo consultar el archivo de comentarios.' : '(Sin comentarios recuperados en el archivo.)'
     const fullPost: RedditPost | undefined = post ? { ...post, topComments: tree.slice(0, 12) } : undefined
     return {
       action,
       posts: fullPost ? [fullPost] : [],
       comments: tree,
       subreddits: [],
-      urls: [url],
+      urls: [url, ...rendered.urls],
       sourcesUsed,
       limited,
-      markdown: truncate(`Fuente: archivo Arctic Shift. Estado actual en Reddit sin verificar.\n\n${header}${commentsBlock}`, 18_000),
+      markdown: truncate(prefix + commentsBlock, 18_000),
     }
   }
 
@@ -736,21 +903,23 @@ export async function runRedditResearch(opts: RedditSearchOptions): Promise<Redd
     for (const sub of subs.slice(0, 2)) {
       const res = await arcticGet('/comments/search', { subreddit: sub, body: cleanQ, after: commentAfter, limit: Math.min(25, limit * 2), sort: 'desc' }, opts.signal)
       if (!res.ok) unavailable = true
+      const removed = removedCommentKeys(res.data, sub)
       for (const raw of res.data) {
-        const body = cleanBody(raw?.body, 500)
-        const author = String(raw?.author ?? '')
+        if (!raw || typeof raw !== 'object') continue
+        const id = commentId(raw)
+        const linkId = commentThread(raw)
+        if (!id || !linkId || !commentInThread(raw, linkId, sub) ||
+          !commentInWindow(raw, {postId: linkId, now: nowSec, after: commentAfter}) ||
+          removed.has(linkId + '/' + id)) continue
+        const body = cleanBody(raw.body, 500)
+        const author = String(raw.author ?? '')
         if (!body || isBotAuthor(author)) continue
-        const permalinkId = archivePath(raw?.permalink)?.[2]
-        const linkId = String(raw?.link_id ?? permalinkId ?? '').toLowerCase().replace(/^t3_/, '')
-        if (!/^[a-z0-9]{5,10}$/.test(linkId) || !commentBelongs(raw, {postId: linkId, subreddit: sub, now: nowSec, after: afterEpoch})) continue
-        const score = Number(raw?.score) || 0
+        const score = Number(raw.score) || 0
         if (minScore !== undefined && score < minScore) continue
         const subName = sub
-        const commentId = String(raw?.id ?? '')
-        if (!/^[a-z0-9]+$/i.test(commentId)) continue
-        const permalink = raw.permalink ?? `/r/${subName}/comments/${linkId}/_/${commentId}/`
+        const permalink = commentPermalink(raw, linkId, id, sub)
         allComments.push({
-          id: String(raw?.id ?? ''),
+          id,
           author,
           score,
           createdUtc: Number(raw?.created_utc) || 0,
@@ -818,18 +987,15 @@ export async function runRedditResearch(opts: RedditSearchOptions): Promise<Redd
     .filter(word => /[a-z][A-Z]|[A-Za-z]\d|\d[A-Za-z]/.test(word))
     .map(word => new RegExp('\\b' + searchableText(word) + (/\d$/.test(word) ? '(?!\\d)' : '')))
   const allowsAlternative = /\b(?:o|or)\b/i.test(cleanQ)
-  const matchesIdentifiers = (p: RedditPost) => {
-    if (!wantsExperience || !identifiers.length) return true
-    const hay = searchableText(p.title + ' ' + p.selftext + ' ' + (p.flair ?? ''))
-    return allowsAlternative ? identifiers.some(id => id.test(hay)) : identifiers.every(id => id.test(hay))
-  }
+  const matchesIdentifiers = (text: string) => !wantsExperience || !identifiers.length ||
+    (allowsAlternative ? identifiers.some(id => id.test(text)) : identifiers.every(id => id.test(text)))
   const originsOf = (post: RedditPost, q: string) => (angleOrigins.get(q) ?? (q === translated ? [0] : [])).filter(i => {
     const named = namedScopes[i]
     return !named?.length || named.some(s => s.toLowerCase() === post.subreddit.toLowerCase())
   })
   const matchesAngle = (p: RedditPost, q: string) => q === translated ? containsTopicLabel(p, q) : matchesQuery(p, q)
   const matchesTopic = (p: RedditPost) => action !== 'search' || !cleanQ ||
-    (matchesIdentifiers(p) && angles.some(q => matchesAngle(p, q)))
+    (matchesIdentifiers(searchableText([p.title, p.selftext, p.flair].join(' '))) && angles.some(q => matchesAngle(p, q)))
   const inScope = (p: RedditPost) =>
     (action !== 'search' || !cleanQ || angles.some(q => matchesAngle(p, q) && originsOf(p, q).length > 0)) &&
     (!explicitSubs.length || explicitSubs.some(sub => sub.toLowerCase() === p.subreddit.toLowerCase())) &&
@@ -997,14 +1163,38 @@ export async function runRedditResearch(opts: RedditSearchOptions): Promise<Redd
   })
   const finalPosts = ranked.slice(0, limit)
 
-  // Path C: Optional comment enrichment on top threads
+  const subjects = angles.map(q => [...new Set(tokenize(q).filter(word => !opinionWords.has(word)))])
+    .filter(terms => terms.length > 0)
+  let reported = false
+  if (wantsExperience) {
+    for (const post of finalPosts) {
+      if (post.evidence !== 'archive') continue
+      const passage = queryPassage(post.selftext, subjects, true, matchesIdentifiers)
+      if (passage.reported) {
+        post.excerpt = passage.excerpt
+        reported = true
+      }
+    }
+  }
+  // Search passages in the returned tree, including replies to other participants.
   if (opts.includeComments && finalPosts.length) {
-    const toEnrich = finalPosts.filter((p) => (p.numComments ?? 0) > 0 || (p.score ?? 0) > 0).slice(0, Math.min(3, finalPosts.length))
-    for (const p of toEnrich) {
+    const candidates = finalPosts.filter(p => p.evidence === 'archive' && (p.numComments === undefined || p.numComments > 0))
+    for (const post of candidates.slice(0, 3)) {
       if (opts.signal?.aborted) break
-      const work = fetchRedditCommentTree(p.id, 30, opts.signal, p.subreddit, () => { archiveUnavailable = true })
+      let removed: ReadonlySet<string> | undefined
+      const work = fetchRedditCommentTree(post.id, 30, opts.signal, post.subreddit,
+        () => { archiveUnavailable = true }, opts.time ? afterEpoch : undefined, subjects.length > 0,
+        opts.onCommentBatch ? {withdrawn: opts.withdrawnIds, observed: keys => { removed = keys }} : undefined)
       const tree = opts.signal ? await withinBudget(work, opts.signal, []) : await work
-      if (tree.length) p.topComments = tree.slice(0, 3)
+      if (subjects.length) {
+        const selected = selectComments(tree, subjects, wantsExperience, matchesIdentifiers)
+        post.topComments = selected.map(entry => entry.comment)
+        if (!selected.length && !wantsExperience) post.topComments = tree.slice(0, 3)
+        reported ||= selected.some(entry => entry.reported)
+      } else if (tree.length) {
+        post.topComments = tree.slice(0, 3)
+      }
+      if (removed && !opts.signal?.aborted) opts.onCommentBatch?.(post, removed)
     }
   }
 
@@ -1044,13 +1234,18 @@ export async function runRedditResearch(opts: RedditSearchOptions): Promise<Redd
   else if (archiveUnavailable || opts.signal?.aborted) note = 'La consulta de Reddit quedó incompleta. Se muestran los datos recuperados.'
   else if (indexUnavailable) note = 'El índice externo no pudo completar la búsqueda de Reddit.'
   if (removalNote) note = [note, removalNote].filter(Boolean).join(' ')
+  if (wantsExperience && !reported) {
+    const detail = opts.includeComments ? '' : ' La búsqueda profunda puede revisar también los comentarios disponibles.'
+    note = [note, 'En los pasajes mostrados no se identificó con seguridad un relato de uso personal sobre el tema.' + detail].filter(Boolean).join(' ')
+  }
   const md = [headerParts.join(' · '), note, ...finalPosts.map((p) => formatPostLine(p, true))].join('\n')
   return {
     action,
     posts: finalPosts,
     comments: finalPosts.flatMap((p) => p.topComments ?? []),
     subreddits: [],
-    urls: finalPosts.map((p) => p.url),
+    urls: finalPosts.flatMap(post => [post.url, ...(post.topComments ?? []).flatMap(c =>
+      c.permalink ? ['https://www.reddit.com' + c.permalink] : [])]),
     sourcesUsed: [...new Set(finalPosts.map(p => records.get(p.id)!.source))],
     limited,
     ...(note ? {note} : {}),
