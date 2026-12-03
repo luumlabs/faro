@@ -216,9 +216,10 @@ const StretchBlock = memo(function StretchBlock({ stretch, conversationId, live,
 const SLIP_MS = 350
 /** What the Mac said of each source lately, in memory while the app is open (never stored). */
 const peeks = new Map<string, Promise<Peek | undefined>>()
+const sourceKey = (s: Source) => `${s.from ?? ''} ${s.url}`
 function peekFor(s: Source): Promise<Peek | undefined> {
   if (!s.from) return Promise.resolve(undefined)
-  const key = `${s.from} ${s.url}`
+  const key = sourceKey(s)
   let asked = peeks.get(key)
   if (!asked) {
     asked = api()
@@ -310,9 +311,9 @@ function SourceSheet({ s, peek, from, onClose }: { s: Source; peek?: Peek; from:
 export function Sources({ sources }: { sources: Source[] }) {
   const reader = useReader()
   const slipId = useId()
-  const [slip, setSlip] = useState<{ i: number; peek?: Peek; at: { left: number; top: number; bottom: number } } | null>(null)
+  const [slip, setSlip] = useState<{ i: number; key: string; peek?: Peek; at: { left: number; top: number; bottom: number } } | null>(null)
   const [sheet, setSheet] = useState<{ s: Source; peek?: Peek; from: HTMLElement } | null>(null)
-  const [busy, setBusy] = useState(-1)
+  const [busy, setBusy] = useState<string | null>(null)
   const wait = useRef(0)
   const by = useRef<string>('mouse')
   useEffect(() => () => clearTimeout(wait.current), [])
@@ -338,8 +339,9 @@ export function Sources({ sources }: { sources: Source[] }) {
     wait.current = window.setTimeout(() => {
       const r = el.getBoundingClientRect()
       const at = { left: r.left, top: r.top, bottom: r.bottom }
-      setSlip({ i, at })
-      void peekFor(s).then((peek) => peek && setSlip((now) => (now?.i === i ? { ...now, peek } : now)))
+      const key = sourceKey(s)
+      setSlip({ i, key, at })
+      void peekFor(s).then((peek) => peek && setSlip((now) => (now?.key === key ? { ...now, peek } : now)))
     }, SLIP_MS)
   }
   const open = async (i: number, el: HTMLElement) => {
@@ -353,22 +355,24 @@ export function Sources({ sources }: { sources: Source[] }) {
     // and opens it outside, as a card's.
     let peek: Peek | undefined
     if (finger) {
-      setBusy(i)
-      const settled = () => setBusy(-1)
+      setBusy(sourceKey(s))
+      const settled = () => setBusy(null)
       selected.addEventListener('abort', settled, { once: true })
       try {
         peek = await peekFor(s)
       } finally {
         selected.removeEventListener('abort', settled)
       }
-      if (selected.aborted || !document.contains(el)) return
+      if (selected.aborted) return
       settled()
+      if (!document.contains(el)) return
       if (peek && !peek.readable) return setSheet({ s, peek, from: el })
     }
     reader.open({ message: s.from, ref: -1, source: s.url, card: { url: s.url, site: s.site, title: peek?.title ?? s.title ?? s.site, ...articleDates(peek ?? {}), ...(peek?.minutes ? { minutes: peek.minutes } : {}) }, from: el })
   }
   const pointer = (e: ReactPointerEvent) => (by.current = e.pointerType || 'mouse')
-  const shown = slip ? sources[slip.i] : undefined
+  const atPointer = slip ? sources[slip.i] : undefined
+  const shown = atPointer && sourceKey(atPointer) === slip?.key ? atPointer : undefined
   // Above the source when there is room, else under it; never past the window's edges.
   const place = slip && {
     left: Math.max(12, Math.min(slip.at.left - 10, window.innerWidth - Math.min(320, window.innerWidth - 24) - 12)),
@@ -380,14 +384,15 @@ export function Sources({ sources }: { sources: Source[] }) {
       <ul className={sources.some(s => s.section) ? 'src-list src-sections' : 'src-list'}>
         {sources.map((s, i) => {
           const brand = brandOfAddress(s.url)
+          const key = sourceKey(s)
           return (
-            <li key={s.url}>
+            <li key={key}>
               <button
                 type="button"
                 className="src"
                 aria-label={t('articulos.fuenteN', { n: i + 1, site: s.section ? s.section + ' · ' + s.site : s.site })}
-                aria-describedby={slip?.i === i ? slipId : undefined}
-                aria-busy={busy === i || undefined}
+                aria-describedby={slip?.key === key && shown ? slipId : undefined}
+                aria-busy={busy === key || undefined}
                 onPointerDown={pointer}
                 onPointerEnter={(e) => {
                   pointer(e)

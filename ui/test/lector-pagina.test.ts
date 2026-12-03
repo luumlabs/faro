@@ -1,7 +1,7 @@
 import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { createElement, useRef, type ReactNode } from 'react'
+import { createElement, useRef, useState, type ReactNode } from 'react'
 import { keyAnswer } from '../src/components/approval-model.ts'
 import { MODAL_SELECTOR, typingIn } from '../src/components/permission-model.ts'
 import { FakeElement, FakeEvent, installDom, settle } from './support/dom.ts'
@@ -290,4 +290,32 @@ test('a failed source read retries the same URL without leaving the article', as
   assert.ok(!host.querySelector('[role="alert"]'))
   assert.equal(dom.document.activeElement, host.querySelector('.rd-title'))
   assert.deepEqual(paths, ['/api/reader/msg_retry_source/0', '/api/reader/msg_retry_source/0'])
+})
+
+
+test('a changed source list does not leave the replacement citation marked as loading', async (t) => {
+  const first = { url: 'https://slow.example/replaced', site: 'slow.example', from: 'msg_replaced' }
+  const next = { url: 'https://next.example/new', site: 'next.example', from: 'msg_new' }
+  let replace: (source: typeof first) => void
+  let complete: (v: unknown) => void
+  g.__readerGet = () => new Promise(resolve => { complete = resolve })
+  t.after(() => { delete g.__readerGet })
+  function Row() {
+    const [source, setSource] = useState(first)
+    replace = setSource
+    return createElement(Sources as never, { sources: [source] })
+  }
+  const { host } = await mount(t, createElement(Row))
+  const old = host.querySelector('.src')!
+  old.dispatchEvent(new FakeEvent('pointerdown', { bubbles: true, pointerType: 'touch' }))
+  old.dispatchEvent(new FakeEvent('click', { bubbles: true, detail: 1 }))
+  await settle()
+  assert.equal(old.getAttribute('aria-busy'), 'true')
+  flushSync(() => replace(next))
+  const replacement = host.querySelector('.src')!
+  assert.equal(replacement.getAttribute('aria-busy'), null)
+  complete!({ v: 1, ...first, readable: true })
+  await settle()
+  assert.equal(replacement.getAttribute('aria-busy'), null)
+  assert.ok(!host.querySelector('.rd-title'))
 })
