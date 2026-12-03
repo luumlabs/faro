@@ -1,0 +1,14 @@
+The Swift Programming Language (6.4)
+
+Copyright (c) 2014 - 2022 Apple Inc. and the Swift project authors.
+Licensed under Apache License v2.0 with Runtime Library Exception; the complete
+upstream license accompanies this notice in LICENSE.txt.
+
+Source: https://github.com/swiftlang/swift-book/tree/0e8aa8c0fb7651714aaafa2c63a974d25244133e
+Upstream tag: swift-6.4-fcs.
+Published edition: https://docs.swift.org/6.4/documentation/the-swift-programming-language
+
+Faro selected chapters and introductory sections for offline retrieval, omitted
+code listings and illustrative records, converted DocC markup to plain text,
+and shortened the included passages. Chapter titles and section anchors come
+from the upstream edition. These changes were made by Faro.

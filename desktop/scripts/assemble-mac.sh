@@ -274,6 +274,7 @@ cp -R "$ROOT/server/mcp/proton/dist" "$RES/server/mcp/proton/"
 # has no text.
 cp "$ROOT/LICENSE.md" "$ROOT/NOTICE.md" "$ROOT/TRADEMARKS.md" "$ROOT/THIRD_PARTY_NOTICES.md" "$RES/"
 LICENSES=(--out "$RES/THIRD_PARTY_LICENSES.md" --texts "$ROOT/server/licenses/packages.json"
+  --dir "The Swift Programming Language|6.4|Apache-2.0 with Swift Runtime Library Exception|$ROOT/server/licenses/swift-book"
   --meta "$ROOT/server:build/meta-server.json" --meta "$ROOT/server:build/meta-proton.json"
   --copied "$RES/server/node_modules" --go "$RES/bin/faro-tsnet")
 for meta in main preload remote-pointer-preload browser-storage-preload pass-preload; do LICENSES+=(--meta "$ROOT/desktop:dist/meta-$meta.json"); done

@@ -25,8 +25,10 @@
     you change the agent or its model, when a turn ends, when your providers or caps change or the connection to your base
     comes back, never on a timer, and at most once in about 90 seconds unless you press refresh in the lamp's sheet; if it
     fails, nothing is shown. The other providers' balances come with the answers you already asked for, or Faro adds up what it spent itself;
-  - web searches: through Venice's search when you have connected Venice, otherwise through DuckDuckGo (always
-    DuckDuckGo for incognito chats and for agents on a model on your Mac);
+  - In ordinary chats, the configured search providers and the public indexes Faro selects for the topic can receive the search terms.
+    In incognito chats and with a local model, Faro sends those terms only to DuckDuckGo when it needs a search engine.
+    A local model can also consult selected sections of the Swift 6.4 manual on the Mac. When they cover the question, the search works offline.
+    When Faro opens an external source, its publisher receives the requested URL.
   - your memories (to index them) and memory searches, through Venice or OpenAI **only when that is your main agent's
     own provider** (never through another provider you did not choose for Faro, never for incognito chats, and never
     when you use a model on your Mac or turn on *Search by meaning on this Mac*);

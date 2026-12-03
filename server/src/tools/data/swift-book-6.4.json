@@ -1,0 +1,596 @@
+{
+  "edition": "6.4",
+  "revision": "0e8aa8c0fb7651714aaafa2c63a974d25244133e",
+  "base": "https://docs.swift.org/6.4/documentation/the-swift-programming-language",
+  "chapters": [
+    {
+      "slug": "concurrency",
+      "title": "Concurrency",
+      "sections": [
+        {
+          "heading": "Defining and Calling Asynchronous Functions",
+          "anchor": "Defining-and-Calling-Asynchronous-Functions",
+          "text": "An asynchronous function or asynchronous method is a special kind of function or method that can be suspended while it’s partway through execution. This is in contrast to ordinary, synchronous functions and methods, which either run to completion, throw an error, or never return. An asynchronous function or method still does one of those three things, but it can also pause in the middle when it’s waiting for something. Inside the body of an asynchronous function or method, you mark each of these places where execution can be suspended.\n\nTo indicate that a function or method is asynchronous, you write the async keyword in its declaration after its parameters, similar to how you use throws to mark a throwing function. If the function or method returns a value, you write async before the return arrow (->). For example, here’s how you might fetch the names of photos in a gallery:\n\nFor a function or method that’s both asynchronous and throwing, you write async before throws.\n\nWhen calling an asynchronous method, execution suspends until that method returns. You write await in front of the call to mark the possible suspension point. This is like writing try when calling a throwing function, to mark the possible change to the program’s flow if there’s an error. Inside an asynchronous method, the flow of execution can be suspended only when you call another asynchronous method — suspension is never implicit or preemptive — which means every possible suspension point is marked with await. Marking all of the possible suspension points in your code helps make concurrent code easier to read and understand."
+        },
+        {
+          "heading": "Asynchronous Sequences",
+          "anchor": "Asynchronous-Sequences",
+          "text": "The listPhotos(inGallery:) function in the previous section asynchronously returns the whole array at once, after all of the array’s elements are ready. Another approach is to wait for one element of the collection at a time using an asynchronous sequence. Here’s what iterating over an asynchronous sequence looks like:\n\nInstead of using an ordinary for-in loop, the example above writes for with await after it. Like when you call an asynchronous function or method, writing await indicates a possible suspension point. A for-await-in loop potentially suspends execution at the beginning of each iteration, when it’s waiting for the next element to be available.\n\nIn the same way that you can use your own types in a for-in loop by adding conformance to the Sequence protocol, you can use your own types in a for-await-in loop by adding conformance to the AsyncSequence protocol."
+        },
+        {
+          "heading": "Calling Asynchronous Functions in Parallel",
+          "anchor": "Calling-Asynchronous-Functions-in-Parallel",
+          "text": "Calling an asynchronous function with await runs only one piece of code at a time. While the asynchronous code is running, the caller waits for that code to finish before moving on to run the next line of code. For example, to fetch the first three photos from a gallery, you could await three calls to the downloadPhoto(named:) function as follows:\n\nThis approach has an important drawback: Although the download is asynchronous and lets other work happen while it progresses, only one call to downloadPhoto(named:) runs at a time. Each photo downloads completely before the next one starts downloading. However, there’s no need for these operations to wait — each photo can download independently, or even at the same time.\n\nTo call an asynchronous function and let it run in parallel with code around it, write async in front of let when you define a constant, and then write await each time you use the constant.\n\nIn this example, all three calls to downloadPhoto(named:) start without waiting for the previous one to complete. If there are enough system resources available, they can run at the same time. None of these function calls are marked with await because the code doesn’t suspend to wait for the function’s result. Instead, execution continues until the line where photos is defined — at that point, the program needs the results from these asynchronous calls, so you write await to pause execution until all three photos finish downloading."
+        },
+        {
+          "heading": "Tasks and Task Groups",
+          "anchor": "Tasks-and-Task-Groups",
+          "text": "A task is a unit of work that can be run asynchronously as part of your program. All asynchronous code runs as part of some task. A task itself does only one thing at a time, but when you create multiple tasks, Swift can schedule them to run simultaneously.\n\nThe async-let syntax described in the previous section implicitly creates a child task — this syntax works well when you already know what tasks your program needs to run. You can also create a task group (an instance of TaskGroup) and explicitly add child tasks to that group, which gives you more control over priority and cancellation, and lets you create a dynamic number of tasks.\n\nTasks are arranged in a hierarchy. Each task in a given task group has the same parent task, and each task can have child tasks. Because of the explicit relationship between tasks and task groups, this approach is called structured concurrency. The explicit parent-child relationship between tasks has several advantages:\n\nIn a parent task, you can’t forget to wait for its child tasks to complete."
+        },
+        {
+          "heading": "Task Cancellation",
+          "anchor": "Task-Cancellation",
+          "text": "Swift concurrency uses a cooperative cancellation model. Each task checks whether it has been canceled at the appropriate points in its execution, and responds to cancellation appropriately. Depending on what work the task is doing, responding to cancellation usually means one of the following:\n\nThrowing an error like CancellationError\n\nReturning nil or an empty collection\n\nReturning the partially completed work"
+        },
+        {
+          "heading": "Unstructured Concurrency",
+          "anchor": "Unstructured-Concurrency",
+          "text": "In addition to the structured approaches to concurrency described in the previous sections, Swift also supports unstructured concurrency. Unlike tasks that are part of a task group, an unstructured task doesn’t have a parent task. You have complete flexibility to manage unstructured tasks in whatever way your program needs, but you’re also completely responsible for their correctness.\n\nTo create an unstructured task that runs similarly to the surrounding code, call the Task.init(name:priority:operation:) initializer. The new task defaults to running with the same actor isolation, priority, and task-local state as the current task. To create an unstructured task that’s more independent from the surrounding code, known more specifically as a detached task, call the Task.detached(name:priority:operation:) static method. The new task defaults to running without any actor isolation and doesn’t inherit the current task’s priority or task-local state. Both of these operations return a task that you can interact with — for example, to wait for its result or to cancel it.\n\nFor more information about managing detached tasks, see Task."
+        },
+        {
+          "heading": "Isolation",
+          "anchor": "Isolation",
+          "text": "The previous sections discuss approaches for splitting up concurrent work. That work can involve changing shared data, such as an app’s UI. If different parts of your code can modify the same data at the same time, that risks creating a data race. Swift protects you from data races in your code: Whenever you read or modify a piece of data, Swift ensures that no other code is modifying it concurrently. This guarantee is called data isolation. There are three main ways to isolate data:\n\nImmutable data is always isolated. Because you can’t modify a constant, there’s no risk of other code modifying a constant at the same time you’re reading it.\n\nData that’s referenced by only the current task is always isolated. A local variable is safe to read and write because no code outside the task has a reference to that memory, so no other code can modify that data. In addition, if you capture the variable in a closure, Swift ensures that the closure isn’t used concurrently.\n\nData that’s protected by an actor is isolated if the code accessing that data is also isolated to the actor. If the current function is isolated to an actor, it’s safe to read and write data that’s protected by that actor because any other code that’s isolated to that same actor must wait its turn before running."
+        },
+        {
+          "heading": "The Main Actor",
+          "anchor": "The-Main-Actor",
+          "text": "An actor is an object that protects access to mutable data by forcing code to take turns accessing that data. The most important actor in many programs is the main actor. In an app, the main actor protects all of the data that’s used to show the UI. The main actor takes turns rendering the UI, handling UI events, and running code that you write that needs to query or update the UI.\n\nBefore you start using concurrency in your code, everything runs on the main actor. As you identify long-running or resource-intensive code, you can move this work off the main actor in a way that’s still safe and correct.\n\nThe main actor is closely related to the main thread, but they’re not the same thing. The main actor has private mutable state, and the main thread serializes access to that state. When you run code on the main actor, Swift executes that code on the main thread. Because of this connection, you might see these two terms used interchangeably. Your code interacts with the main actor; the main thread is a lower-level implementation detail.\n\nThere are several ways to run work on the main actor. To ensure a function always runs on the main actor, mark it with the @MainActor attribute:"
+        },
+        {
+          "heading": "Actors",
+          "anchor": "Actors",
+          "text": "Swift provides the main actor for you — you can also define your own actors. Actors let you safely share information between concurrent code.\n\nLike classes, actors are reference types, so the comparison of value types and reference types in Classes Are Reference Types applies to actors as well as classes. Unlike classes, actors allow only one task to access their mutable state at a time, which makes it safe for code in multiple tasks to interact with the same instance of an actor. For example, here’s an actor that records temperatures:\n\nYou introduce an actor with the actor keyword, followed by its definition in a pair of braces. The TemperatureLogger actor has properties that other code outside the actor can access, and restricts the max property so only code inside the actor can update the maximum value.\n\nYou create an instance of an actor using the same initializer syntax as structures and classes. When you access a property or method of an actor, you use await to mark the potential suspension point. For example:"
+        },
+        {
+          "heading": "Global Actors",
+          "anchor": "Global-Actors",
+          "text": "The main actor is a global singleton instance of the MainActor type. An actor can normally have multiple instances, each of which provides independent isolation. This is why you declare all of an actor’s isolated data as instance properties of that actor. However, because MainActor is a singleton — there is only ever a single instance of this type — the type alone is sufficient to identify the actor, allowing you to mark main-actor isolation using just an attribute. This approach gives you more flexibility to organize your code in the way that works best for you.\n\nYou can define your own singleton global actors using the @globalActor attribute, as described in globalActor."
+        },
+        {
+          "heading": "Sendable Types",
+          "anchor": "Sendable-Types",
+          "text": "Tasks and actors let you divide a program into pieces that can safely run concurrently. Inside of a task or an instance of an actor, the part of a program that contains mutable state, like variables and properties, is called a concurrency domain. Some kinds of data can’t be shared between concurrency domains, because that data contains mutable state, but it doesn’t protect against overlapping access.\n\nA type that can be shared from one concurrency domain to another is known as a sendable type. For example, it can be passed as an argument when calling an actor method or be returned as the result of a task. The examples earlier in this chapter didn’t discuss sendability because those examples use simple value types that are always safe to share for the data being passed between concurrency domains. In contrast, some types aren’t safe to pass across concurrency domains. For example, a class that contains mutable properties and doesn’t serialize access to those properties can produce unpredictable and incorrect results when you pass instances of that class between different tasks.\n\nYou mark a type as being sendable by declaring conformance to the Sendable protocol. That protocol doesn’t have any code requirements, but it does have semantic requirements that Swift enforces. In general, there are three ways for a type to be sendable:\n\nThe type is a value type, and its mutable state is made up of other sendable data — for example, a structure with stored properties that are sendable or an enumeration with associated values that are sendable."
+        }
+      ]
+    },
+    {
+      "slug": "generics",
+      "title": "Generics",
+      "sections": [
+        {
+          "heading": "The Problem that Generics Solve",
+          "anchor": "The-Problem-that-Generics-Solve",
+          "text": "Here’s a standard, nongeneric function called swapTwoInts(_:_:), which swaps two Int values:\n\nThis function makes use of in-out parameters to swap the values of a and b, as described in In-Out Parameters.\n\nThe swapTwoInts(_:_:) function swaps the original value of b into a, and the original value of a into b. You can call this function to swap the values in two Int variables:\n\nThe swapTwoInts(_:_:) function is useful, but it can only be used with Int values. If you want to swap two String values, or two Double values, you have to write more functions, such as the swapTwoStrings(_:_:) and swapTwoDoubles(_:_:) functions shown below:"
+        },
+        {
+          "heading": "Generic Functions",
+          "anchor": "Generic-Functions",
+          "text": "Generic functions can work with any type. Here’s a generic version of the swapTwoInts(_:_:) function from above, called swapTwoValues(_:_:):\n\nThe body of the swapTwoValues(_:_:) function is identical to the body of the swapTwoInts(_:_:) function. However, the first line of swapTwoValues(_:_:) is slightly different from swapTwoInts(_:_:). Here’s how the first lines compare:\n\nThe generic version of the function uses a placeholder type name (called T, in this case) instead of an actual type name (such as Int, String, or Double). The placeholder type name doesn’t say anything about what T must be, but it does say that both a and b must be of the same type T, whatever T represents. The actual type to use in place of T is determined each time the swapTwoValues(_:_:) function is called.\n\nThe other difference between a generic function and a nongeneric function is that the generic function’s name (swapTwoValues(_:_:)) is followed by the placeholder type name (T) inside angle brackets (<T>). The brackets tell Swift that T is a placeholder type name within the swapTwoValues(_:_:) function definition. Because T is a placeholder, Swift doesn’t look for an actual type called T."
+        },
+        {
+          "heading": "Type Parameters",
+          "anchor": "Type-Parameters",
+          "text": "In the swapTwoValues(_:_:) example above, the placeholder type T is an example of a type parameter. Type parameters specify and name a placeholder type, and are written immediately after the function’s name, between a pair of matching angle brackets (such as <T>).\n\nOnce you specify a type parameter, you can use it to define the type of a function’s parameters (such as the a and b parameters of the swapTwoValues(_:_:) function), or as the function’s return type, or as a type annotation within the body of the function. In each case, the type parameter is replaced with an actual type whenever the function is called. (In the swapTwoValues(_:_:) example above, T was replaced with Int the first time the function was called, and was replaced with String the second time it was called.)\n\nYou can provide more than one type parameter by writing multiple type parameter names within the angle brackets, separated by commas."
+        },
+        {
+          "heading": "Naming Type Parameters",
+          "anchor": "Naming-Type-Parameters",
+          "text": "In most cases, type parameters have descriptive names, such as Key and Value in Dictionary<Key, Value> and Element in Array<Element>, which tells the reader about the relationship between the type parameter and the generic type or function it’s used in. However, when there isn’t a meaningful relationship between them, it’s traditional to name them using single letters such as T, U, and V, such as T in the swapTwoValues(_:_:) function above.\n\nUse upper camel case names for type parameters, like T and MyTypeParameter, to indicate that they’re a placeholder for a type, not a value.\n\nIf you don’t need to name a type parameter and its generic type constraints are simple, there’s an alternate, lightweight syntax you can use instead, as described in Opaque Parameter Types."
+        },
+        {
+          "heading": "Generic Types",
+          "anchor": "Generic-Types",
+          "text": "In addition to generic functions, Swift enables you to define your own generic types. These are custom classes, structures, and enumerations that can work with any type, in a similar way to Array and Dictionary.\n\nThis section shows you how to write a generic collection type called Stack. A stack is an ordered set of values, similar to an array, but with a more restricted set of operations than Swift’s Array type. An array allows new items to be inserted and removed at any location in the array. A stack, however, allows new items to be appended only to the end of the collection (known as pushing a new value on to the stack). Similarly, a stack allows items to be removed only from the end of the collection (known as popping a value off the stack).\n\nThe concept of a stack is used by the UINavigationController class to model the view controllers in its navigation hierarchy. You call the UINavigationController class pushViewController(_:animated:) method to add (or push) a view controller on to the navigation stack, and its popViewControllerAnimated(_:) method to remove (or pop) a view controller from the navigation stack. A stack is a useful collection model whenever you need a strict “last in, first out” approach to managing a collection.\n\nThe illustration below shows the push and pop behavior for a stack:"
+        },
+        {
+          "heading": "Extending a Generic Type",
+          "anchor": "Extending-a-Generic-Type",
+          "text": "When you extend a generic type, you don’t provide a type parameter list as part of the extension’s definition. Instead, the type parameter list from the original type definition is available within the body of the extension, and the original type parameter names are used to refer to the type parameters from the original definition.\n\nThe following example extends the generic Stack type to add a read-only computed property called topItem, which returns the top item on the stack without popping it from the stack:\n\nThe topItem property returns an optional value of type Element. If the stack is empty, topItem returns nil; if the stack isn’t empty, topItem returns the final item in the items array.\n\nNote that this extension doesn’t define a type parameter list. Instead, the Stack type’s existing type parameter name, Element, is used within the extension to indicate the optional type of the topItem computed property."
+        },
+        {
+          "heading": "Type Constraints",
+          "anchor": "Type-Constraints",
+          "text": "The swapTwoValues(_:_:) function and the Stack type can work with any type. However, it’s sometimes useful to enforce certain type constraints on the types that can be used with generic functions and generic types. Type constraints specify that a type parameter must inherit from a specific class, or conform to a particular protocol or protocol composition.\n\nFor example, Swift’s Dictionary type places a limitation on the types that can be used as keys for a dictionary. As described in Dictionaries, the type of a dictionary’s keys must be hashable. That is, it must provide a way to make itself uniquely representable. Dictionary needs its keys to be hashable so that it can check whether it already contains a value for a particular key. Without this requirement, Dictionary couldn’t tell whether it should insert or replace a value for a particular key, nor would it be able to find a value for a given key that’s already in the dictionary.\n\nThis requirement is enforced by a type constraint on the key type for Dictionary, which specifies that the key type must conform to the Hashable protocol, a special protocol defined in the Swift standard library. All of Swift’s basic types (such as String, Int, Double, and Bool) are hashable by default. For information about making your own custom types conform to the Hashable protocol, see Conforming to the Hashable Protocol.\n\nYou can define your own type constraints when creating custom generic types, and these constraints provide much of the power of generic programming. Abstract concepts like Hashable characterize types in terms of their conceptual characteristics, rather than their concrete type."
+        },
+        {
+          "heading": "Type Constraint Syntax",
+          "anchor": "Type-Constraint-Syntax",
+          "text": "You write type constraints by placing a single class or protocol constraint after a type parameter’s name, separated by a colon, as part of the type parameter list. The basic syntax for type constraints on a generic function is shown below (although the syntax is the same for generic types):\n\nThe hypothetical function above has two type parameters. The first type parameter, T, has a type constraint that requires T to be a subclass of SomeClass. The second type parameter, U, has a type constraint that requires U to conform to the protocol SomeProtocol."
+        },
+        {
+          "heading": "Type Constraints in Action",
+          "anchor": "Type-Constraints-in-Action",
+          "text": "Here’s a nongeneric function called findIndex(ofString:in:), which is given a String value to find and an array of String values within which to find it. The findIndex(ofString:in:) function returns an optional Int value, which will be the index of the first matching string in the array if it’s found, or nil if the string can’t be found:\n\nThe findIndex(ofString:in:) function can be used to find a string value in an array of strings:\n\nThe principle of finding the index of a value in an array isn’t useful only for strings, however. You can write the same functionality as a generic function by replacing any mention of strings with values of some type T instead.\n\nHere’s how you might expect a generic version of findIndex(ofString:in:), called findIndex(of:in:), to be written. Note that the return type of this function is still Int?, because the function returns an optional index number, not an optional value from the array. Be warned, though — this function doesn’t compile, for reasons explained after the example:"
+        },
+        {
+          "heading": "Associated Types",
+          "anchor": "Associated-Types",
+          "text": "When defining a protocol, it’s sometimes useful to declare one or more associated types as part of the protocol’s definition. An associated type gives a placeholder name to a type that’s used as part of the protocol. The actual type to use for that associated type isn’t specified until the protocol is adopted. Associated types are specified with the associatedtype keyword."
+        },
+        {
+          "heading": "Associated Types in Action",
+          "anchor": "Associated-Types-in-Action",
+          "text": "Here’s an example of a protocol called Container, which declares an associated type called Item:\n\nThe Container protocol defines three required capabilities that any container must provide:\n\nIt must be possible to add a new item to the container with an append(_:) method.\n\nIt must be possible to access a count of the items in the container through a count property that returns an Int value."
+        },
+        {
+          "heading": "Extending an Existing Type to Specify an Associated Type",
+          "anchor": "Extending-an-Existing-Type-to-Specify-an-Associated-Type",
+          "text": "You can extend an existing type to add conformance to a protocol, as described in Adding Protocol Conformance with an Extension. This includes a protocol with an associated type.\n\nSwift’s Array type already provides an append(_:) method, a count property, and a subscript with an Int index to retrieve its elements. These three capabilities match the requirements of the Container protocol. This means that you can extend Array to conform to the Container protocol simply by declaring that Array adopts the protocol. You do this with an empty extension, as described in Declaring Protocol Adoption with an Extension:\n\nArray’s existing append(_:) method and subscript enable Swift to infer the appropriate type to use for Item, just as for the generic Stack type above. After defining this extension, you can use any Array as a Container."
+        },
+        {
+          "heading": "Adding Constraints to an Associated Type",
+          "anchor": "Adding-Constraints-to-an-Associated-Type",
+          "text": "You can add type constraints to an associated type in a protocol to require that conforming types satisfy those constraints. For example, the following code defines a version of Container that requires the items in the container to be equatable.\n\nTo conform to this version of Container, the container’s Item type has to conform to the Equatable protocol."
+        },
+        {
+          "heading": "Using a Protocol in Its Associated Type’s Constraints",
+          "anchor": "Using-a-Protocol-in-Its-Associated-Types-Constraints",
+          "text": "A protocol can appear as part of its own requirements. For example, here’s a protocol that refines the Container protocol, adding the requirement of a suffix(_:) method. The suffix(_:) method returns a given number of elements from the end of the container, storing them in an instance of the Suffix type.\n\nIn this protocol, Suffix is an associated type, like the Item type in the Container example above. Suffix has two constraints: It must conform to the SuffixableContainer protocol (the protocol currently being defined), and its Item type must be the same as the container’s Item type. The constraint on Item is a generic where clause, which is discussed in Associated Types with a Generic Where Clause below.\n\nHere’s an extension of the Stack type from Generic Types above that adds conformance to the SuffixableContainer protocol:\n\nIn the example above, the Suffix associated type for Stack is also Stack, so the suffix operation on Stack returns another Stack. Alternatively, a type that conforms to SuffixableContainer can have a Suffix type that’s different from itself — meaning the suffix operation can return a different type. For example, here’s an extension to the nongeneric IntStack type that adds SuffixableContainer conformance, using Stack<Int> as its suffix type instead of IntStack:"
+        },
+        {
+          "heading": "Generic Where Clauses",
+          "anchor": "Generic-Where-Clauses",
+          "text": "Type constraints, as described in Type Constraints, enable you to define requirements on the type parameters associated with a generic function, subscript, or type.\n\nIt can also be useful to define requirements for associated types. You do this by defining a generic where clause. A generic where clause enables you to require that an associated type must conform to a certain protocol, or that certain type parameters and associated types must be the same. A generic where clause starts with the where keyword, followed by constraints for associated types or equality relationships between types and associated types. You write a generic where clause right before the opening curly brace of a type or function’s body.\n\nThe example below defines a generic function called allItemsMatch, which checks to see if two Container instances contain the same items in the same order. The function returns a Boolean value of true if all items match and a value of false if they don’t.\n\nThe two containers to be checked don’t have to be the same type of container (although they can be), but they do have to hold the same type of items. This requirement is expressed through a combination of type constraints and a generic where clause:"
+        },
+        {
+          "heading": "Extensions with a Generic Where Clause",
+          "anchor": "Extensions-with-a-Generic-Where-Clause",
+          "text": "You can also use a generic where clause as part of an extension. The example below extends the generic Stack structure from the previous examples to add an isTop(_:) method.\n\nThis new isTop(_:) method first checks that the stack isn’t empty, and then compares the given item against the stack’s topmost item. If you tried to do this without a generic where clause, you would have a problem: The implementation of isTop(_:) uses the == operator, but the definition of Stack doesn’t require its items to be equatable, so using the == operator results in a compile-time error. Using a generic where clause lets you add a new requirement to the extension, so that the extension adds the isTop(_:) method only when the items in the stack are equatable.\n\nHere’s how the isTop(_:) method looks in action:\n\nIf you try to call the isTop(_:) method on a stack whose elements aren’t equatable, you’ll get a compile-time error."
+        },
+        {
+          "heading": "Contextual Where Clauses",
+          "anchor": "Contextual-Where-Clauses",
+          "text": "You can write a generic where clause as part of a declaration that doesn’t have its own generic type constraints, when you’re already working in the context of generic types. For example, you can write a generic where clause on a subscript of a generic type or on a method in an extension to a generic type. The Container structure is generic, and the where clauses in the example below specify what type constraints have to be satisfied to make these new methods available on a container.\n\nThis example adds an average() method to Container when the items are integers, and it adds an endsWith(_:) method when the items are equatable. Both functions include a generic where clause that adds type constraints to the generic Item type parameter from the original declaration of Container.\n\nIf you want to write this code without using contextual where clauses, you write two extensions, one for each generic where clause. The example above and the example below have the same behavior.\n\nIn the version of this example that uses contextual where clauses, the implementation of average() and endsWith(_:) are both in the same extension because each method’s generic where clause states the requirements that need to be satisfied to make that method available. Moving those requirements to the extensions’ generic where clauses makes the methods available in the same situations, but requires one extension per requirement."
+        },
+        {
+          "heading": "Associated Types with a Generic Where Clause",
+          "anchor": "Associated-Types-with-a-Generic-Where-Clause",
+          "text": "You can include a generic where clause on an associated type. For example, suppose you want to make a version of Container that includes an iterator, like what the Sequence protocol uses in the Swift standard library. Here’s how you write that:\n\nThe generic where clause on Iterator requires that the iterator must traverse over elements of the same item type as the container’s items, regardless of the iterator’s type. The makeIterator() function provides access to a container’s iterator.\n\nFor a protocol that inherits from another protocol, you add a constraint to an inherited associated type by including the generic where clause in the protocol declaration. For example, the following code declares a ComparableContainer protocol that requires Item to conform to Comparable:"
+        },
+        {
+          "heading": "Generic Subscripts",
+          "anchor": "Generic-Subscripts",
+          "text": "Subscripts can be generic, and they can include generic where clauses. You write the placeholder type name inside angle brackets after subscript, and you write a generic where clause right before the opening curly brace of the subscript’s body. For example:\n\nThis extension to the Container protocol adds a subscript that takes a sequence of indices and returns an array containing the items at each given index. This generic subscript is constrained as follows:\n\nThe generic parameter Indices in angle brackets has to be a type that conforms to the Sequence protocol from the Swift standard library.\n\nThe subscript takes a single parameter, indices, which is an instance of that Indices type."
+        },
+        {
+          "heading": "Implicit Constraints",
+          "anchor": "Implicit-Constraints",
+          "text": "In addition to constraints you write explicitly, many places in your generic code also implicitly require conformance to some very common protocols like Copyable.\n\nThese generic constraints that you don’t have to write are known as implicit constraints. For example, both of the following function declarations require MyType to be copyable:\n\nIn the code above, the first declaration has an implicit constraint, and the second version lists the conformance explicitly. In most code, types also implicitly conform to these common protocols. For more information, see Implicit Conformance to a Protocol.\n\nBecause most types in Swift conform to these protocols, writing them almost everywhere would be repetitive. Instead, by marking only the exceptions, you call out the places that omit a common constraint. To suppress an implicit constraint, write the protocol name with a tilde (~) in front of it. You can read ~Copyable as “maybe copyable” — this suppressed constraint allows both copyable and noncopyable types in this position. Note that ~Copyable doesn’t require the type to be noncopyable. For example:"
+        }
+      ]
+    },
+    {
+      "slug": "protocols",
+      "title": "Protocols",
+      "sections": [
+        {
+          "heading": "Protocol Syntax",
+          "anchor": "Protocol-Syntax",
+          "text": "You define protocols in a very similar way to classes, structures, and enumerations:\n\nCustom types state that they adopt a particular protocol by placing the protocol’s name after the type’s name, separated by a colon, as part of their definition. Multiple protocols can be listed, and are separated by commas:\n\nIf a class has a superclass, list the superclass name before any protocols it adopts, followed by a comma:\n\nBecause protocols are types, begin their names with a capital letter (such as FullyNamed and RandomNumberGenerator) to match the names of other types in Swift (such as Int, String, and Double)."
+        },
+        {
+          "heading": "Property Requirements",
+          "anchor": "Property-Requirements",
+          "text": "A protocol can require any conforming type to provide an instance property or type property with a particular name and type. The protocol doesn’t specify whether the property should be a stored property or a computed property — it only specifies the required property name and type. The protocol also specifies whether each property must be gettable or gettable and settable.\n\nIf a protocol requires a property to be gettable and settable, that property requirement can’t be fulfilled by a constant stored property or a read-only computed property. If the protocol only requires a property to be gettable, the requirement can be satisfied by any kind of property, and it’s valid for the property to be also settable if this is useful for your own code.\n\nProperty requirements are always declared as variable properties, prefixed with the var keyword. Gettable and settable properties are indicated by writing { get set } after their type declaration, and gettable properties are indicated by writing { get }.\n\nAlways prefix type property requirements with the static keyword when you define them in a protocol. This rule pertains even though type property requirements can be prefixed with the class or static keyword when implemented by a class:"
+        },
+        {
+          "heading": "Method Requirements",
+          "anchor": "Method-Requirements",
+          "text": "Protocols can require specific instance methods and type methods to be implemented by conforming types. These methods are written as part of the protocol’s definition in exactly the same way as for normal instance and type methods, but without curly braces or a method body. Variadic parameters are allowed, subject to the same rules as for normal methods. Default values, however, can’t be specified for method parameters within a protocol’s definition.\n\nAs with type property requirements, you always prefix type method requirements with the static keyword when they’re defined in a protocol. This is true even though type method requirements are prefixed with the class or static keyword when implemented by a class:\n\nThe following example defines a protocol with a single instance method requirement:\n\nThis protocol, RandomNumberGenerator, requires any conforming type to have an instance method called random, which returns a Double value whenever it’s called. Although it’s not specified as part of the protocol, it’s assumed that this value will be a number from 0.0 up to (but not including) 1.0."
+        },
+        {
+          "heading": "Mutating Method Requirements",
+          "anchor": "Mutating-Method-Requirements",
+          "text": "It’s sometimes necessary for a method to modify (or mutate) the instance it belongs to. For instance methods on value types (that is, structures and enumerations) you place the mutating keyword before a method’s func keyword to indicate that the method is allowed to modify the instance it belongs to and any properties of that instance. This process is described in Modifying Value Types from Within Instance Methods.\n\nIf you define a protocol instance method requirement that’s intended to mutate instances of any type that adopts the protocol, mark the method with the mutating keyword as part of the protocol’s definition. This enables structures and enumerations to adopt the protocol and satisfy that method requirement.\n\nIf you mark a protocol instance method requirement as mutating, you don’t need to write the mutating keyword when writing an implementation of that method for a class. The mutating keyword is only used by structures and enumerations.\n\nThe example below defines a protocol called Togglable, which defines a single instance method requirement called toggle. As its name suggests, the toggle() method is intended to toggle or invert the state of any conforming type, typically by modifying a property of that type."
+        },
+        {
+          "heading": "Initializer Requirements",
+          "anchor": "Initializer-Requirements",
+          "text": "Protocols can require specific initializers to be implemented by conforming types. You write these initializers as part of the protocol’s definition in exactly the same way as for normal initializers, but without curly braces or an initializer body:"
+        },
+        {
+          "heading": "Class Implementations of Protocol Initializer Requirements",
+          "anchor": "Class-Implementations-of-Protocol-Initializer-Requirements",
+          "text": "You can implement a protocol initializer requirement on a conforming class as either a designated initializer or a convenience initializer. In both cases, you must mark the initializer implementation with the required modifier:\n\nThe use of the required modifier ensures that you provide an explicit or inherited implementation of the initializer requirement on all subclasses of the conforming class, such that they also conform to the protocol.\n\nFor more information on required initializers, see Required Initializers.\n\nYou don’t need to mark protocol initializer implementations with the required modifier on classes that are marked with the final modifier, because final classes can’t be subclassed. For more about the final modifier, see Preventing Overrides."
+        },
+        {
+          "heading": "Failable Initializer Requirements",
+          "anchor": "Failable-Initializer-Requirements",
+          "text": "Protocols can define failable initializer requirements for conforming types, as defined in Failable Initializers.\n\nA failable initializer requirement can be satisfied by a failable or nonfailable initializer on a conforming type. A nonfailable initializer requirement can be satisfied by a nonfailable initializer or an implicitly unwrapped failable initializer."
+        },
+        {
+          "heading": "Protocols that Have Only Semantic Requirements",
+          "anchor": "Protocols-that-Have-Only-Semantic-Requirements",
+          "text": "All of the example protocols above require some methods or properties, but a protocol declaration doesn’t have to include any requirements. You can also use a protocol to describe semantic requirements — that is, requirements about how values of those types behave and about operations that they support.\n\nThe Swift standard library defines several protocols that don’t have any required methods or properties:\n\nSendable for values that can be shared across concurrency domains, as discussed in Sendable Types.\n\nCopyable for values that Swift can copy when you pass them to a function, as discussed in Borrowing and Consuming Parameters."
+        },
+        {
+          "heading": "Protocols as Types",
+          "anchor": "Protocols-as-Types",
+          "text": "Protocols don’t actually implement any functionality themselves. Regardless, you can use a protocol as a type in your code.\n\nThe most common way to use a protocol as a type is to use a protocol as a generic constraint. Code with generic constraints can work with any type that conforms to the protocol, and the specific type is chosen by the code that uses the API. For example, when you call a function that takes an argument and that argument’s type is generic, the caller chooses the type.\n\nCode with an opaque type works with some type that conforms to the protocol. The underlying type is known at compile time, and the API implementation chooses that type, but that type’s identity is hidden from clients of the API. Using an opaque type lets you prevent implementation details of an API from leaking through the layer of abstraction — for example, by hiding the specific return type from a function, and only guaranteeing that the value conforms to a given protocol.\n\nCode with a boxed protocol type works with any type, chosen at runtime, that conforms to the protocol. To support this runtime flexibility, Swift adds a level of indirection when necessary — known as a box, which has a performance cost. Because of this flexibility, Swift doesn’t know the underlying type at compile time, which means you can access only the members that are required by the protocol. Accessing any other APIs on the underlying type requires casting at runtime."
+        },
+        {
+          "heading": "Delegation",
+          "anchor": "Delegation",
+          "text": "Delegation is a design pattern that enables a class or structure to hand off (or delegate) some of its responsibilities to an instance of another type. This design pattern is implemented by defining a protocol that encapsulates the delegated responsibilities, such that a conforming type (known as a delegate) is guaranteed to provide the functionality that has been delegated. Delegation can be used to respond to a particular action, or to retrieve data from an external source without needing to know the underlying type of that source.\n\nThe example below defines a dice game and a nested protocol for a delegate that tracks the game’s progress:\n\nThe DiceGame class implements a game where each player takes a turn rolling dice, and the player who rolls the highest number wins the round. It uses a linear congruential generator from the example earlier in the chapter, to generate random numbers for dice rolls.\n\nThe DiceGame.Delegate protocol can be adopted to track the progress of a dice game. Because the DiceGame.Delegate protocol is always used in the context of a dice game, it’s nested inside of the DiceGame class. Protocols can be nested inside of type declarations like structures and classes, as long as the outer declaration isn’t generic. For information about nesting types, see Nested Types."
+        },
+        {
+          "heading": "Adding Protocol Conformance with an Extension",
+          "anchor": "Adding-Protocol-Conformance-with-an-Extension",
+          "text": "You can extend an existing type to adopt and conform to a new protocol, even if you don’t have access to the source code for the existing type. Extensions can add new properties, methods, and subscripts to an existing type, and are therefore able to add any requirements that a protocol may demand. For more about extensions, see Extensions.\n\nExisting instances of a type automatically adopt and conform to a protocol when that conformance is added to the instance’s type in an extension.\n\nFor example, this protocol, called TextRepresentable, can be implemented by any type that has a way to be represented as text. This might be a description of itself, or a text version of its current state:\n\nThe Dice class from above can be extended to adopt and conform to TextRepresentable:"
+        },
+        {
+          "heading": "Conditionally Conforming to a Protocol",
+          "anchor": "Conditionally-Conforming-to-a-Protocol",
+          "text": "A generic type may be able to satisfy the requirements of a protocol only under certain conditions, such as when the type’s generic parameter conforms to the protocol. You can make a generic type conditionally conform to a protocol by listing constraints when extending the type. Write these constraints after the name of the protocol you’re adopting by writing a generic where clause. For more about generic where clauses, see Generic Where Clauses.\n\nThe following extension makes Array instances conform to the TextRepresentable protocol whenever they store elements of a type that conforms to TextRepresentable."
+        },
+        {
+          "heading": "Declaring Protocol Adoption with an Extension",
+          "anchor": "Declaring-Protocol-Adoption-with-an-Extension",
+          "text": "If a type already conforms to all of the requirements of a protocol, but hasn’t yet stated that it adopts that protocol, you can make it adopt the protocol with an empty extension:\n\nInstances of Hamster can now be used wherever TextRepresentable is the required type:\n\nTypes don’t automatically adopt a protocol just by satisfying its requirements. They must always explicitly declare their adoption of the protocol."
+        },
+        {
+          "heading": "Adopting a Protocol Using a Synthesized Implementation",
+          "anchor": "Adopting-a-Protocol-Using-a-Synthesized-Implementation",
+          "text": "Swift can automatically provide the protocol conformance for Equatable, Hashable, and Comparable in many simple cases. Using this synthesized implementation means you don’t have to write repetitive boilerplate code to implement the protocol requirements yourself.\n\nSwift provides a synthesized implementation of Equatable for the following kinds of custom types:\n\nStructures that have only stored properties that conform to the Equatable protocol\n\nEnumerations that have only associated types that conform to the Equatable protocol"
+        },
+        {
+          "heading": "Implicit Conformance to a Protocol",
+          "anchor": "Implicit-Conformance-to-a-Protocol",
+          "text": "Some protocols are so common that you would write them almost every time you declare a new type. For the following protocols, Swift automatically infers the conformance when you define a type that implements the protocol’s requirements, so you don’t have to write them yourself:\n\nCopyable\n\nSendable\n\nBitwiseCopyable"
+        },
+        {
+          "heading": "Collections of Protocol Types",
+          "anchor": "Collections-of-Protocol-Types",
+          "text": "A protocol can be used as the type to be stored in a collection such as an array or a dictionary, as mentioned in Protocols as Types. This example creates an array of TextRepresentable things:\n\nIt’s now possible to iterate over the items in the array, and print each item’s textual description:\n\nNote that the thing constant is of type TextRepresentable. It’s not of type Dice, or DiceGame, or Hamster, even if the actual instance behind the scenes is of one of those types. Nonetheless, because it’s of type TextRepresentable, and anything that’s TextRepresentable is known to have a textualDescription property, it’s safe to access thing.textualDescription each time through the loop."
+        },
+        {
+          "heading": "Protocol Inheritance",
+          "anchor": "Protocol-Inheritance",
+          "text": "A protocol can inherit one or more other protocols and can add further requirements on top of the requirements it inherits. The syntax for protocol inheritance is similar to the syntax for class inheritance, but with the option to list multiple inherited protocols, separated by commas:\n\nHere’s an example of a protocol that inherits the TextRepresentable protocol from above:\n\nThis example defines a new protocol, PrettyTextRepresentable, which inherits from TextRepresentable. Anything that adopts PrettyTextRepresentable must satisfy all of the requirements enforced by TextRepresentable, plus the additional requirements enforced by PrettyTextRepresentable. In this example, PrettyTextRepresentable adds a single requirement to provide a gettable property called prettyTextualDescription that returns a String.\n\nThe SnakesAndLadders class can be extended to adopt and conform to PrettyTextRepresentable:"
+        },
+        {
+          "heading": "Class-Only Protocols",
+          "anchor": "Class-Only-Protocols",
+          "text": "You can limit protocol adoption to class types (and not structures or enumerations) by adding the AnyObject protocol to a protocol’s inheritance list.\n\nIn the example above, SomeClassOnlyProtocol can only be adopted by class types. It’s a compile-time error to write a structure or enumeration definition that tries to adopt SomeClassOnlyProtocol.\n\nUse a class-only protocol when the behavior defined by that protocol’s requirements assumes or requires that a conforming type has reference semantics rather than value semantics. For more about reference and value semantics, see Structures and Enumerations Are Value Types and Classes Are Reference Types.\n\nYou can also name a specific class in a protocol’s inheritance list to require that all conforming types are subclasses of that class."
+        },
+        {
+          "heading": "Protocol Composition",
+          "anchor": "Protocol-Composition",
+          "text": "It can be useful to require a type to conform to multiple protocols at the same time. You can combine multiple protocols into a single requirement with a protocol composition. Protocol compositions behave as if you defined a temporary local protocol that has the combined requirements of all protocols in the composition. Protocol compositions don’t define any new protocol types.\n\nProtocol compositions have the form SomeProtocol & AnotherProtocol. You can list as many protocols as you need, separating them with ampersands (&). In addition to its list of protocols, a protocol composition can also contain one class type, which you can use to specify a required superclass.\n\nHere’s an example that combines two protocols called Named and Aged into a single protocol composition requirement on a function parameter:\n\nIn this example, the Named protocol has a single requirement for a gettable String property called name. The Aged protocol has a single requirement for a gettable Int property called age. Both protocols are adopted by a structure called Person."
+        },
+        {
+          "heading": "Checking for Protocol Conformance",
+          "anchor": "Checking-for-Protocol-Conformance",
+          "text": "You can use the is and as operators described in Type Casting to check for protocol conformance, and to cast to a specific protocol. Checking for and casting to a protocol follows exactly the same syntax as checking for and casting to a type:\n\nThe is operator returns true if an instance conforms to a protocol and returns false if it doesn’t.\n\nThe as? version of the downcast operator returns an optional value of the protocol’s type, and this value is nil if the instance doesn’t conform to that protocol.\n\nThe as! version of the downcast operator forces the downcast to the protocol type and triggers a runtime error if the downcast doesn’t succeed."
+        },
+        {
+          "heading": "Optional Protocol Requirements",
+          "anchor": "Optional-Protocol-Requirements",
+          "text": "You can define optional requirements for protocols. These requirements don’t have to be implemented by types that conform to the protocol. Optional requirements are prefixed by the optional modifier as part of the protocol’s definition. Optional requirements are available so that you can write code that interoperates with Objective-C. Both the protocol and the optional requirement must be marked with the @objc attribute. Note that @objc protocols can be adopted only by classes, not by structures or enumerations.\n\nWhen you use a method or property in an optional requirement, its type automatically becomes an optional. For example, a method of type (Int) -> String becomes ((Int) -> String)?. Note that the entire function type is wrapped in the optional, not the method’s return value.\n\nAn optional protocol requirement can be called with optional chaining, to account for the possibility that the requirement was not implemented by a type that conforms to the protocol. You check for an implementation of an optional method by writing a question mark after the name of the method when it’s called, such as someOptionalMethod?(someArgument). For information on optional chaining, see Optional Chaining.\n\nThe following example defines an integer-counting class called Counter, which uses an external data source to provide its increment amount. This data source is defined by the CounterDataSource protocol, which has two optional requirements:"
+        },
+        {
+          "heading": "Protocol Extensions",
+          "anchor": "Protocol-Extensions",
+          "text": "Protocols can be extended to provide method, initializer, subscript, and computed property implementations to conforming types. This allows you to define behavior on protocols themselves, rather than in each type’s individual conformance or in a global function.\n\nFor example, the RandomNumberGenerator protocol can be extended to provide a randomBool() method, which uses the result of the required random() method to return a random Bool value:\n\nBy creating an extension on the protocol, all conforming types automatically gain this method implementation without any additional modification.\n\nProtocol extensions can add implementations to conforming types but can’t make a protocol extend or inherit from another protocol. Protocol inheritance is always specified in the protocol declaration itself."
+        },
+        {
+          "heading": "Providing Default Implementations",
+          "anchor": "Providing-Default-Implementations",
+          "text": "You can use protocol extensions to provide a default implementation to any method or computed property requirement of that protocol. If a conforming type provides its own implementation of a required method or property, that implementation will be used instead of the one provided by the extension.\n\nProtocol requirements with default implementations provided by extensions are distinct from optional protocol requirements. Although conforming types don’t have to provide their own implementation of either, requirements with default implementations can be called without optional chaining.\n\nFor example, the PrettyTextRepresentable protocol, which inherits the TextRepresentable protocol can provide a default implementation of its required prettyTextualDescription property to simply return the result of accessing the textualDescription property:"
+        },
+        {
+          "heading": "Adding Constraints to Protocol Extensions",
+          "anchor": "Adding-Constraints-to-Protocol-Extensions",
+          "text": "When you define a protocol extension, you can specify constraints that conforming types must satisfy before the methods and properties of the extension are available. You write these constraints after the name of the protocol you’re extending by writing a generic where clause. For more about generic where clauses, see Generic Where Clauses.\n\nFor example, you can define an extension to the Collection protocol that applies to any collection whose elements conform to the Equatable protocol. By constraining a collection’s elements to the Equatable protocol, a part of the Swift standard library, you can use the == and != operators to check for equality and inequality between two elements.\n\nThe allEqual() method returns true only if all the elements in the collection are equal.\n\nConsider two arrays of integers, one where all the elements are the same, and one where they aren’t:"
+        }
+      ]
+    },
+    {
+      "slug": "closures",
+      "title": "Closures",
+      "sections": [
+        {
+          "heading": "Closure Expressions",
+          "anchor": "Closure-Expressions",
+          "text": "Nested functions, as introduced in Nested Functions, are a convenient means of naming and defining self-contained blocks of code as part of a larger function. However, it’s sometimes useful to write shorter versions of function-like constructs without a full declaration and name. This is particularly true when you work with functions or methods that take functions as one or more of their arguments.\n\nClosure expressions are a way to write inline closures in a brief, focused syntax. Closure expressions provide several syntax optimizations for writing closures in a shortened form without loss of clarity or intent. The closure expression examples below illustrate these optimizations by refining a single example of the sorted(by:) method over several iterations, each of which expresses the same functionality in a more succinct way."
+        },
+        {
+          "heading": "The Sorted Method",
+          "anchor": "The-Sorted-Method",
+          "text": "Swift’s standard library provides a method called sorted(by:), which sorts an array of values of a known type, based on the output of a sorting closure that you provide. Once it completes the sorting process, the sorted(by:) method returns a new array of the same type and size as the old one, with its elements in the correct sorted order. The original array isn’t modified by the sorted(by:) method.\n\nThe closure expression examples below use the sorted(by:) method to sort an array of String values in reverse alphabetical order. Here’s the initial array to be sorted:\n\nThe sorted(by:) method accepts a closure that takes two arguments of the same type as the array’s contents, and returns a Bool value to say whether the first value should appear before or after the second value once the values are sorted. The sorting closure needs to return true if the first value should appear before the second value, and false otherwise.\n\nThis example is sorting an array of String values, and so the sorting closure needs to be a function of type (String, String) -> Bool."
+        },
+        {
+          "heading": "Closure Expression Syntax",
+          "anchor": "Closure-Expression-Syntax",
+          "text": "Closure expression syntax has the following general form:\n\nThe parameters in closure expression syntax can be in-out parameters, but they can’t have a default value. Variadic parameters can be used if you name the variadic parameter. Tuples can also be used as parameter types and return types.\n\nThe example below shows a closure expression version of the backward(_:_:) function from above:\n\nNote that the declaration of parameters and return type for this inline closure is identical to the declaration from the backward(_:_:) function. In both cases, it’s written as (s1: String, s2: String) -> Bool. However, for the inline closure expression, the parameters and return type are written inside the curly braces, not outside of them."
+        },
+        {
+          "heading": "Inferring Type From Context",
+          "anchor": "Inferring-Type-From-Context",
+          "text": "Because the sorting closure is passed as an argument to a method, Swift can infer the types of its parameters and the type of the value it returns. The sorted(by:) method is being called on an array of strings, so its argument must be a function of type (String, String) -> Bool. This means that the (String, String) and Bool types don’t need to be written as part of the closure expression’s definition. Because all of the types can be inferred, the return arrow (->) and the parentheses around the names of the parameters can also be omitted:\n\nIt’s always possible to infer the parameter types and return type when passing a closure to a function or method as an inline closure expression. As a result, you never need to write an inline closure in its fullest form when the closure is used as a function or method argument.\n\nNonetheless, you can still make the types explicit if you wish, and doing so is encouraged if it avoids ambiguity for readers of your code. In the case of the sorted(by:) method, the purpose of the closure is clear from the fact that sorting is taking place, and it’s safe for a reader to assume that the closure is likely to be working with String values, because it’s assisting with the sorting of an array of strings."
+        },
+        {
+          "heading": "Implicit Returns from Single-Expression Closures",
+          "anchor": "Implicit-Returns-from-Single-Expression-Closures",
+          "text": "Single-expression closures can implicitly return the result of their single expression by omitting the return keyword from their declaration, as in this version of the previous example:\n\nHere, the function type of the sorted(by:) method’s argument makes it clear that a Bool value must be returned by the closure. Because the closure’s body contains a single expression (s1 > s2) that returns a Bool value, there’s no ambiguity, and the return keyword can be omitted."
+        },
+        {
+          "heading": "Shorthand Argument Names",
+          "anchor": "Shorthand-Argument-Names",
+          "text": "Swift automatically provides shorthand argument names to inline closures, which can be used to refer to the values of the closure’s arguments by the names $0, $1, $2, and so on.\n\nIf you use these shorthand argument names within your closure expression, you can omit the closure’s argument list from its definition. The type of the shorthand argument names is inferred from the expected function type, and the highest numbered shorthand argument you use determines the number of arguments that the closure takes. The in keyword can also be omitted, because the closure expression is made up entirely of its body:\n\nHere, $0 and $1 refer to the closure’s first and second String arguments. Because $1 is the shorthand argument with highest number, the closure is understood to take two arguments. Because the sorted(by:) function here expects a closure whose arguments are both strings, the shorthand arguments $0 and $1 are both of type String."
+        },
+        {
+          "heading": "Operator Methods",
+          "anchor": "Operator-Methods",
+          "text": "There’s actually an even shorter way to write the closure expression above. Swift’s String type defines its string-specific implementation of the greater-than operator (>) as a method that has two parameters of type String, and returns a value of type Bool. This exactly matches the method type needed by the sorted(by:) method. Therefore, you can simply pass in the greater-than operator, and Swift will infer that you want to use its string-specific implementation:\n\nFor more about operator methods, see Operator Methods."
+        },
+        {
+          "heading": "Trailing Closures",
+          "anchor": "Trailing-Closures",
+          "text": "If you need to pass a closure expression to a function as the function’s final argument and the closure expression is long, it can be useful to write it as a trailing closure instead. You write a trailing closure after the function call’s parentheses, even though the trailing closure is still an argument to the function. When you use the trailing closure syntax, you don’t write the argument label for the first closure as part of the function call. A function call can include multiple trailing closures; however, the first few examples below use a single trailing closure.\n\nThe string-sorting closure from the Closure Expression Syntax section above can be written outside of the sorted(by:) method’s parentheses as a trailing closure:\n\nIf a closure expression is provided as the function’s or method’s only argument and you provide that expression as a trailing closure, you don’t need to write a pair of parentheses () after the function or method’s name when you call the function:\n\nTrailing closures are most useful when the closure is sufficiently long that it isn’t possible to write it inline on a single line. As an example, Swift’s Array type has a map(_:) method, which takes a closure expression as its single argument. The closure is called once for each item in the array, and returns an alternative mapped value (possibly of some other type) for that item. You specify the nature of the mapping and the type of the returned value by writing code in the closure that you pass to map(_:)."
+        },
+        {
+          "heading": "Capturing Values",
+          "anchor": "Capturing-Values",
+          "text": "A closure can capture constants and variables from the surrounding context in which it’s defined. The closure can then refer to and modify the values of those constants and variables from within its body, even if the original scope that defined the constants and variables no longer exists.\n\nIn Swift, the simplest form of a closure that can capture values is a nested function, written within the body of another function. A nested function can capture any of its outer function’s arguments and can also capture any constants and variables defined within the outer function.\n\nHere’s an example of a function called makeIncrementer, which contains a nested function called incrementer. The nested incrementer() function captures two values, runningTotal and amount, from its surrounding context. After capturing these values, incrementer is returned by makeIncrementer as a closure that increments runningTotal by amount each time it’s called.\n\nThe return type of makeIncrementer is () -> Int. This means that it returns a function, rather than a simple value. The function it returns has no parameters, and returns an Int value each time it’s called. To learn how functions can return other functions, see Function Types as Return Types."
+        },
+        {
+          "heading": "Closures Are Reference Types",
+          "anchor": "Closures-Are-Reference-Types",
+          "text": "In the example above, incrementBySeven and incrementByTen are constants, but the closures these constants refer to are still able to increment the runningTotal variables that they have captured. This is because functions and closures are reference types.\n\nWhenever you assign a function or a closure to a constant or a variable, you are actually setting that constant or variable to be a reference to the function or closure. In the example above, it’s the choice of closure that incrementByTen refers to that’s constant, and not the contents of the closure itself.\n\nThis also means that if you assign a closure to two different constants or variables, both of those constants or variables refer to the same closure.\n\nThe example above shows that calling alsoIncrementByTen is the same as calling incrementByTen. Because both of them refer to the same closure, they both increment and return the same running total."
+        },
+        {
+          "heading": "Escaping Closures",
+          "anchor": "Escaping-Closures",
+          "text": "A closure is said to escape a function when the closure is passed as an argument to the function, but is called after the function returns. When you declare a function that takes a closure as one of its parameters, you can write @escaping before the parameter’s type to indicate that the closure is allowed to escape.\n\nOne way that a closure can escape is by being stored in a variable that’s defined outside the function. As an example, many functions that start an asynchronous operation take a closure argument as a completion handler. The function returns after it starts the operation, but the closure isn’t called until the operation is completed — the closure needs to escape, to be called later. For example:\n\nThe someFunctionWithEscapingClosure(_:) function takes a closure as its argument and adds it to an array that’s declared outside the function. If you didn’t mark the parameter of this function with @escaping, you would get a compile-time error.\n\nAn escaping closure that refers to self needs special consideration if self refers to an instance of a class. Capturing self in an escaping closure makes it easy to accidentally create a strong reference cycle. For information about reference cycles, see Automatic Reference Counting."
+        },
+        {
+          "heading": "Autoclosures",
+          "anchor": "Autoclosures",
+          "text": "An autoclosure is a closure that’s automatically created to wrap an expression that’s being passed as an argument to a function. It doesn’t take any arguments, and when it’s called, it returns the value of the expression that’s wrapped inside of it. This syntactic convenience lets you omit braces around a function’s parameter by writing a normal expression instead of an explicit closure.\n\nIt’s common to call functions that take autoclosures, but it’s not common to implement that kind of function. For example, the assert(condition:message:file:line:) function takes an autoclosure for its condition and message parameters; its condition parameter is evaluated only in debug builds and its message parameter is evaluated only if condition is false.\n\nAn autoclosure lets you delay evaluation, because the code inside isn’t run until you call the closure. Delaying evaluation is useful for code that has side effects or is computationally expensive, because it lets you control when that code is evaluated. The code below shows how a closure delays evaluation.\n\nEven though the first element of the customersInLine array is removed by the code inside the closure, the array element isn’t removed until the closure is actually called. If the closure is never called, the expression inside the closure is never evaluated, which means the array element is never removed. Note that the type of customerProvider isn’t String but () -> String — a function with no parameters that returns a string."
+        }
+      ]
+    },
+    {
+      "slug": "extensions",
+      "title": "Extensions",
+      "sections": [
+        {
+          "heading": "Extension Syntax",
+          "anchor": "Extension-Syntax",
+          "text": "Declare extensions with the extension keyword:\n\nAn extension can extend an existing type to make it adopt one or more protocols. To add protocol conformance, you write the protocol names the same way as you write them for a class or structure:\n\nAdding protocol conformance in this way is described in Adding Protocol Conformance with an Extension.\n\nAn extension can be used to extend an existing generic type, as described in Extending a Generic Type. You can also extend a generic type to conditionally add functionality, as described in Extensions with a Generic Where Clause."
+        },
+        {
+          "heading": "Computed Properties",
+          "anchor": "Computed-Properties",
+          "text": "Extensions can add computed instance properties and computed type properties to existing types. This example adds five computed instance properties to Swift’s built-in Double type, to provide basic support for working with distance units:\n\nThese computed properties express that a Double value should be considered as a certain unit of length. Although they’re implemented as computed properties, the names of these properties can be appended to a floating-point literal value with dot syntax, as a way to use that literal value to perform distance conversions.\n\nIn this example, a Double value of 1.0 is considered to represent “one meter”. This is why the m computed property returns self — the expression 1.m is considered to calculate a Double value of 1.0.\n\nOther units require some conversion to be expressed as a value measured in meters. One kilometer is the same as 1,000 meters, so the km computed property multiplies the value by 1_000.00 to convert into a number expressed in meters. Similarly, there are 3.28084 feet in a meter, and so the ft computed property divides the underlying Double value by 3.28084, to convert it from feet to meters."
+        },
+        {
+          "heading": "Initializers",
+          "anchor": "Initializers",
+          "text": "Extensions can add new initializers to existing types. This enables you to extend other types to accept your own custom types as initializer parameters, or to provide additional initialization options that were not included as part of the type’s original implementation.\n\nExtensions can add new convenience initializers to a class, but they can’t add new designated initializers or deinitializers to a class. Designated initializers and deinitializers must always be provided by the original class implementation.\n\nIf you use an extension to add an initializer to a value type that provides default values for all of its stored properties and doesn’t define any custom initializers, you can call the default initializer and memberwise initializer for that value type from within your extension’s initializer. This wouldn’t be the case if you had written the initializer as part of the value type’s original implementation, as described in Initializer Delegation for Value Types.\n\nIf you use an extension to add an initializer to a structure that was declared in another module, the new initializer can’t access self until it calls an initializer from the defining module."
+        },
+        {
+          "heading": "Methods",
+          "anchor": "Methods",
+          "text": "Extensions can add new instance methods and type methods to existing types. The following example adds a new instance method called repetitions to the Int type:\n\nThe repetitions(task:) method takes a single argument of type () -> Void, which indicates a function that has no parameters and doesn’t return a value.\n\nAfter defining this extension, you can call the repetitions(task:) method on any integer to perform a task that many number of times:"
+        },
+        {
+          "heading": "Mutating Instance Methods",
+          "anchor": "Mutating-Instance-Methods",
+          "text": "Instance methods added with an extension can also modify (or mutate) the instance itself. Structure and enumeration methods that modify self or its properties must mark the instance method as mutating, just like mutating methods from an original implementation.\n\nThe example below adds a new mutating method called square to Swift’s Int type, which squares the original value:"
+        },
+        {
+          "heading": "Subscripts",
+          "anchor": "Subscripts",
+          "text": "Extensions can add new subscripts to an existing type. This example adds an integer subscript to Swift’s built-in Int type. This subscript [n] returns the decimal digit n places in from the right of the number:"
+        },
+        {
+          "heading": "Nested Types",
+          "anchor": "Nested-Types",
+          "text": "Extensions can add new nested types to existing classes, structures, and enumerations:\n\nThis example adds a new nested enumeration to Int. This enumeration, called Kind, expresses the kind of number that a particular integer represents. Specifically, it expresses whether the number is negative, zero, or positive.\n\nThis example also adds a new computed instance property to Int, called kind, which returns the appropriate Kind enumeration case for that integer.\n\nThe nested enumeration can now be used with any Int value:"
+        }
+      ]
+    },
+    {
+      "slug": "errorhandling",
+      "title": "Error Handling",
+      "sections": [
+        {
+          "heading": "Representing and Throwing Errors",
+          "anchor": "Representing-and-Throwing-Errors",
+          "text": "In Swift, errors are represented by values of types that conform to the Error protocol. This empty protocol indicates that a type can be used for error handling.\n\nSwift enumerations are particularly well suited to modeling a group of related error conditions, with associated values allowing for additional information about the nature of an error to be communicated. For example, here’s how you might represent the error conditions of operating a vending machine inside a game:\n\nThrowing an error lets you indicate that something unexpected happened and the normal flow of execution can’t continue. You use a throw statement to throw an error. For example, the following code throws an error to indicate that five additional coins are needed by the vending machine:"
+        },
+        {
+          "heading": "Handling Errors",
+          "anchor": "Handling-Errors",
+          "text": "When an error is thrown, some surrounding piece of code must be responsible for handling the error — for example, by correcting the problem, trying an alternative approach, or informing the user of the failure.\n\nThere are four ways to handle errors in Swift. You can propagate the error from a function to the code that calls that function, handle the error using a do-catch statement, handle the error as an optional value, or assert that the error will not occur. Each approach is described in a section below.\n\nWhen a function throws an error, it changes the flow of your program, so it’s important that you can quickly identify places in your code that can throw errors. To identify these places in your code, write the try keyword — or the try? or try! variation — before a piece of code that calls a function, method, or initializer that can throw an error. These keywords are described in the sections below.\n\nError handling in Swift resembles exception handling in other languages, with the use of the try, catch and throw keywords. Unlike exception handling in many languages — including Objective-C — error handling in Swift doesn’t involve unwinding the call stack, a process that can be computationally expensive. As such, the performance characteristics of a throw statement are comparable to those of a return statement."
+        },
+        {
+          "heading": "Propagating Errors Using Throwing Functions",
+          "anchor": "Propagating-Errors-Using-Throwing-Functions",
+          "text": "To indicate that a function, method, or initializer can throw an error, you write the throws keyword in the function’s declaration after its parameters. A function marked with throws is called a throwing function. If the function specifies a return type, you write the throws keyword before the return arrow (->).\n\nA throwing function propagates errors that are thrown inside of it to the scope from which it’s called.\n\nOnly throwing functions can propagate errors. Any errors thrown inside a nonthrowing function must be handled inside the function.\n\nIn the example below, the VendingMachine class has a vend(itemNamed:) method that throws an appropriate VendingMachineError if the requested item isn’t available, is out of stock, or has a cost that exceeds the current deposited amount:"
+        },
+        {
+          "heading": "Handling Errors Using Do-Catch",
+          "anchor": "Handling-Errors-Using-Do-Catch",
+          "text": "You use a do-catch statement to handle errors by running a block of code. If an error is thrown by the code in the do clause, it’s matched against the catch clauses to determine which one of them can handle the error.\n\nHere is the general form of a do-catch statement:\n\nYou write a pattern after catch to indicate what errors that clause can handle. If a catch clause doesn’t have a pattern, the clause matches any error and binds the error to a local constant named error. For more information about pattern matching, see Patterns.\n\nFor example, the following code matches against all three cases of the VendingMachineError enumeration."
+        },
+        {
+          "heading": "Converting Errors to Optional Values",
+          "anchor": "Converting-Errors-to-Optional-Values",
+          "text": "You use try? to handle an error by converting it to an optional value. If an error is thrown while evaluating the try? expression, the value of the expression is nil. For example, in the following code x and y have the same value and behavior:\n\nIf someThrowingFunction() throws an error, the value of x and y is nil. Otherwise, the value of x and y is the value that the function returned. Note that x and y are an optional of whatever type someThrowingFunction() returns. Here the function returns an integer, so x and y are optional integers.\n\nUsing try? lets you write concise error handling code when you want to handle all errors in the same way. For example, the following code uses several approaches to fetch data, or returns nil if all of the approaches fail."
+        },
+        {
+          "heading": "Disabling Error Propagation",
+          "anchor": "Disabling-Error-Propagation",
+          "text": "Sometimes you know a throwing function or method won’t, in fact, throw an error at runtime. On those occasions, you can write try! before the expression to disable error propagation and wrap the call in a runtime assertion that no error will be thrown. If an error actually is thrown, you’ll get a runtime error.\n\nFor example, the following code uses a loadImage(atPath:) function, which loads the image resource at a given path or throws an error if the image can’t be loaded. In this case, because the image is shipped with the application, no error will be thrown at runtime, so it’s appropriate to disable error propagation."
+        },
+        {
+          "heading": "Specifying the Error Type",
+          "anchor": "Specifying-the-Error-Type",
+          "text": "All of the examples above use the most common kind of error handling, where the errors that your code throws can be values of any type that conforms to the Error protocol. This approach matches the reality that you don’t know ahead of time every error that could happen while the code is running, especially when propagating errors thrown somewhere else. It also reflects the fact that errors can change over time. New versions of a library — including libraries that your dependencies use — can throw new errors, and the rich complexity of real-world user configurations can expose failure modes that weren’t visible during development or testing. The error handling code in the examples above always includes a default case to handle errors that don’t have a specific catch clause.\n\nMost Swift code doesn’t specify the type for the errors it throws. However, you might limit code to throwing errors of only one specific type in the following special cases:\n\nWhen running code on an embedded system that doesn’t support dynamic allocation of memory. Throwing an instance of any Error or another boxed protocol type requires allocating memory at runtime to store the error. In contrast, throwing an error of a specific type lets Swift avoid heap allocation for errors.\n\nWhen the errors are an implementation detail of some unit of code, like a library, and aren’t part of the interface to that code. Because the errors come from only the library, and not from other dependencies or the library’s clients, you can make an exhaustive list of all possible failures. And because these errors are an implementation detail of the library, they’re always handled within that library."
+        },
+        {
+          "heading": "Specifying Cleanup Actions",
+          "anchor": "Specifying-Cleanup-Actions",
+          "text": "You use a defer statement to execute a set of statements just before code execution leaves the current block of code. This statement lets you do any necessary cleanup that should be performed regardless of how execution leaves the current block of code — whether it leaves because an error was thrown or because of a statement such as return or break. For example, you can use a defer statement to ensure that file descriptors are closed and manually allocated memory is freed.\n\nA defer statement defers execution until the current scope is exited. This statement consists of the defer keyword and the statements to be executed later. The deferred statements may not contain any code that would transfer control out of the statements, such as a break or a return statement, or by throwing an error. Deferred actions are executed in the reverse of the order that they’re written in your source code. That is, the code in the first defer statement executes last, the code in the second defer statement executes second to last, and so on. The last defer statement in source code order executes first.\n\nThe above example uses a defer statement to ensure that the open(_:) function has a corresponding call to close(_:).\n\nYou can use a defer statement even when no error handling code is involved. For more information, see Deferred Actions."
+        }
+      ]
+    },
+    {
+      "slug": "automaticreferencecounting",
+      "title": "Automatic Reference Counting",
+      "sections": [
+        {
+          "heading": "How ARC Works",
+          "anchor": "How-ARC-Works",
+          "text": "Every time you create a new instance of a class, ARC allocates a chunk of memory to store information about that instance. This memory holds information about the type of the instance, together with the values of any stored properties associated with that instance.\n\nAdditionally, when an instance is no longer needed, ARC frees up the memory used by that instance so that the memory can be used for other purposes instead. This ensures that class instances don’t take up space in memory when they’re no longer needed.\n\nHowever, if ARC were to deallocate an instance that was still in use, it would no longer be possible to access that instance’s properties, or call that instance’s methods. Indeed, if you tried to access the instance, your app would most likely crash.\n\nTo make sure that instances don’t disappear while they’re still needed, ARC tracks how many properties, constants, and variables are currently referring to each class instance. ARC will not deallocate an instance as long as at least one active reference to that instance still exists."
+        },
+        {
+          "heading": "ARC in Action",
+          "anchor": "ARC-in-Action",
+          "text": "Here’s an example of how Automatic Reference Counting works. This example starts with a simple class called Person, which defines a stored constant property called name:\n\nThe Person class has an initializer that sets the instance’s name property and prints a message to indicate that initialization is underway. The Person class also has a deinitializer that prints a message when an instance of the class is deallocated.\n\nThe next code snippet defines three variables of type Person?, which are used to set up multiple references to a new Person instance in subsequent code snippets. Because these variables are of an optional type (Person?, not Person), they’re automatically initialized with a value of nil, and don’t currently reference a Person instance.\n\nYou can now create a new Person instance and assign it to one of these three variables:"
+        },
+        {
+          "heading": "Strong Reference Cycles Between Class Instances",
+          "anchor": "Strong-Reference-Cycles-Between-Class-Instances",
+          "text": "In the examples above, ARC is able to track the number of references to the new Person instance you create and to deallocate that Person instance when it’s no longer needed.\n\nHowever, it’s possible to write code in which an instance of a class never gets to a point where it has zero strong references. This can happen if two class instances hold a strong reference to each other, such that each instance keeps the other alive. This is known as a strong reference cycle.\n\nYou resolve strong reference cycles by defining some of the relationships between classes as weak or unowned references instead of as strong references. This process is described in Resolving Strong Reference Cycles Between Class Instances. However, before you learn how to resolve a strong reference cycle, it’s useful to understand how such a cycle is caused.\n\nHere’s an example of how a strong reference cycle can be created by accident. This example defines two classes called Person and Apartment, which model a block of apartments and its residents:"
+        },
+        {
+          "heading": "Resolving Strong Reference Cycles Between Class Instances",
+          "anchor": "Resolving-Strong-Reference-Cycles-Between-Class-Instances",
+          "text": "Swift provides two ways to resolve strong reference cycles when you work with properties of class type: weak references and unowned references.\n\nWeak and unowned references enable one instance in a reference cycle to refer to the other instance without keeping a strong hold on it. The instances can then refer to each other without creating a strong reference cycle.\n\nUse a weak reference when the other instance has a shorter lifetime — that is, when the other instance can be deallocated first. In the Apartment example above, it’s appropriate for an apartment to be able to have no tenant at some point in its lifetime, and so a weak reference is an appropriate way to break the reference cycle in this case. In contrast, use an unowned reference when the other instance has the same lifetime or a longer lifetime."
+        },
+        {
+          "heading": "Weak References",
+          "anchor": "Weak-References",
+          "text": "A weak reference is a reference that doesn’t keep a strong hold on the instance it refers to, and so doesn’t stop ARC from disposing of the referenced instance. This behavior prevents the reference from becoming part of a strong reference cycle. You indicate a weak reference by placing the weak keyword before a property or variable declaration.\n\nBecause a weak reference doesn’t keep a strong hold on the instance it refers to, it’s possible for that instance to be deallocated while the weak reference is still referring to it. Therefore, ARC automatically sets a weak reference to nil when the instance that it refers to is deallocated. And, because weak references need to allow their value to be changed to nil at runtime, they’re always declared as variables, rather than constants, of an optional type.\n\nYou can check for the existence of a value in the weak reference, just like any other optional value, and you will never end up with a reference to an invalid instance that no longer exists.\n\nProperty observers aren’t called when ARC sets a weak reference to nil."
+        },
+        {
+          "heading": "Unowned References",
+          "anchor": "Unowned-References",
+          "text": "Like a weak reference, an unowned reference doesn’t keep a strong hold on the instance it refers to. Unlike a weak reference, however, an unowned reference is used when the other instance has the same lifetime or a longer lifetime. You indicate an unowned reference by placing the unowned keyword before a property or variable declaration.\n\nUnlike a weak reference, an unowned reference is expected to always have a value. As a result, marking a value as unowned doesn’t make it optional, and ARC never sets an unowned reference’s value to nil.\n\nUse an unowned reference only when you are sure that the reference always refers to an instance that hasn’t been deallocated.\n\nIf you try to access the value of an unowned reference after that instance has been deallocated, you’ll get a runtime error."
+        },
+        {
+          "heading": "Unowned Optional References",
+          "anchor": "Unowned-Optional-References",
+          "text": "You can mark an optional reference to a class as unowned. In terms of the ARC ownership model, an unowned optional reference and a weak reference can both be used in the same contexts. The difference is that when you use an unowned optional reference, you’re responsible for making sure it always refers to a valid object or is set to nil.\n\nHere’s an example that keeps track of the courses offered by a particular department at a school:\n\nDepartment maintains a strong reference to each course that the department offers. In the ARC ownership model, a department owns its courses. Course has two unowned references, one to the department and one to the next course a student should take; a course doesn’t own either of these objects. Every course is part of some department so the department property isn’t an optional. However, because some courses don’t have a recommended follow-on course, the nextCourse property is an optional.\n\nHere’s an example of using these classes:"
+        },
+        {
+          "heading": "Unowned References and Implicitly Unwrapped Optional Properties",
+          "anchor": "Unowned-References-and-Implicitly-Unwrapped-Optional-Properties",
+          "text": "The examples for weak and unowned references above cover two of the more common scenarios in which it’s necessary to break a strong reference cycle.\n\nThe Person and Apartment example shows a situation where two properties, both of which are allowed to be nil, have the potential to cause a strong reference cycle. This scenario is best resolved with a weak reference.\n\nThe Customer and CreditCard example shows a situation where one property that’s allowed to be nil and another property that can’t be nil have the potential to cause a strong reference cycle. This scenario is best resolved with an unowned reference.\n\nHowever, there’s a third scenario, in which both properties should always have a value, and neither property should ever be nil once initialization is complete. In this scenario, it’s useful to combine an unowned property on one class with an implicitly unwrapped optional property on the other class."
+        },
+        {
+          "heading": "Strong Reference Cycles for Closures",
+          "anchor": "Strong-Reference-Cycles-for-Closures",
+          "text": "You saw above how a strong reference cycle can be created when two class instance properties hold a strong reference to each other. You also saw how to use weak and unowned references to break these strong reference cycles.\n\nA strong reference cycle can also occur if you assign a closure to a property of a class instance, and the body of that closure captures the instance. This capture might occur because the closure’s body accesses a property of the instance, such as self.someProperty, or because the closure calls a method on the instance, such as self.someMethod(). In either case, these accesses cause the closure to “capture” self, creating a strong reference cycle.\n\nThis strong reference cycle occurs because closures, like classes, are reference types. When you assign a closure to a property, you are assigning a reference to that closure. In essence, it’s the same problem as above — two strong references are keeping each other alive. However, rather than two class instances, this time it’s a class instance and a closure that are keeping each other alive.\n\nSwift provides an elegant solution to this problem, known as a closure capture list. However, before you learn how to break a strong reference cycle with a closure capture list, it’s useful to understand how such a cycle can be caused."
+        },
+        {
+          "heading": "Resolving Strong Reference Cycles for Closures",
+          "anchor": "Resolving-Strong-Reference-Cycles-for-Closures",
+          "text": "You resolve a strong reference cycle between a closure and a class instance by defining a capture list as part of the closure’s definition. A capture list defines the rules to use when capturing one or more reference types within the closure’s body. As with strong reference cycles between two class instances, you declare each captured reference to be a weak or unowned reference rather than a strong reference. The appropriate choice of weak or unowned depends on the relationships between the different parts of your code.\n\nSwift requires you to write self.someProperty or self.someMethod() (rather than just someProperty or someMethod()) whenever you refer to a member of self within a closure. This helps you remember that it’s possible to capture self by accident."
+        },
+        {
+          "heading": "Defining a Capture List",
+          "anchor": "Defining-a-Capture-List",
+          "text": "Each item in a capture list is a pairing of the weak or unowned keyword with a reference to a class instance (such as self) or a variable initialized with some value (such as delegate = self.delegate). These pairings are written within a pair of square braces, separated by commas.\n\nPlace the capture list before a closure’s parameter list and return type if they’re provided:\n\nIf a closure doesn’t specify a parameter list or return type because they can be inferred from context, place the capture list at the very start of the closure, followed by the in keyword:"
+        },
+        {
+          "heading": "Weak and Unowned References",
+          "anchor": "Weak-and-Unowned-References",
+          "text": "Define a capture in a closure as an unowned reference when the closure and the instance it captures will always refer to each other, and will always be deallocated at the same time.\n\nConversely, define a capture as a weak reference when the captured reference may become nil at some point in the future. Weak references are always of an optional type, and automatically become nil when the instance they reference is deallocated. This enables you to check for their existence within the closure’s body.\n\nIf the captured reference will never become nil, it should always be captured as an unowned reference, rather than a weak reference.\n\nAn unowned reference is the appropriate capture method to use to resolve the strong reference cycle in the HTMLElement example from Strong Reference Cycles for Closures above. Here’s how you write the HTMLElement class to avoid the cycle:"
+        }
+      ]
+    },
+    {
+      "slug": "memorysafety",
+      "title": "Memory Safety",
+      "sections": [
+        {
+          "heading": "Understanding Conflicting Access to Memory",
+          "anchor": "Understanding-Conflicting-Access-to-Memory",
+          "text": "Access to memory happens in your code when you do things like set the value of a variable or pass an argument to a function. For example, the following code contains both a read access and a write access:\n\nA conflicting access to memory can occur when different parts of your code are trying to access the same location in memory at the same time. Multiple accesses to a location in memory at the same time can produce unpredictable or inconsistent behavior. In Swift, there are ways to modify a value that span several lines of code, making it possible to attempt to access a value in the middle of its own modification.\n\nYou can see a similar problem by thinking about how you update a budget that’s written on a piece of paper. Updating the budget is a two-step process: First you add the items’ names and prices, and then you change the total amount to reflect the items currently on the list. Before and after the update, you can read any information from the budget and get a correct answer, as shown in the figure below.\n\nWhile you’re adding items to the budget, it’s in a temporary, invalid state because the total amount hasn’t been updated to reflect the newly added items. Reading the total amount during the process of adding an item gives you incorrect information."
+        },
+        {
+          "heading": "Characteristics of Memory Access",
+          "anchor": "Characteristics-of-Memory-Access",
+          "text": "There are three characteristics of memory access to consider in the context of conflicting access: whether the access is a read or a write, the duration of the access, and the location in memory being accessed. Specifically, a conflict occurs if you have two accesses that meet all of the following conditions:\n\nThe accesses aren’t both reads, and aren’t both atomic.\n\nThey access the same location in memory.\n\nTheir durations overlap."
+        },
+        {
+          "heading": "Conflicting Access to In-Out Parameters",
+          "anchor": "Conflicting-Access-to-In-Out-Parameters",
+          "text": "A function has long-term write access to all of its in-out parameters. The write access for an in-out parameter starts after all of the non-in-out parameters have been evaluated and lasts for the entire duration of that function call. If there are multiple in-out parameters, the write accesses start in the same order as the parameters appear.\n\nOne consequence of this long-term write access is that you can’t access the original variable that was passed as in-out, even if scoping rules and access control would otherwise permit it — any access to the original creates a conflict. For example:\n\nIn the code above, stepSize is a global variable, and it’s normally accessible from within increment(_:). However, the read access to stepSize overlaps with the write access to number. As shown in the figure below, both number and stepSize refer to the same location in memory. The read and write accesses refer to the same memory and they overlap, producing a conflict.\n\nOne way to solve this conflict is to make an explicit copy of stepSize:"
+        },
+        {
+          "heading": "Conflicting Access to self in Methods",
+          "anchor": "Conflicting-Access-to-self-in-Methods",
+          "text": "A mutating method on a structure has write access to self for the duration of the method call. For example, consider a game where each player has a health amount, which decreases when taking damage, and an energy amount, which decreases when using special abilities.\n\nIn the restoreHealth() method above, a write access to self starts at the beginning of the method and lasts until the method returns. In this case, there’s no other code inside restoreHealth() that could have an overlapping access to the properties of a Player instance. The shareHealth(with:) method below takes another Player instance as an in-out parameter, creating the possibility of overlapping accesses."
+        },
+        {
+          "heading": "Conflicting Access to Properties",
+          "anchor": "Conflicting-Access-to-Properties",
+          "text": "Types like structures, tuples, and enumerations are made up of individual constituent values, such as the properties of a structure or the elements of a tuple. Because these are value types, mutating any piece of the value mutates the whole value, meaning read or write access to one of the properties requires read or write access to the whole value. For example, overlapping write accesses to the elements of a tuple produces a conflict:\n\nIn the example above, calling balance(_:_:) on the elements of a tuple produces a conflict because there are overlapping write accesses to playerInformation. Both playerInformation.health and playerInformation.energy are passed as in-out parameters, which means balance(_:_:) needs write access to them for the duration of the function call. In both cases, a write access to the tuple element requires a write access to the entire tuple. This means there are two write accesses to playerInformation with durations that overlap, causing a conflict.\n\nThe code below shows that the same error appears for overlapping write accesses to the properties of a structure that’s stored in a global variable.\n\nIn practice, most access to the properties of a structure can overlap safely. For example, if the variable holly in the example above is changed to a local variable instead of a global variable, the compiler can prove that overlapping access to stored properties of the structure is safe:"
+        }
+      ]
+    },
+    {
+      "slug": "optionalchaining",
+      "title": "Optional Chaining",
+      "sections": [
+        {
+          "heading": "Optional Chaining as an Alternative to Forced Unwrapping",
+          "anchor": "Optional-Chaining-as-an-Alternative-to-Forced-Unwrapping",
+          "text": "You specify optional chaining by placing a question mark (?) after the optional value on which you wish to call a property, method or subscript if the optional is non-nil. This is very similar to placing an exclamation point (!) after an optional value to force the unwrapping of its value. The main difference is that optional chaining fails gracefully when the optional is nil, whereas forced unwrapping triggers a runtime error when the optional is nil.\n\nTo reflect the fact that optional chaining can be called on a nil value, the result of an optional chaining call is always an optional value, even if the property, method, or subscript you are querying returns a non-optional value. You can use this optional return value to check whether the optional chaining call was successful (the returned optional contains a value), or didn’t succeed due to a nil value in the chain (the returned optional value is nil).\n\nSpecifically, the result of an optional chaining call is of the same type as the expected return value, but wrapped in an optional. A property that normally returns an Int will return an Int? when accessed through optional chaining.\n\nThe next several code snippets demonstrate how optional chaining differs from forced unwrapping and enables you to check for success."
+        },
+        {
+          "heading": "Defining Model Classes for Optional Chaining",
+          "anchor": "Defining-Model-Classes-for-Optional-Chaining",
+          "text": "You can use optional chaining with calls to properties, methods, and subscripts that are more than one level deep. This enables you to drill down into subproperties within complex models of interrelated types, and to check whether it’s possible to access properties, methods, and subscripts on those subproperties.\n\nThe code snippets below define four model classes for use in several subsequent examples, including examples of multilevel optional chaining. These classes expand upon the Person and Residence model from above by adding a Room and Address class, with associated properties, methods, and subscripts.\n\nThe Person class is defined in the same way as before:\n\nThe Residence class is more complex than before. This time, the Residence class defines a variable property called rooms, which is initialized with an empty array of type [Room]:"
+        },
+        {
+          "heading": "Accessing Properties Through Optional Chaining",
+          "anchor": "Accessing-Properties-Through-Optional-Chaining",
+          "text": "As demonstrated in Optional Chaining as an Alternative to Forced Unwrapping, you can use optional chaining to access a property on an optional value, and to check if that property access is successful.\n\nUse the classes defined above to create a new Person instance, and try to access its numberOfRooms property as before:"
+        },
+        {
+          "heading": "Calling Methods Through Optional Chaining",
+          "anchor": "Calling-Methods-Through-Optional-Chaining",
+          "text": "You can use optional chaining to call a method on an optional value, and to check whether that method call is successful. You can do this even if that method doesn’t define a return value.\n\nThe printNumberOfRooms() method on the Residence class prints the current value of numberOfRooms. Here’s how the method looks:\n\nThis method doesn’t specify a return type. However, functions and methods with no return type have an implicit return type of Void, as described in Functions Without Return Values. This means that they return a value of (), or an empty tuple.\n\nIf you call this method on an optional value with optional chaining, the method’s return type will be Void?, not Void, because return values are always of an optional type when called through optional chaining. This enables you to use an if statement to check whether it was possible to call the printNumberOfRooms() method, even though the method doesn’t itself define a return value. Compare the return value from the printNumberOfRooms call against nil to see if the method call was successful:"
+        },
+        {
+          "heading": "Accessing Subscripts Through Optional Chaining",
+          "anchor": "Accessing-Subscripts-Through-Optional-Chaining",
+          "text": "You can use optional chaining to try to retrieve and set a value from a subscript on an optional value, and to check whether that subscript call is successful.\n\nWhen you access a subscript on an optional value through optional chaining, you place the question mark before the subscript’s brackets, not after. The optional chaining question mark always follows immediately after the part of the expression that’s optional."
+        },
+        {
+          "heading": "Accessing Subscripts of Optional Type",
+          "anchor": "Accessing-Subscripts-of-Optional-Type",
+          "text": "If a subscript returns a value of optional type — such as the key subscript of Swift’s Dictionary type — place a question mark after the subscript’s closing bracket to chain on its optional return value:"
+        },
+        {
+          "heading": "Linking Multiple Levels of Chaining",
+          "anchor": "Linking-Multiple-Levels-of-Chaining",
+          "text": "You can link together multiple levels of optional chaining to drill down to properties, methods, and subscripts deeper within a model. However, multiple levels of optional chaining don’t add more levels of optionality to the returned value.\n\nTo put it another way:\n\nIf the type you are trying to retrieve isn’t optional, it will become optional because of the optional chaining.\n\nIf the type you are trying to retrieve is already optional, it will not become more optional because of the chaining."
+        },
+        {
+          "heading": "Chaining on Methods with Optional Return Values",
+          "anchor": "Chaining-on-Methods-with-Optional-Return-Values",
+          "text": "The previous example shows how to retrieve the value of a property of optional type through optional chaining. You can also use optional chaining to call a method that returns a value of optional type, and to chain on that method’s return value if needed.\n\nThe example below calls the Address class’s buildingIdentifier() method through optional chaining. This method returns a value of type String?. As described above, the ultimate return type of this method call after optional chaining is also String?:\n\nIf you want to perform further optional chaining on this method’s return value, place the optional chaining question mark after the method’s parentheses:\n\nIn the example above, you place the optional chaining question mark after the parentheses, because the optional value you are chaining on is the buildingIdentifier() method’s return value, and not the buildingIdentifier() method itself."
+        }
+      ]
+    }
+  ]
+}

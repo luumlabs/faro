@@ -296,7 +296,7 @@ function renderPartial(snapshot: ResearchSnapshot): { content: string; urls: str
   const known = new Set<string>()
   let left = limit - headings[0]!.length - total * 100 - 10
   for (const r of verified.readings) {
-    const prefix = 'Pasaje · consulta ' + (r.question + 1) + ' · ' + r.url + '\n'
+    const prefix = 'Pasaje · consulta ' + (r.question + 1) + ' · ' + r.url + '\n' + (r.title ? r.title + '\n' : '')
     const excerpt = r.excerpt.slice(0, Math.max(0, Math.min(1100, left - prefix.length - 2)))
     if (!excerpt) continue
     const block = prefix + excerpt
@@ -311,7 +311,7 @@ function renderPartial(snapshot: ResearchSnapshot): { content: string; urls: str
   for (const { hit } of verified.hits) {
     if (known.has(hit.url)) continue
     const status = verified.attempts.find((row) => row.url === hit.url && row.status === 'missed')?.detail
-    const labels = [hit.title, hit.published, hit.redditEvidence ? hit.meta : undefined, status].filter(Boolean)
+    const labels = [hit.title, hit.published, hit.meta, status].filter(Boolean)
     const header = 'Ficha de ' + (hit.evidenceProvider ?? hit.source) + ' · ' + labels.join(' · ') + ' — ' + hit.url
     if (header.length + 2 > left) continue
     const snippet = hit.snippet.slice(0, Math.max(0, Math.min(420, left - header.length - 3)))

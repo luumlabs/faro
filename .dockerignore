@@ -37,6 +37,7 @@ native/tsnet/*_test.go
 !server/mcp/proton/src/**/*.ts
 !server/src/**/*.ts
 !server/src/providers/prices.json
+!server/src/tools/data/swift-book-6.4.json
 !server/src/services/connectors.json
 !server/src/services/embed-worker.mjs
 !server/src/services/sensevoice-worker.cjs
@@ -48,6 +49,8 @@ native/tsnet/*_test.go
 !server/licenses/packages.json
 !server/licenses/LICENSE-*
 !server/licenses/ThirdPartyNotices-*.txt
+!server/licenses/swift-book/LICENSE.txt
+!server/licenses/swift-book/NOTICE.txt
 
 # Container entry points and Debian packaging
 !server/deploy/faro-server

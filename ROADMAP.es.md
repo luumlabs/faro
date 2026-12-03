@@ -6,7 +6,7 @@
 
 ## Seguimiento paso a paso
 
-**Paso actual B7.2.** Reproducir por qué el chat con modelo local pierde el manual de Swift y verificar qué información sale del Mac durante la búsqueda.
+**Paso actual B7.2.** La prueba sin red ya recupera el manual de Swift. Falta repetir las seis consultas desde el chat del servidor firmado y comparar lo que recibe el modelo con lo que guarda la base.
 
 Una casilla marcada significa que existe la prueba indicada. Para cada cambio, reproducir el fallo, corregirlo y pedir a un juez independiente que repita el caso. Si el juez encuentra un contraejemplo, reabrir ese mismo paso. Las áreas de la tabla posterior conservan sus números para poder consultar el alcance original.
 
@@ -66,7 +66,8 @@ Una casilla marcada significa que existe la prueba indicada. Para cada cambio, r
     - [x] En dos chats con la misma pregunta, el ordinario leyó el apartado oficial sobre aislamiento de actores. El local devolvió tres fichas de terceros y leyó dos páginas de Wikipedia. Las búsquedas locales de tipos asociados en español e inglés tampoco obtuvieron el manual. Los seis recibos de la prueba coincidieron con las entradas del modelo. Un marcador añadido al contexto del chat llegó al modelo y a ningún sitio público.
     - [x] Un juez comprobó con transporte simulado que el texto de la consulta local también se enviaba a Wikipedia, Google News, Hacker News y Bing. Con SearXNG configurado, se enviaba a un destino más. La documentación de privacidad identifica DuckDuckGo como el buscador de estos chats.
     - [x] Un juez verificó el límite en 72 controles con transporte simulado. Cubren siete focos, subpreguntas, el complemento Reddit, tareas que heredan incógnito y recuperación después de un corte. Sólo DuckDuckGo recibió el texto buscado. Al leer una página pública, el editor recibió la dirección del artículo. Se mantuvo el acceso a comunidades e hilos pedidos expresamente.
-    - [ ] Verificar si Faro puede elegir el capítulo dentro del Mac con los datos públicos del editor. Probar una caché vacía, una caché ya disponible, la desconexión y una consulta que excluye el dominio.
+    - [x] Reproducir 107 apartados de nueve capítulos de Swift 6.4 desde la revisión oficial y cotejar texto y anclas con la edición publicada. En las pruebas sin red, el buscador local identificó la edición y devolvió las reglas sobre aislamiento y tipos asociados. El filtro de dominio y las consultas de otras versiones descartaron la copia.
+    - [x] Un juez probó 280 combinaciones de tres y cuatro preguntas y comprobó qué apartado respaldaba cada cita. Cuando sólo cabían tres fuentes, el resultado identificó la pregunta pendiente. Tras dos cierres del proceso, el recibo identificó el pasaje recuperado como copia local y las dos preguntas aún pendientes. Las pruebas de recuperación generaron cero peticiones externas.
     - [ ] Contrastar la evidencia entregada al modelo con la guardada y pedir a un juez que repita la prueba en la base firmada. Comprobar el comportamiento de incógnito por separado.
   - [ ] B7.3. Mejorar el descubrimiento de hilos en las tres comunidades fallidas. Identificar los resultados de archivo y las publicaciones retiradas, respetar las cuotas y comprobar qué experiencias siguen siendo verificables en su fuente.
   - [ ] B7.4. Comprobar dónde se pierde la fuente primaria de Artemis en la consulta de noticias. Medir fecha, pertinencia y cobertura en otras noticias antes de cerrar la búsqueda avanzada.

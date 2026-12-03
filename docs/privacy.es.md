@@ -27,8 +27,10 @@
     con tu base, nunca con un reloj, y como mucho una vez cada 90 segundos más o menos, salvo que pulses actualizar en la
     hoja de la lámpara; si falla, no se muestra nada. Los saldos de los demás proveedores llegan con las respuestas que ya pediste,
     o Faro suma lo que gastó;
-  - las búsquedas web: por la búsqueda de Venice si conectaste Venice, y si no por DuckDuckGo (siempre DuckDuckGo en
-    los chats de incógnito y en los agentes con un modelo en tu Mac);
+  - En los chats ordinarios, los buscadores configurados y los índices públicos que Faro elige según el tema pueden recibir el texto de búsqueda.
+    En incógnito o con un modelo local, Faro envía ese texto únicamente a DuckDuckGo cuando necesita un buscador.
+    El modelo local también puede consultar en el Mac los apartados incluidos del manual de Swift 6.4. Cuando bastan para la pregunta, la búsqueda se resuelve sin conexión.
+    Al abrir una fuente externa, su editor recibe la dirección solicitada.
   - tus recuerdos (para indexarlos) y las búsquedas en la memoria, por Venice u OpenAI **solo cuando ese es el propio
     proveedor de tu agente principal** (nunca por otro proveedor que no elegiste para Faro, nunca en los chats de
     incógnito y nunca cuando usas un modelo en tu Mac o activas *Buscar por significado en esta Mac*);

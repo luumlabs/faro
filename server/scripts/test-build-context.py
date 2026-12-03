@@ -46,6 +46,8 @@ if __name__ == "__main__":
         "mobile/plugins/faro-secure/package.json", "desktop/build/icon.png", "native/tsnet/main.go",
         "server/tsconfig.json", "server/mcp/tsconfig.json", "server/src/main.ts",
         "server/src/services/connectors.json", "server/licenses/packages.json",
+        "server/src/tools/data/swift-book-6.4.json", "server/licenses/swift-book/LICENSE.txt",
+        "server/licenses/swift-book/NOTICE.txt",
         "server/deploy/debian/build.sh", "server/deploy/linux-dependencies.json",
         "server/scripts/prepare-linux-dependencies.mjs", "scripts/licenses.mjs",
     ], [
@@ -53,6 +55,7 @@ if __name__ == "__main__":
         "desktop/build/debug.log", "native/tsnet/bin/local-test", "server/.env",
         "server/build/vendor/sample.log", "server/mcp/proton/dist/index.mjs",
         "server/test/local.txt", "server/src/debug.log", "server/src/.draft.ts", "server/src/.drafts/work.ts",
+        "server/src/tools/data/private.json", "server/licenses/swift-book/temp.txt",
         "server/src/node_modules/example/index.ts", "mobile/plugins/faro-secure/build/output",
         "server/deploy/debian/tmp/local-output.log",
     ])

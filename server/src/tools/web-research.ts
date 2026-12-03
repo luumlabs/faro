@@ -14,6 +14,7 @@ import { PREFERRED_GEMINI, geminiPrice } from '../providers/gemini.ts'
 import { truncate } from '../util.ts'
 import { SearchHttpError, withinBudget } from './search-budget.ts'
 import { readSwiftChapter, swiftRenderUrl } from './swift-docc.ts'
+import { coversLocalSwift, isLocalSwiftUrl, localSwiftSource, readLocalSwift, searchLocalSwift } from './swift-local.ts'
 import { officialDocs } from './official-docs.ts'
 import { appleGuidePassage, appleGuideTarget, isAppleGuide } from './apple-guide.ts'
 import { matchesDomains, searchDomainScope } from './search-domains.ts'
@@ -177,7 +178,8 @@ function canonicalUrlKey(raw: string): string {
     }
     const path = u.pathname.replace(/\/+$/, '') || '/'
     const qs = u.searchParams.toString()
-    return `${u.protocol}//${host}${u.port ? `:${u.port}` : ''}${path}${qs ? `?${qs}` : ''}`
+    const section = u.hash && isLocalSwiftUrl(raw) ? u.hash : ''
+    return `${u.protocol}//${host}${u.port ? `:${u.port}` : ''}${path}${qs ? `?${qs}` : ''}${section}`
   } catch {
     return raw.trim().toLowerCase()
   }
@@ -1176,6 +1178,7 @@ export function fuseAndRank(
     excludeDomains?: string[]
     maxResults: number
     perDomainCap?: number
+    representatives?: ReadonlyMap<string, number>
     recency?: SearchRecency
     redditCommunities?: string[]
     archive?: ReadonlyMap<string, ArchivedThread>
@@ -1259,7 +1262,11 @@ export function fuseAndRank(
     return { hit: entry.hit, total: votes + corroboration + matches * 0.008 }
   })
 
-  scored.sort((a, b) => b.total - a.total)
+  scored.sort((a, b) => {
+    const first = opts.representatives?.get(a.hit.url) ?? Number.MAX_SAFE_INTEGER
+    const second = opts.representatives?.get(b.hit.url) ?? Number.MAX_SAFE_INTEGER
+    return first - second || b.total - a.total
+  })
 
   const perDomain = new Map<string, number>()
   const cap = opts.perDomainCap ?? (opts.domains?.length ? 6 : 3)
@@ -1270,7 +1277,7 @@ export function fuseAndRank(
       host = new URL(item.hit.url).hostname.toLowerCase().replace(/^www\./, '')
     } catch {}
     const count = perDomain.get(host) ?? 0
-    if (host && count >= cap) continue
+    if (host && count >= cap && !opts.representatives?.has(item.hit.url)) continue
     if (host) perDomain.set(host, count + 1)
     out.push(item.hit)
     if (out.length >= opts.maxResults) break
@@ -1310,6 +1317,7 @@ function verifiedGuideHits(hits: SearchHit[], readings: { requestedUrl?: string;
 
 async function readSearchPage(hit: SearchHit, query: string, chars: number, accept: (url: string) => boolean, signal: AbortSignal): Promise<ReadPage | { httpStatus: number } | undefined> {
   try {
+    if (hit.source === localSwiftSource) return accept(hit.url) ? readLocalSwift(hit.url, query, chars) : undefined
     // The public Swift book's HTML is a JavaScript shell. Its corresponding DocC render node contains the prose.
     if (swiftRenderUrl(hit.url)) return await readSwiftChapter(hit.url,query,chars,accept,signal)
     const manual = isAppleGuide(hit.url)
@@ -1360,7 +1368,9 @@ async function extractTopPages(hits: SearchHit[], count: number, questions: Read
   const candidates = hits.flatMap((hit, rank) => {
     if (!accept(hit.url) || SKIP_DEEP_FETCH.test(hit.url)) return []
     const key = canonicalUrlKey(hit.url)
-    const scores = multiple ? questions.map(question => readingScore(hit, question, key)) : [1]
+    const scores = multiple ? questions.map(question =>
+      hit.source === localSwiftSource && !question.discovered.has(key) ? 0 : readingScore(hit, question, key)
+    ) : [1]
     return [{ hit, rank, host: new URL(hit.url).hostname.replace(/^www\./, ''), scores }]
   })
   const seenHosts = new Set<string>()
@@ -1374,6 +1384,7 @@ async function extractTopPages(hits: SearchHit[], count: number, questions: Read
     const rank = hits.findIndex(hit => hit.url === reading.requestedUrl)
     const question = questions[reading.question]
     if (rank < 0 || !question || !question.accept(reading.requestedUrl) || !question.accept(reading.url) ||
+      (multiple && hits[rank]?.source === localSwiftSource && !question.discovered.has(canonicalUrlKey(reading.requestedUrl))) ||
       (multiple && !passageMentionsQuestion(reading.excerpt, question))) continue
     const page = {url:reading.url, title:reading.title, excerpt:reading.excerpt, question:reading.question, requestedUrl:reading.requestedUrl}
     pages.set(canonicalUrlKey(page.url), {rank, page})
@@ -1666,11 +1677,21 @@ export async function runWebResearch(
     signal: deadlineSignal,
   }
 
+  // The versioned excerpts ship on the base. Answer a covered manual question before sending it to a search service.
+  const useLocalBook = privacy === 'local' && recency === 'any' && ['general','code','reference'].includes(focus)
+  const localBook = useLocalBook ? localScopes.map(local => {
+    const hits = searchLocalSwift(local.topic, local.accept)
+    const officialOnly = local.domains.length === 1 && ['docs.swift.org','swift.org'].includes(local.domains[0]!)
+    const wantsManual = officialOnly || /\b(?:docs?|documentation|documentaci[oó]n|reference|referencia|manual|gu[ií]a|guide|handbook|libro|book)\b/i.test(local.topic)
+    return { hits, sufficient: hits.length > 0 && wantsManual && coversLocalSwift(local.topic, hits) }
+  }) : []
+  const redditQueries = localScopes.filter((local,i) => !localBook[i]?.sufficient &&
+    (local.accept('https://www.reddit.com') || local.domains.includes('redd.it'))).map(local => local.topic)
   const redditArchive = new Map<string, ArchivedThread>()
   const rankScope = { domains, excludeDomains, recency, redditCommunities, archive: redditArchive }
   const getReddit = (signal: AbortSignal, limit: number, supplemental: boolean) => runRedditResearch({
     action: 'search',
-    query: scope.topic,
+    query: redditQueries[0] ?? scope.topic,
     archiveKeywordSearch: !privateMode,
     onArchivedPost: (post, matchesTopic) => {
       redditArchive.set(post.id, {
@@ -1679,7 +1700,7 @@ export async function runWebResearch(
         eligible: matchesTopic && post.createdUtc <= Date.now() / 1_000,
       })
     },
-    queries: (req.queries ?? []).slice(0,preset.maxQueries-1),
+    queries: redditQueries.slice(1),
     time: recency === 'any' ? 'all' : recency,
     includeComments: (focus === 'reddit' || focus === 'community') && (scale === 'deep' || scale === 'exhaustive'),
     limit,
@@ -1744,10 +1765,9 @@ export async function runWebResearch(
 
   // Run primary & secondary queries + focus-matched structured vertical engines in parallel
   const jobs: Promise<void>[] = []
-  for (let qi = 0; qi < allQueries.length; qi++) {
+  for (let qi = 0; qi < localScopes.length; qi++) {
     const primary = qi === 0
-    const local = primary ? scope : searchDomainScope(allQueries[qi]!, domains, excludeDomains)
-    if (local.empty) continue
+    const local = localScopes[qi]!
     const q = local.topic
     const question: ReadingQuestion = { topic: q, terms: readingTerms(q), accept: local.accept, discovered: new Set() }
     readingQuestions.push(question)
@@ -1759,7 +1779,7 @@ export async function runWebResearch(
     const retainHits = (hits: SearchHit[], completed?: RecoverySource) => {
       if (deadlineSignal.aborted) return
       const permitted = hits.filter(h => local.accept(h.url))
-      if ((extractTop || journal) && allQueries.length > 1) {
+      if (localScopes.length > 1) {
         for (const hit of permitted) question.discovered.add(canonicalUrlKey(hit.url))
       }
       if (permitted.length) lists.push(permitted)
@@ -1768,10 +1788,12 @@ export async function runWebResearch(
     const collect = (work: Promise<SearchHit[]>, source?: RecoverySource) => {
       jobs.push(track(work.then(hits => retainHits(hits,source)), undefined))
     }
+    const book = localBook[questionIndex]
+    if (book?.hits.length && previous?.stage !== 'reading') retainHits(book.hits)
     if (previous) {
       const restored = previous.hits.filter(row=>row.questions.includes(questionIndex) && restoreHit(row.hit)).map(row=>row.hit)
       retainHits(restored)
-      if (previous.stage === 'discovery' && collectRemaining > 0) {
+      if (previous.stage === 'discovery' && collectRemaining > 0 && !book?.sufficient) {
         // The previous process may already have spent money. Only try a public, keyless alternative.
         if (focus === 'community' && extractSubredditsFromQuery(q).length) {
           if (primary && allowReddit) collect(getReddit(deadlineSignal, 8, true).then(r=>r.posts.map(redditHit)))
@@ -1806,6 +1828,7 @@ export async function runWebResearch(
       }
       continue
     }
+    if (book?.sufficient) continue
     const documentLookup = primary || (extractTop > 0 && (scale === 'deep' || scale === 'exhaustive'))
     if (documentLookup && recency === 'any' && ['code','general','reference'].includes(focus) && !privateMode) {
       collect(officialDocs.search(q, local.accept, local.domains, deadlineSignal, lang))
@@ -1897,11 +1920,11 @@ export async function runWebResearch(
     }))
   }
 
-  let redditStatus: SearchOutcome['redditStatus'] = previous?.redditStatus ?? (allowReddit ? 'unavailable' : 'excluded')
+  let redditStatus: SearchOutcome['redditStatus'] = previous?.redditStatus ?? (!allowReddit ? 'excluded' : redditQueries.length ? 'unavailable' : undefined)
   let redditNote = ''
   let partialRedditNote = ''
   const namedCommunity = focus === 'community' && redditCommunities.length > 0
-  if (!previous && allowReddit && allQueries.length) {
+  if (!previous && allowReddit && redditQueries.length) {
     const redditMs = scale === 'quick' ? 1_800 : scale === 'standard' ? 3_000 : 6_000
     const signal = combinedSignal(deadlineSignal, namedCommunity ? Math.max(redditMs, collectMs - 500) : redditMs)
     jobs.push(getReddit(signal, focus === 'community' ? 8 : 4, true).then((result) => {
@@ -1932,12 +1955,17 @@ export async function runWebResearch(
   ctx.signal?.throwIfAborted()
   const incompleteDiscovery = previous?.stage === 'discovery'
   const recoveryNote = 'El descubrimiento de fuentes se interrumpió. Pueden faltar resultados de un proveedor pendiente.'
+  // Questions answered by different sections can share a publisher. Reserve one verified section
+  // per covered question before applying the cap to that publisher's other results.
+  const chapters = [...new Set(localBook.filter(book => book.sufficient).map(book => book.hits[0]!.url))]
+  const representatives = chapters.length > 1 ? new Map(chapters.map((url, i) => [url, i])) : undefined
   const ranked = previous?.stage === 'reading'
     ? previous.hits.filter(row=>restoreHit(row.hit) && row.questions.some(i=>localScopes[i]?.accept(row.hit.url))).map(row=>row.hit)
     : fuseAndRank(lists, {
     ...rankScope,
     query: allQueries.join(' '),
     maxResults,
+    representatives,
     perDomainCap: focus === 'academic' || focus === 'code' ? 6 : 3,
   })
 
@@ -1980,6 +2008,19 @@ export async function runWebResearch(
   const metaHeader = `[escala: ${scale} · foco: ${focus}${recency !== 'any' ? ` · ventana: ${recency}` : ''} · fuentes: ${[...evidenceProviders].join(', ') || 'web'} · ${results.length} ${results.length === 1 ? 'resultado' : 'resultados'}]`
   sections.push(metaHeader)
   if (incompleteDiscovery) sections.push(recoveryNote)
+  const partialBookNotes = localBook.flatMap((book, i) => {
+    const hits = results.filter(hit => readingQuestions.length === 1 || readingQuestions[i]?.discovered.has(canonicalUrlKey(hit.url)))
+    if (!hits.length && sourcesUsed.size === 1 && sourcesUsed.has(localSwiftSource)) {
+      if (book.hits.length) return [`Consulta ${i + 1} · Sin ficha asignada dentro del límite de resultados.`]
+      return [`Consulta ${i + 1} · Sin resultados para esta pregunta.`]
+    }
+    if (book.sufficient) return []
+    if (book.hits.length && hits.length && hits.every(hit => hit.source === localSwiftSource)) {
+      return [`Consulta ${i + 1} · Sólo se recuperaron apartados del manual local de Swift. Otras partes de la pregunta quedan sin verificar.`]
+    }
+    return []
+  })
+  sections.push(...partialBookNotes)
   if (partialRedditNote && ranked.some(h => h.redditEvidence)) sections.push(partialRedditNote)
   else if (redditStatus === 'unavailable') sections.push('La consulta complementaria a Reddit no produjo evidencia antes del cierre.')
 
@@ -2055,7 +2096,7 @@ export async function runWebResearch(
     urls: allUrls,
     hits: results,
     sourcesUsed: [...sourcesUsed],
-    ...(incompleteDiscovery ? {limited: true} : {}),
+    ...(incompleteDiscovery || partialBookNotes.length ? {limited: true} : {}),
     redditStatus,
     scale,
     focus,

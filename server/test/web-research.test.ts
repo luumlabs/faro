@@ -647,3 +647,101 @@ test('una tarea de incógnito heredada descubre hilos de Reddit sin reenviar pal
   await tool('web_reddit').run({ action:'search', query:'synthetic marker printing techniques' }, { ...ctx(), incognito:true })
   assert.deepEqual([...new Set(hosts)], ['html.duckduckgo.com'])
 })
+
+test('un chat local cita la edición incluida de Swift desde el primer turno y conserva sus anclas sin ninguna conexión', async t => {
+  const { app, main, chat } = makeEnv()
+  t.after(() => app.stop())
+  app.db.run("UPDATE agents SET provider='local' WHERE id=?", main.id)
+  const where = { app, agentId: main.id, conversationId: chat.id }
+  const connections: string[] = []
+  t.mock.method(globalThis, 'fetch', async (input: unknown) => { connections.push(String(input)); throw new Error('offline') })
+  const { default: dns } = await import('node:dns/promises')
+  t.mock.method(dns, 'lookup', async (hostname: string) => { connections.push(hostname); throw new Error('offline') })
+  const parameters = { query:'Swift actors isolation documentation', lang:'en' as const, focus:'general' as const, scale:'standard' as const, extractTop:2 }
+  let checkpoint: import('../src/tools/research-snapshot.ts').ResearchSnapshot | undefined
+  const first = await runWebResearch(parameters, { ...where, recovery: { save(s) { checkpoint = structuredClone(s) } } })
+  assert(checkpoint?.readings.length)
+  const second = await runWebResearch(parameters, { ...where, recovery: { previous: checkpoint, save(s) { checkpoint = structuredClone(s) } } })
+  for (const observed of [first, second]) {
+    assert.deepEqual(observed.sourcesUsed, ['official-docs:swift-local'])
+    assert.match(observed.content, /6\.4 · copia local/)
+    assert(observed.urls.some(u => u.endsWith('/concurrency#Isolation')))
+    assert(observed.urls.some(u => u.endsWith('/concurrency#Actors')))
+    assert.match(observed.content.split('## Lectura profunda')[1] ?? '', /actor isolation|isolated|mutable state/i)
+  }
+  assert(checkpoint.resumed)
+  for (const readings of [[], checkpoint.readings]) {
+    const previous = { ...checkpoint, readings }
+    const partial = await runWebResearch(parameters, { ...where, recovery: { previous, save() { assert.fail('retry spent') } } })
+    assert(partial.limited)
+    assert.match(partial.content, /6\.4 · copia local/)
+    for (const block of partial.content.split('\n\n').filter(s => /^(?:Pasaje ·|Ficha de)/.test(s))) {
+      assert.match(block, /6\.4 · copia local/)
+    }
+  }
+  assert.deepEqual(connections, [])
+})
+
+test('una subpregunta externa conserva su búsqueda sin reenviar al buscador el asunto que respondió el manual local', async t => {
+  const { app, main, chat } = makeEnv()
+  t.after(() => app.stop())
+  app.db.run("UPDATE agents SET provider='local' WHERE id=?", main.id)
+  const requests: string[] = []
+  t.mock.method(globalThis, 'fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : String(input))
+    requests.push(url.searchParams.toString() + ' ' + String(init?.body ?? ''))
+    return new Response('<html></html>')
+  })
+  const r = await runWebResearch({ query:'Swift actors isolation documentation', queries:['pigment manufacturing temperatures'],
+    scale:'deep', focus:'general', extractTop:0 }, { app, agentId:main.id, conversationId:chat.id })
+  assert(r.hits.some(h => h.source==='official-docs:swift-local'))
+  assert.equal(r.limited, true)
+  assert.match(r.content, /Consulta 2 · Sin resultados para esta pregunta/)
+  assert(requests.some(q => q.includes('pigment')))
+  assert(!requests.some(q => /swift|isolation/i.test(q)))
+})
+
+test('al pedir dos lenguajes, el manual de Swift revela qué quedó sin otra fuente', async t => {
+  const { app, main, chat } = makeEnv()
+  t.after(() => app.stop())
+  app.db.run("UPDATE agents SET provider='local' WHERE id=?", main.id)
+  const hosts: string[] = []
+  t.mock.method(globalThis, 'fetch', async (input: RequestInfo | URL) => {
+    hosts.push(new URL(input instanceof Request ? input.url : String(input)).hostname)
+    return new Response('<html></html>')
+  })
+  const result = await runWebResearch(
+    { query: 'Swift and Go actor isolation documentation', domains: ['docs.swift.org', 'go.dev'], extractTop: 1 },
+    { app, agentId: main.id, conversationId: chat.id },
+  )
+  assert.deepEqual([...new Set(hosts)], ['html.duckduckgo.com'])
+  assert.deepEqual(result.sourcesUsed, ['official-docs:swift-local'])
+  assert.equal(result.limited, true)
+  assert.match(result.content, /Otras partes de la pregunta quedan sin verificar/)
+})
+
+test('cada pregunta conserva el apartado que la respalda aunque todo provenga del mismo manual', async t => {
+  const { app, main, chat } = makeEnv()
+  t.after(() => app.stop())
+  app.db.run("UPDATE agents SET provider='local' WHERE id=?", main.id)
+  const topics = ['Swift actors isolation documentation', 'Swift weak references documentation',
+    'Swift task cancellation documentation', 'Swift associated types documentation']
+  const anchors = [/#(?:Actors|Isolation)\b/, /#Weak-References\b/, /#Task-Cancellation\b/, /#Associated-Types\b/]
+  for (const limit of [3, 4]) {
+    const result = await runWebResearch({
+      query: topics[0]!, queries: topics.slice(1), scale: 'deep', focus: 'general', maxResults: limit, extractTop: 4,
+    }, { app, agentId: main.id, conversationId: chat.id })
+    const passages = [...result.content.matchAll(/^### \[(\d+)\].*\n([^\n]+)/gm)]
+    for (const [i, topic] of topics.entries()) {
+      const label = result.content.split('\n').find(line => line.startsWith(`Consulta ${i + 1} · ${topic} ·`))
+      if (i === limit) {
+        assert.match(label ?? '', /sin pasaje recuperado/)
+        assert.equal(result.limited, true)
+        continue
+      }
+      const id = /pasaje \[(\d+)\]/.exec(label ?? '')?.[1]
+      assert.ok(id)
+      assert.match(passages.find(p => p[1] === id)?.[2] ?? '', anchors[i]!)
+    }
+  }
+})
