@@ -304,6 +304,7 @@ function renderPartial(snapshot: ResearchSnapshot): { content: string; urls: str
     left -= block.length + 2
     cited.add(r.question)
     known.add(r.requestedUrl)
+    known.add(r.url)
     urls.add(r.url)
   }
   for (let i = 0; i < total; i++) if (!cited.has(i)) headings.push('Consulta ' + (i + 1) + ' pendiente de pasaje.')

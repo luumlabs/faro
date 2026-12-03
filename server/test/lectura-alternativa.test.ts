@@ -303,11 +303,19 @@ test('las fichas, los enlaces y el pasaje usan el capítulo verificado antes y d
   const first = await runWebResearch(parameters, { recovery: { save: value => { checkpoint = structuredClone(value) } } })
   assert.equal(checkpoint?.readings[0]?.requestedUrl, indexUrl)
   assert.equal(checkpoint?.readings[0]?.url, final)
-  const second = await runWebResearch(parameters, { recovery: { previous: checkpoint!, save() {} } })
-  for (const receipt of [first, second]) {
+  assert(checkpoint)
+  const otherCard = { hit: { title: 'Ficha sin lectura', url: final, snippet: 'Otra ficha del índice', source: 'duckduckgo' }, questions: [0] }
+  const saved = { ...checkpoint, hits: [otherCard, ...checkpoint.hits] }
+  const resumed = await runWebResearch(parameters, { recovery: { previous: saved, save() {} } })
+  const interruptedAgain = await runWebResearch(parameters, { recovery: { previous: { ...saved, resumed: true }, save() {} } })
+  const expired = await runWebResearch(parameters, { recovery: { previous: { ...saved, elapsedMs: 30_000 }, save() {} } })
+  for (const receipt of [first, resumed, interruptedAgain, expired]) {
     assert.deepEqual(receipt.urls, [final])
     assert.deepEqual(receipt.hits.map(hit => hit.url), [final])
     assert(receipt.content.includes(final) && !receipt.content.includes(indexUrl))
+    assert.deepEqual(receipt.sourcesUsed, ['official-docs:apple'])
+    assert.equal(receipt.hits[0]?.title, 'Keyboard shortcuts')
+    assert.doesNotMatch(receipt.content, /Ficha sin lectura/)
     assert.match(receipt.content, /select the next tab/i)
   }
   assert.equal(reads.filter(url => url === final).length, 1)

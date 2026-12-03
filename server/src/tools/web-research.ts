@@ -1288,6 +1288,26 @@ interface PageReadings {
   missed: Map<string, string>
 }
 
+/** Keep the publisher's index address in the journal, but cite the verified document in every result surface. */
+function verifiedGuideHits(hits: SearchHit[], readings: { requestedUrl?: string; url: string }[]): SearchHit[] {
+  const destinations = new Map<string, string>()
+  for (const page of readings) {
+    if (page.requestedUrl && isAppleGuide(page.url)) destinations.set(page.requestedUrl, page.url)
+  }
+  if (!destinations.size) return hits
+  const result = new Map<string, SearchHit>()
+  const read = new Set<string>()
+  for (const hit of hits) {
+    const verified = destinations.get(hit.url)
+    const url = verified ?? hit.url
+    // A lower-ranked card that supplied the passage takes precedence over an unread card with the same address.
+    if (result.has(url) && (!verified || read.has(url))) continue
+    result.set(url, hit.url === url ? hit : { ...hit, url })
+    if (verified) read.add(url)
+  }
+  return [...result.values()]
+}
+
 async function readSearchPage(hit: SearchHit, query: string, chars: number, accept: (url: string) => boolean, signal: AbortSignal): Promise<ReadPage | { httpStatus: number } | undefined> {
   try {
     // The public Swift book's HTML is a JavaScript shell. Its corresponding DocC render node contains the prose.
@@ -1617,8 +1637,9 @@ export async function runWebResearch(
     const valid = new Set(hits.map(r=>r.hit.url))
     const partial = {...previous, hits, attempts:previous.attempts.filter(a=>valid.has(a.url)),
       readings:previous.readings.filter(r=>valid.has(r.requestedUrl) && localScopes[r.question]?.accept(r.requestedUrl) && localScopes[r.question]?.accept(r.url))}
-    return {content:partialResearchContent(partial), urls:partialResearchUrls(partial), hits:hits.map(r=>r.hit),
-      sourcesUsed:[...new Set(hits.map(r=>r.hit.source))], limited:true, scale, focus}
+    const results = verifiedGuideHits(hits.map(r=>r.hit), partial.readings)
+    return {content:partialResearchContent(partial), urls:partialResearchUrls(partial), hits:results,
+      sourcesUsed:[...new Set(results.map(r=>r.source))], limited:true, scale, focus}
   }
   let journal = ctx.recovery && privacy !== 'incognito'
     ? new ResearchJournal(requestKey, localScopes.length, ctx.recovery.save, previous) : undefined
@@ -1924,12 +1945,6 @@ export async function runWebResearch(
     const origins = readingQuestions.flatMap((q,i) => q.discovered.has(canonicalUrlKey(hit.url)) && q.accept(hit.url) ? [i] : [])
     return origins.length ? origins : readingQuestions.flatMap((q,i)=>q.accept(hit.url)?[i]:[])
   }, redditStatus)
-  const sourcesUsed = new Set(ranked.map(h => h.source))
-  const evidenceProviders = new Set(ranked.map(h => h.evidenceProvider ?? h.source))
-  const synthesis = !domains.length && !excludeDomains.length && recency === 'any'
-    ? syntheses.find((s) => sourcesUsed.has(s.source))
-    : undefined
-
   if (!ranked.length) {
     const communityNote = [incompleteDiscovery ? recoveryNote : '', redditCommunities.length ? redditNote : ''].filter(Boolean).map(note=>'\n'+note).join('')
     if (duckWasLimited) {
@@ -1953,18 +1968,13 @@ export async function runWebResearch(
     : { pages: [], missed: new Map<string, string>() }
   ctx.signal?.throwIfAborted()
 
-  // Keep the index address in the recovery journal. Once a guide has been read, give every client its verified citation.
-  const guideCitations = new Map<string, string>()
-  for (const page of readings) {
-    if (page.requestedUrl && isAppleGuide(page.url)) guideCitations.set(page.requestedUrl, page.url)
-  }
-  const displayed = new Set<string>()
-  const results = ranked.flatMap(hit => {
-    const url = guideCitations.get(hit.url) ?? hit.url
-    if (displayed.has(url)) return []
-    displayed.add(url)
-    return [hit.url === url ? hit : { ...hit, url }]
-  })
+  const results = verifiedGuideHits(ranked, readings)
+  const sourcesUsed = new Set(results.map(h => h.source))
+  const evidenceProviders = new Set(results.map(h => h.evidenceProvider ?? h.source))
+  const synthesis = !domains.length && !excludeDomains.length && recency === 'any'
+    ? syntheses.find((s) => sourcesUsed.has(s.source))
+    : undefined
+
   const sections: string[] = []
   const metaHeader = `[escala: ${scale} · foco: ${focus}${recency !== 'any' ? ` · ventana: ${recency}` : ''} · fuentes: ${[...evidenceProviders].join(', ') || 'web'} · ${results.length} ${results.length === 1 ? 'resultado' : 'resultados'}]`
   sections.push(metaHeader)
