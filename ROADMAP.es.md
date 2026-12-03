@@ -6,7 +6,7 @@
 
 ## Seguimiento paso a paso
 
-**Paso actual B6.2.** Ejecutar las dos configuraciones históricas por separado en el Mac 2612030739. Pasar también veinte consultas de clasificación y seis de lectura por el chat con las condiciones fijadas.
+**Paso actual B7.1.** Corregir las dos guías de Apple que la búsqueda coloca en primer lugar pero que el lector recibe con HTTP 404. Verificar que el chat devuelve el procedimiento solicitado.
 
 Una casilla marcada significa que existe la prueba indicada. Para cada cambio, reproducir el fallo, corregirlo y pedir a un juez independiente que repita el caso. Si el juez encuentra un contraejemplo, reabrir ese mismo paso. Las áreas de la tabla posterior conservan sus números para poder consultar el alcance original.
 
@@ -48,11 +48,17 @@ Una casilla marcada significa que existe la prueba indicada. Para cada cambio, r
     - [x] La revisión firmada comparte con la IPA los 43 archivos de interfaz. En una base de prueba se conservaron conversaciones, tarea y borrador tras migrar del esquema 46 al 47. La compilación anterior volvió a abrir su copia del esquema 46.
     - [x] En cinco pares de reinicios alternados, la base anterior perdió la primera página en los cinco y realizó 35 peticiones en total. La nueva recuperó ambos pasajes en los cinco y realizó cinco peticiones, una por página pendiente. Las medianas desde el relanzamiento hasta la respuesta fueron 278 y 280 ms respectivamente.
     - [x] Pasaron los cinco trabajos de GitHub y 3.949 pruebas locales del servidor, con cuatro omitidas. La instalación pasó las comprobaciones de firma, salud y SQLite. Se verificó también la copia del esquema 46.
-- [ ] B6. Repetir la muestra pública y las consultas de B1 desde el chat. Registrar aciertos, latencia, lecturas fallidas y uso del navegador. Comparar con B0 y publicar el resultado agregado.
+- [x] B6. La base Mac 2612030739 completó 46 consultas del ejecutable, 26 del chat ordinario y dos del chat con proveedor local. La red y las fuentes eran públicas. Los chats usaron modelos sintéticos y guardaron sus respuestas.
   - [x] B6.1. Un juez cotejó las veinte consultas, los seis criterios de lectura y los dos chats de referencia con siete archivos de resultados y cuatro arneses históricos. Antes de medir se fijaron dominios, rutas, indicios textuales y criterios de utilidad. La comparación de Swift y Reddit conserva el agente local de B1. La nueva serie ordinaria de chat usa doce resultados sin extracción para clasificación y dos lecturas para las preguntas profundas.
-  - [ ] B6.2. Ejecutar la muestra en la base firmada. Registrar la posición de la fuente esperada, el pasaje disponible y los fallos que declaren los proveedores.
-  - [ ] B6.3. Repetir desde el chat los casos de Swift y Reddit con sus mismas instrucciones. Comprobar los enlaces y lo que llegó al modelo, el tiempo y las llamadas al navegador.
-  - [ ] B6.4. Un juez contrastará las respuestas con las fuentes y la muestra inicial. Publicar los resultados agregados y documentar las consultas que aún fallen.
+  - [x] B6.2. Con los parámetros iniciales del ejecutable, el dominio previsto quedó primero en 16/20, frente a 4/20 en su referencia. Con los parámetros finales, quedó primero en 17/20, frente a 15/20. En el chat ordinario fueron 16/20. La mediana de la herramienta dentro del chat fue 1,94 s para clasificación y 2,66 s para lectura. Las 26 salidas coincidieron con el recibo de SQLite y hubo cero llamadas al navegador.
+  - [x] B6.3. Con el mismo agente local de B1, Obsidian pasó de cero resultados a una ficha del archivo en el primer puesto. El enlace trata el tema, aunque la página pública indica que Reddit retiró la publicación y no aportó testimonio visible. En Swift, la herramienta pasó de 3,52 a 2,37 s y siguió sin recuperar documentación oficial. Los dos chats usaron únicamente la herramienta de búsqueda.
+  - [x] B6.4. Un juez revisó los pasajes de las seis preguntas profundas. Cuatro respondieron desde una fuente primaria. La comprobación por ruta acreditó tres, porque PostgreSQL explicó cómo añadir una columna en otro capítulo oficial. Las dos guías de Apple devolvieron 404. En la serie ordinaria de clasificación faltaron una fuente de NASA o ESA para Artemis y los tres hilos esperados de Obsidian, Shortcuts y Selfhosted.
+
+- [ ] B7. Corregir los fallos observados en B6, uno por vez.
+  - [ ] B7.1. Recuperar el procedimiento oficial de Safari y el de ventanas en iPad ante las dos guías fallidas. Probar idioma, edición pedida, URL final y texto leído desde el chat.
+  - [ ] B7.2. Encontrar el manual oficial de Swift desde el modo local con los proveedores que admite esa configuración. Comparar la lectura con el chat ordinario y revisar las solicitudes salientes.
+  - [ ] B7.3. Mejorar el descubrimiento de hilos en las tres comunidades fallidas. Identificar los resultados de archivo y las publicaciones retiradas, respetar las cuotas y comprobar qué experiencias siguen siendo verificables en su fuente.
+  - [ ] B7.4. Comprobar dónde se pierde la fuente primaria de Artemis en la consulta de noticias. Medir fecha, pertinencia y cobertura en otras noticias antes de cerrar la búsqueda avanzada.
 
 ### C. Presentación de la información (áreas 11 a 14)
 
