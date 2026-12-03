@@ -329,7 +329,7 @@ export class ResearchJournal {
   read(requestedUrl: string, page: { url: string; title: string; excerpt: string }, question: number) {
     if (
       !this.state.attempts.some((row) => row.url === requestedUrl) ||
-      !safeUrl(page.url) ||
+      !safeUrl(page.url) || withdrawnRedditUrl(this.state.withdrawnReddit, page.url) ||
       !safeText(page.excerpt, 2800) ||
       !page.excerpt ||
       !safeText(page.title.slice(0, 240), 240)

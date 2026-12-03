@@ -1836,7 +1836,7 @@ export async function runWebResearch(
     const primary = qi === 0
     const local = localScopes[qi]!
     const q = local.topic
-    const question: ReadingQuestion = { topic: q, terms: readingTerms(q), accept: local.accept, discovered: new Set() }
+    const question: ReadingQuestion = { topic: q, terms: readingTerms(q), accept: url => local.accept(url) && !withdrawn(url), discovered: new Set() }
     readingQuestions.push(question)
     const questionIndex = readingQuestions.length - 1
     const persist = (hits: SearchHit[], completed?: RecoverySource) => {
