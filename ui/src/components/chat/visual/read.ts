@@ -1,3 +1,4 @@
+import { offerDeadline, stockState } from '../../../../../shared/product-offer.ts'
 import { readHour } from '../../../../../shared/hours.ts'
 import { clockText } from '../../../fmt.ts'
 import { formatDateLabel, parseIso } from './format.ts'
@@ -92,6 +93,13 @@ export function linkCards(items: unknown): LinkCard[] {
     if (note) card.note = note
     const price = words(raw.price)
     if (price) card.price = price
+    if (raw.kind === 'product') {
+      const availability = stockState(raw.availability)
+      if (availability) card.availability = availability
+      if (typeof raw.priceValidUntil === 'string' && offerDeadline(raw.priceValidUntil)) card.priceValidUntil = raw.priceValidUntil
+      if (typeof raw.offerReadAt === 'string' && /^\d{4}-\d\d-\d\dT/.test(raw.offerReadAt) && Number.isFinite(Date.parse(raw.offerReadAt))) card.offerReadAt = raw.offerReadAt
+      if (words(raw.seller)) card.seller = (raw.seller as string).slice(0, 100)
+    }
     if (isImageId(raw.image)) card.image = raw.image
     readArticle(raw, card)
     return [card]

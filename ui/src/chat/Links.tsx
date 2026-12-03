@@ -1,3 +1,4 @@
+import { offerDeadline } from '../../../shared/product-offer.ts'
 import { useContext, useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type SyntheticEvent } from 'react'
 import { haptic, openExternal } from '../api/platform.ts'
 import { ControlArt } from '../art/ControlArt.tsx'
@@ -11,7 +12,7 @@ import { GESTURE } from '../components/explore/gesture.ts'
 import { fresh } from '../components/explore/motion.ts'
 import { copyText } from '../components/take.ts'
 import { brandOfAddress } from '../art/marks.ts'
-import { t } from '../i18n/index.ts'
+import { locale, t } from '../i18n/index.ts'
 import { useVisualMessage } from './context.ts'
 import { useMedia } from './hooks.ts'
 import { pickedIn, pickRange, picksNow, togglePick, usePicks, type Pick } from './picks.ts'
@@ -87,6 +88,35 @@ const short = (title: string) => (title.length > 36 ? `${title.slice(0, 35).trim
 
 /** How a thing is drawn: a story told open on the page, a thing with its price, or a plain link. */
 type Form = 'story' | 'product' | 'link'
+
+/** A saved offer keeps its observation date. An open conversation also updates when the shop's deadline passes. */
+function ProductOffer({ item, id }: { item: LinkCard; id: string }) {
+  const deadline = offerDeadline(item.priceValidUntil)
+  const [, setClock] = useState(0)
+  useEffect(() => {
+    if (!deadline || deadline <= Date.now()) return
+    let timer: ReturnType<typeof setTimeout>
+    function refresh() {
+      const remaining = deadline! - Date.now()
+      if (remaining <= 0) setClock(n => n + 1)
+      else timer = setTimeout(refresh, Math.min(remaining, 2_147_483_647))
+    }
+    refresh()
+    document.addEventListener('visibilitychange', refreshOnReturn)
+    function refreshOnReturn() { clearTimeout(timer); refresh() }
+    return () => { clearTimeout(timer); document.removeEventListener('visibilitychange', refreshOnReturn) }
+  }, [deadline])
+  const expired = deadline !== undefined && Date.now() >= deadline
+  const date = item.offerReadAt && new Date(item.offerReadAt).toLocaleDateString(locale, { year: 'numeric', month: 'short', day: 'numeric' })
+  return (
+    <div className="ac-offer" id={id}>
+      <span className="ac-shop">{item.seller && item.seller !== item.site ? item.seller + ' · ' : ''}{item.site}</span>
+      {!expired && item.price && <span className="ac-figure">{item.price}</span>}
+      {expired ? <span>{t('articulos.ofertaCaducada')}</span> : item.availability && <span>{t(`articulos.${item.availability}`)}</span>}
+      {date && (item.price || item.availability || expired) && <span>{t('articulos.consultado', { date })}</span>}
+    </div>
+  )
+}
 
 function Card({ item, form, photo = 'wide', order, at, of, message, onRange }: { item: LinkCard; form: Form; photo?: StoryPhoto; order: number; at: number; of: number; message: string | undefined; onRange: (item: LinkCard) => void }) {
   const picture = useMedia(item.image)
@@ -328,17 +358,8 @@ function Card({ item, form, photo = 'wide', order, at, of, message, onRange }: {
           {pick}
         </div>
         <div className="ac-words">
-          <p className="ac-meta" id={metaId}>
-            {brand && <Mark mark={{ kind: 'brand', id: brand }} className="ac-brand" />}
-            <span className="ac-site">{masthead}</span>
-          </p>
           <h3 className="ac-title">{title}</h3>
-          {item.price && (
-            <p className="ac-price">
-              <span className="ac-figure">{item.price}</span>
-              <span className="ac-shop">{masthead}</span>
-            </p>
-          )}
+          <ProductOffer item={item} id={metaId} />
           {noteSplit && (
             <p className="ac-note" id={noteId}>
               {noteSplit.body}

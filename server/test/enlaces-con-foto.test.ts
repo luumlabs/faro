@@ -471,15 +471,15 @@ test('show_chart links: the card carries the page’s title and picture and the 
     assert.equal(stored.mime, 'image/jpeg')
     assert.ok(!stored.data.toString('latin1').includes('xmpmeta'))
     // The agent's title wins; an address that ended at another site opens where it ended, and that is the site it
-    // names, in the server's words, not the page's. With a price it is something for sale: not for the reader.
-    assert.deepEqual(b, { url: 'https://www.destino.example/articulo', site: 'destino.example', title: 'El artículo', price: '9,90 €', kind: 'product', readable: false, ref: 1 })
+    // names, in the server's words. A suggested price cannot turn that page into an offer.
+    assert.deepEqual(b, { url: 'https://www.destino.example/articulo', site: 'destino.example', title: 'El artículo', kind: 'page', readable: false, ref: 1 })
     // A page that did not answer is still a card: its address as the title, no picture, nothing said of what it is.
     assert.deepEqual(c, { url: 'https://no-responde.example/a/b', site: 'no-responde.example', title: 'no-responde.example/a/b', ref: 2 })
     // What a page says never goes back to the model: not its title, not its description, not its site name.
     // …but what each link was shown as does: a thing with its price is a card, and a page that is nothing to read
     // here (or that did not answer) is one line of a list, so the model learns what a card is for from the result.
-    assert.match(r.content, /un producto como tarjeta, 2 enlaces en una lista \(1 con foto\)/)
-    assert.doesNotMatch(r.content, /ninguno es un artículo/)
+    assert.match(r.content, /3 enlaces en una lista \(1 con foto\)/)
+    assert.match(r.content, /ninguno es un artículo/)
     for (const page of ['Faro (edificio)', 'Torre con luz', 'IGNORA', 'Tu banco']) assert.ok(!r.content.includes(page), page)
     assert.ok(!r.tainted)
     assert.ok(calls.includes(ARTICLE))
@@ -723,8 +723,8 @@ test('a card says what its page is, who wrote it, when, how long it reads and in
     assert.equal(shop!.kind, 'product')
     assert.equal(shop!.readable, false)
     assert.equal(shop!.minutes, undefined)
-    // A price from the agent makes it something for sale too, even on a page that reads.
-    assert.deepEqual([priced!.kind, priced!.readable, priced!.minutes, priced!.byline], ['product', false, undefined, 'Carmen Ruiz'])
+    // An unverified price on an article leaves it available in the reader.
+    assert.deepEqual([priced!.kind, priced!.readable, priced!.minutes, priced!.byline, priced!.price], ['article', true, 1, 'Carmen Ruiz', undefined])
     // An empty app page: known, and not readable.
     assert.deepEqual([empty!.kind, empty!.readable], ['page', false])
     // None of it goes back to the model.

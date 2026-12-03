@@ -1,3 +1,4 @@
+import type { OfferSnapshot } from '../../../../../shared/product-offer.ts'
 /*
  * The normalized visual spec the server validated (server/src/tools/visual-schema.ts, «Normalized shape»).
  * Mirrored by hand: keep both in step. The app only draws what the server accepted.
@@ -430,7 +431,7 @@ export interface RouteChart extends Base {
 }
 
 /** A link as a card: what the agent said of it, and what the Mac read of its page. */
-export interface LinkCard {
+export interface LinkCard extends OfferSnapshot {
   url: string
   /** The site, said by the server from the address: never by the page. */
   site: string

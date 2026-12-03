@@ -1,3 +1,4 @@
+import { offerDeadline, stockState, type OfferSnapshot } from '../../../shared/product-offer.ts'
 import type { Run } from '../../../shared/articles.ts'
 
 /*
@@ -21,7 +22,14 @@ import type { Run } from '../../../shared/articles.ts'
  * header, svg, a class that says so) is never read as text.
  */
 
+interface ProductFacts extends OfferSnapshot {
+  title?: string
+  image?: string
+  price?: string
+}
+
 export interface ArticleFacts {
+  product?: ProductFacts
   kind: 'article' | 'product' | 'page'
   /** Its author or authors, as one plain line. */
   byline?: string
@@ -777,46 +785,123 @@ interface Described {
 
 const str = (v: unknown) => (typeof v === 'string' ? v : undefined)
 
-/** The first node of the page's JSON-LD that is an article or a product (also inside @graph). */
-function described(scripts: string[]): Described | undefined {
+type LdNode = Record<string, unknown>
+const record = (v: unknown): v is LdNode => !!v && typeof v === 'object' && !Array.isArray(v)
+const entries = (value: unknown): unknown[] => Array.isArray(value) ? value.slice(0, 200) : value == null ? [] : [value]
+const hasType = (node: LdNode, kind: string) => entries(node['@type']).some(t => typeof t === 'string' && t.replace(/^https?:\/\/schema\.org\//i, '').toLowerCase() === kind)
+
+function structuredNodes(scripts: string[]): LdNode[] {
+  const nodes: LdNode[] = []
   for (const raw of scripts) {
-    let root: unknown
     try {
-      root = JSON.parse(raw)
-    } catch {
-      continue
-    }
-    const nodes: unknown[] = []
-    const add = (v: unknown) => {
-      if (Array.isArray(v)) v.slice(0, 50).forEach((x) => nodes.length < 200 && nodes.push(x))
-      else if (v && typeof v === 'object') nodes.push(v)
-    }
-    add(root)
-    for (const node of [...nodes]) if (node && typeof node === 'object') add((node as Record<string, unknown>)['@graph'])
-    for (const node of nodes) {
-      if (!node || typeof node !== 'object') continue
-      const o = node as Record<string, unknown>
-      const types = (Array.isArray(o['@type']) ? o['@type'] : [o['@type']]).flatMap((t) => (typeof t === 'string' ? [t.toLowerCase()] : []))
-      const type = types.find((t) => LD_TYPES.has(t))
-      if (!type) continue
-      const people = (Array.isArray(o.author) ? o.author : [o.author]).slice(0, 4).flatMap((p) => {
-        const name = typeof p === 'string' ? p : p && typeof p === 'object' ? str((p as Record<string, unknown>).name) : undefined
-        return name && name.trim() ? [name.trim()] : []
-      })
-      const free = o.isAccessibleForFree
-      return {
-        type: type === 'product' ? 'product' : 'article',
-        headline: str(o.headline) ?? str(o.name),
-        published: str(o.datePublished),
-        modified: str(o.dateModified),
-        author: people.length ? people.slice(0, 3).join(', ') : undefined,
-        body: str(o.articleBody),
-        free: free === false || (typeof free === 'string' && free.toLowerCase() === 'false') ? false : undefined,
-        lang: str(o.inLanguage),
+      for (const node of entries(JSON.parse(raw)).filter(record)) {
+        nodes.push(node, ...entries(node['@graph']).filter(record))
+        if (nodes.length >= 800) return nodes.slice(0, 800)
       }
+    } catch { /* A malformed block does not invalidate its neighbours. */ }
+  }
+  return nodes
+}
+
+/** The first editorial or product description in the page's bounded structured data. */
+function described(nodes: LdNode[]): Described | undefined {
+  for (const o of nodes) {
+    const types = (Array.isArray(o['@type']) ? o['@type'] : [o['@type']]).flatMap((t) => (typeof t === 'string' ? [t.toLowerCase()] : []))
+    const type = types.find((t) => LD_TYPES.has(t))
+    if (!type) continue
+    const people = (Array.isArray(o.author) ? o.author : [o.author]).slice(0, 4).flatMap((p) => {
+      const name = typeof p === 'string' ? p : p && typeof p === 'object' ? str((p as Record<string, unknown>).name) : undefined
+      return name && name.trim() ? [name.trim()] : []
+    })
+    const free = o.isAccessibleForFree
+    return {
+      type: type === 'product' ? 'product' : 'article',
+      headline: str(o.headline) ?? str(o.name),
+      published: str(o.datePublished),
+      modified: str(o.dateModified),
+      author: people.length ? people.slice(0, 3).join(', ') : undefined,
+      body: str(o.articleBody),
+      free: free === false || (typeof free === 'string' && free.toLowerCase() === 'false') ? false : undefined,
+      lang: str(o.inLanguage),
     }
   }
   return undefined
+}
+
+/** Select the entity and its offer independently. A product family or a marketplace may list both siblings and other shops. */
+function productFacts(nodes: LdNode[], base: string): ProductFacts | undefined {
+  const ids = new Map<string, LdNode>()
+  for (const node of nodes) {
+    const id = absolute(str(node['@id']), base)
+    if (id) ids.set(id, node)
+  }
+  function resolve(value: unknown): LdNode | undefined {
+    if (!record(value)) return undefined
+    const id = absolute(str(value['@id']), base)
+    return !value['@type'] && id ? ids.get(id) ?? value : value
+  }
+  if (nodes.some(n => hasType(n, 'collectionpage') || hasType(n, 'searchresultspage'))) return undefined
+  const groups = nodes.filter(n => hasType(n, 'productgroup'))
+  const products = new Set(nodes.filter(n => hasType(n, 'product')))
+  for (const group of groups) {
+    for (const entry of entries(group.hasVariant)) {
+      const variant = resolve(entry)
+      if (variant && hasType(variant, 'product')) products.add(variant)
+    }
+  }
+
+  function pageAddress(raw: unknown) {
+    const url = absolute(str(raw), base)
+    if (!url) return undefined
+    const u = new URL(url)
+    u.hash = ''
+    u.searchParams.sort()
+    return u.href
+  }
+  const here = pageAddress(base)
+  const mainProducts = new Set<LdNode>()
+  for (const page of nodes.filter(n => hasType(n, 'webpage'))) {
+    const pageURL = pageAddress(page.url ?? page['@id'])
+    if (pageURL && pageURL !== here && (new URL(pageURL).search || pageURL !== here?.split('?')[0])) continue
+    for (const entry of entries(page.mainEntity)) {
+      const main = resolve(entry)
+      if (main && hasType(main, 'product')) { mainProducts.add(main); products.add(main) }
+    }
+  }
+  const offers = (node: LdNode) => entries(node.offers).map(resolve).filter((n): n is LdNode => !!n && hasType(n, 'offer'))
+  const exact = [...products].filter(n => n.url ? pageAddress(n.url) === here : offers(n).some(o => pageAddress(o.url) === here))
+  if (!products.size && !groups.length) return undefined
+  const main = mainProducts.size === 1 ? [...mainProducts][0] : undefined
+  const sole = products.size === 1 ? [...products][0] : undefined
+  let variant = exact.length === 1 ? exact[0] : undefined
+  if (!exact.length) {
+    if (main && (!main.url || pageAddress(main.url) === here)) variant = main
+    else if (!groups.length && sole && !sole.url) variant = sole
+  }
+  if (!variant && !groups.length) return undefined
+  const title = str(variant?.name) ?? str(groups.length === 1 ? groups[0]?.name : undefined)
+  const result: ProductFacts = title ? { title: plainText(title, ARTICLE.titleChars) } : {}
+  if (!variant) return result
+  for (const value of entries(variant.image)) {
+    const address = absolute(str(value) ?? (record(value) ? str(value.contentUrl) ?? str(value.url) : undefined), base)
+    if (address) { result.image = address; break }
+  }
+  const all = offers(variant)
+  const linked = all.filter(o => pageAddress(o.url) === here)
+  const offer = linked.length === 1 ? linked[0] : all.length === 1 && !all[0]!.url ? all[0] : undefined
+  if (!offer) return result
+  const seller = resolve(offer.seller)
+  const sellerName = str(seller?.name) ?? str(offer.seller)
+  if (sellerName) result.seller = plainText(sellerName, 100)
+  const availability = stockState(str(offer.availability)?.replace(/^https?:\/\/schema\.org\//i, ''))
+  if (availability) result.availability = availability
+  const end = offer.priceValidUntil
+  if (end !== undefined && offerDeadline(end) === undefined) return result
+  if (typeof end === 'string') result.priceValidUntil = end
+  const amount = typeof offer.price === 'number' ? String(offer.price) : str(offer.price)?.trim()
+  const currency = str(offer.priceCurrency)?.trim().toUpperCase()
+  if (amount && /^\d{1,14}(?:\.\d{1,8})?$/.test(amount) && currency && /^[A-Z]{3}$/.test(currency)) result.price = amount + ' ' + currency
+  return result
 }
 
 const YEAR_1990 = Date.UTC(1990, 0, 1)
@@ -911,12 +996,14 @@ function densest(w: Walked): Box | undefined {
  */
 export function extractArticle(html: string, base: string, now = Date.now(), news = false): { facts: ArticleFacts; doc?: ArticleDoc; restricted?: true; publicationDate?: string } {
   const w = walk(html.length > ARTICLE.htmlChars ? html.slice(0, ARTICLE.htmlChars) : html, base, news)
-  const ld = described(w.ld)
+  const nodes = structuredNodes(w.ld)
+  const ld = described(nodes)
   const meta = (...keys: string[]) => keys.map((k) => w.metas.get(k)).find((v) => v && v.trim())
   const ogType = (meta('og:type') ?? '').toLowerCase()
-  const product = ld?.type === 'product' || /^(og:)?product\b/.test(ogType) || !!meta('product:price:amount')
   const typedArticle = ld?.type === 'article' || ogType === 'article' || ogType.startsWith('article:')
 
+  const selected = typedArticle ? undefined : productFacts(nodes, base)
+  const product = !typedArticle && (!!selected || /^(og:)?product\b/.test(ogType) || !!meta('product:price:amount'))
   const title = plainText(ld?.headline || meta('og:title', 'twitter:title') || w.title || w.h1 || '', ARTICLE.titleChars)
   // «Torre de Hércules - Wikipedia, la enciclopedia libre»: a title often carries its site after a dash or a bar.
   const titles = [title, plainText(w.title ?? '', ARTICLE.titleChars), plainText(meta('og:title') ?? '', ARTICLE.titleChars)].flatMap((t) => [t, /^(.*\S)\s+[-|–—·]\s+\S.*$/.exec(t)?.[1] ?? ''])
@@ -982,6 +1069,17 @@ export function extractArticle(html: string, base: string, now = Date.now(), new
   const byline = bylineOf(ld?.author, meta('author'), meta('article:author'), meta('dc.creator', 'sailthru.author', 'parsely-author', 'byl'))
 
   const facts: ArticleFacts = { kind: product ? 'product' : typedArticle || readable ? 'article' : 'page', readable }
+  if (product) {
+    const offer = selected ?? {}
+    if (!selected) {
+      const amount = meta('product:price:amount')
+      const currency = meta('product:price:currency')?.toUpperCase()
+      if (amount && /^\d{1,14}(?:\.\d{1,8})?$/.test(amount) && currency && /^[A-Z]{3}$/.test(currency)) offer.price = amount + ' ' + currency
+      offer.title = title || undefined
+      offer.image = absolute(meta('og:image:secure_url', 'og:image', 'twitter:image'), base)
+    }
+    facts.product = { ...offer, offerReadAt: new Date(now).toISOString() }
+  }
   if (byline) facts.byline = byline
   if (published) facts.published = published
   if (lang) facts.lang = lang
@@ -996,6 +1094,19 @@ export function factsOf(raw: unknown): ArticleFacts | undefined {
   const o = raw as Record<string, unknown>
   if (o.kind !== 'article' && o.kind !== 'product' && o.kind !== 'page') return undefined
   const facts: ArticleFacts = { kind: o.kind, readable: o.readable === true }
+  if (o.kind === 'product' && record(o.product)) {
+    const p = o.product
+    const product: ProductFacts = {}
+    if (typeof p.title === 'string') product.title = plainText(p.title, ARTICLE.titleChars)
+    if (typeof p.image === 'string' && /^https?:\/\//i.test(p.image)) product.image = absolute(p.image, p.image)
+    if (typeof p.price === 'string' && /^\d{1,14}(?:\.\d{1,8})? [A-Z]{3}$/.test(p.price)) product.price = p.price
+    if (typeof p.seller === 'string') product.seller = plainText(p.seller, 100)
+    const availability = stockState(p.availability)
+    if (availability) product.availability = availability
+    if (typeof p.priceValidUntil === 'string' && offerDeadline(p.priceValidUntil)) product.priceValidUntil = p.priceValidUntil
+    if (typeof p.offerReadAt === 'string' && /^\d{4}-\d\d-\d\dT/.test(p.offerReadAt) && Number.isFinite(Date.parse(p.offerReadAt))) product.offerReadAt = p.offerReadAt
+    facts.product = product
+  }
   if (typeof o.byline === 'string' && o.byline) facts.byline = plainText(o.byline, ARTICLE.bylineChars)
   if (typeof o.published === 'string' && dateOf(o.published, Date.now())) facts.published = o.published
   if (typeof o.lang === 'string' && langOf(o.lang) === o.lang) facts.lang = o.lang

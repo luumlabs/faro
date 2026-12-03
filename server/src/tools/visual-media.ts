@@ -1,3 +1,4 @@
+import { offerDeadline } from '../../../shared/product-offer.ts'
 import { execFile } from 'node:child_process'
 import { closeSync, fstatSync, linkSync, lstatSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, rmSync, statSync, type Stats } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
@@ -549,6 +550,7 @@ async function filled(ctx: ToolContext, visual: VisualPayload, tool: string, kep
     if (!allowed(item.url)) return undefined
     const explicitRef = item.image
     const baseItem: LinkCard = { ...item }
+    delete baseItem.price
     delete baseItem.image
     if (!reaches()) {
       if (explicitRef && /^img_[a-z0-9]+$/.test(explicitRef)) baseItem.image = explicitRef
@@ -556,23 +558,31 @@ async function filled(ctx: ToolContext, visual: VisualPayload, tool: string, kep
     }
     // Its page is opened now: before anything untrusted was read, opening it again later carries nothing new.
     if (!ctx.tainted) rememberShown(ctx, item.url)
-    const [page, explicitImg] = await Promise.all([
-      slot(() => ctx.app.previews.page(item.url, { signal: ctx.signal, keep: keeps() })),
-      explicitRef
-        ? webAddress(explicitRef)
-          ? picture(explicitRef)
-          : /^img_[a-z0-9]+$/.test(explicitRef)
-            ? Promise.resolve(explicitRef)
-            : Promise.resolve(undefined)
-        : Promise.resolve(undefined),
-    ])
-    // A card names the site of the address it opens, always. One whose address ended at another site opens where it
-    // ended: its picture and its words are that page's, and her tap goes there, not through whoever sent it on.
+    const page = await slot(() => ctx.app.previews.page(item.url, { signal: ctx.signal, keep: keeps() }))
     const final = page.ok ? webAddress(page.final) : undefined
-    const url = final && siteOf(new URL(final).hostname) !== siteOf(new URL(item.url).hostname) ? final : item.url
-    const out: LinkCard = { ...baseItem, url, site: siteName(url), title: item.title || page.title || addressAsTitle(url) }
-    if (page.description) out.description = page.description
-    const image = explicitImg ?? (page.image && fromWeb(page.image))
+    const product = page.facts?.kind === 'product'
+    const offer = page.facts?.product
+    const redirected = !!final && siteOf(new URL(final).hostname) !== siteOf(new URL(item.url).hostname)
+    const url = final && (product || redirected) ? final : item.url
+    const title = product ? offer?.title || page.title : item.title || page.title
+    const out: LinkCard = { ...baseItem, url, site: siteName(url), title: title || addressAsTitle(url) }
+    if (!product && page.description) out.description = page.description
+    if (offer) {
+      const { price, availability, priceValidUntil, offerReadAt, seller } = offer
+      if (priceValidUntil) out.priceValidUntil = priceValidUntil
+      if (offerReadAt) out.offerReadAt = offerReadAt
+      if (seller) out.seller = seller
+      if (Date.now() < (offerDeadline(priceValidUntil) ?? Infinity)) {
+        if (price) out.price = price
+        if (availability) out.availability = availability
+      }
+    }
+    let image: string | undefined
+    if (explicitRef && !product && !redirected) {
+      if (webAddress(explicitRef)) image = await picture(explicitRef)
+      else if (/^img_[a-z0-9]+$/.test(explicitRef)) image = explicitRef
+    }
+    image ??= page.image && fromWeb(page.image)
     if (image) out.image = image
     return checked(out, page)
   }
@@ -580,8 +590,7 @@ async function filled(ctx: ToolContext, visual: VisualPayload, tool: string, kep
   const checked = (out: LinkCard, page?: Preview): LinkCard => {
     const facts = page?.ok ? page.facts : undefined
     if (facts) {
-      // A card with a price is something for sale: the reader is for what is read.
-      const product = !!out.price || facts.kind === 'product'
+      const product = facts.kind === 'product'
       out.kind = product ? 'product' : facts.kind
       out.readable = facts.readable && !product
       if (product) delete out.readMinutes

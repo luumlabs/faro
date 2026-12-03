@@ -571,7 +571,7 @@ const CARD_MIN = { width: 200, height: 120 }
 const ANY_SIZE = { width: 16, height: 16 }
 
 interface Kept {
-  v: 2
+  v: 3
   at: number
   ok: boolean
   final: string
@@ -673,14 +673,16 @@ export class LinkPreviews {
     const type = res.headers.get('content-type') ?? ''
     const html = decodePage(bytes, type)
     const words = readPage(html, final)
-    // Its article is read off the server's thread while its picture is fetched (what is not HTML has none).
-    const article = !type || /html|xml/i.test(type) ? this.readArticle(html, final, signal).then((a) => a, () => 'unread' as const) : undefined
+    // A family's general preview can depict a different variant. Read its identity before choosing any image.
+    const read = !type || /html|xml/i.test(type) ? await this.readArticle(html, final, signal).catch(() => 'unread' as const) : undefined
+    const product = read && read !== 'unread' && read.facts.kind === 'product' ? read.facts.product : undefined
+    const images = product ? (product.image ? [product.image] : []) : words.images
     let image: Raster | undefined
-    for (const candidate of words.images) {
+    for (const candidate of images) {
+      if (signal.aborted) break
       image = await this.fetchImage(candidate, signal, CARD_MIN).catch(() => undefined)
-      if (image || signal.aborted) break
+      if (image) break
     }
-    const read = await article
     const preview: Preview = { final, ok: true, title: words.title, description: words.description, image }
     if (read === 'unread') preview.unread = true
     else if (read) {
@@ -705,7 +707,7 @@ export class LinkPreviews {
     try {
       const k = JSON.parse(readFileSync(this.file(key, '.json'), 'utf8')) as Kept
       // One kept before articles were read (v1) is read again, once.
-      if (k.v !== 2 || this.now() - k.at > (k.ok && !k.unread ? KEEP_MS : KEEP_FAILED_MS)) return undefined
+      if (k.v !== 3 || this.now() - k.at > (k.ok && !k.unread && k.facts?.kind !== 'product' ? KEEP_MS : KEEP_FAILED_MS)) return undefined
       // What is kept is checked again as it is read: a file changed on disk is never served as a picture.
       const image = k.image ? cleanImage(readFileSync(this.file(key, '.img'))) : undefined
       const preview: Preview = { final: k.final, ok: k.ok, title: k.title, description: k.description, image }
@@ -726,7 +728,7 @@ export class LinkPreviews {
   private keep(key: string, p: Preview) {
     try {
       mkdirSync(this.dir, { recursive: true, mode: 0o700 })
-      const k: Kept = { v: 2, at: this.now(), ok: p.ok, final: p.final, title: p.title, description: p.description, image: !!p.image, ...(p.facts ? { facts: p.facts } : {}), ...(p.doc ? { doc: true } : {}), ...(p.unread ? { unread: true } : {}) }
+      const k: Kept = { v: 3, at: this.now(), ok: p.ok, final: p.final, title: p.title, description: p.description, image: !!p.image, ...(p.facts ? { facts: p.facts } : {}), ...(p.doc ? { doc: true } : {}), ...(p.unread ? { unread: true } : {}) }
       if (p.image) writeFileSync(this.file(key, '.img'), p.image.data, { mode: 0o600 })
       if (p.doc) writeFileSync(this.file(key, '.doc'), JSON.stringify(p.doc), { mode: 0o600 })
       else rmSync(this.file(key, '.doc'), { force: true })

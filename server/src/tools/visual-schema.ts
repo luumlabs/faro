@@ -1,3 +1,4 @@
+import type { OfferSnapshot } from '../../../shared/product-offer.ts'
 /*
  * Visuals: the JSON an agent fills to show a chart, a small dashboard, a table, links as cards, a gallery of
  * pictures or a slide deck in the chat.
@@ -455,7 +456,7 @@ export interface RouteChart extends Base {
 }
 
 /** A link as a card: what the agent said of it, and what the Mac read of its page (services/link-preview.ts). */
-export interface LinkCard {
+export interface LinkCard extends OfferSnapshot {
   url: string
   /** The site, said by the server from the address the page answered at: never by the page. */
   site: string

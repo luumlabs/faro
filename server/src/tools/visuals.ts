@@ -39,7 +39,7 @@ const CHART_GUIDE = `Pieza: {type,title?,subtitle?,caption?,format?:number|integ
 - facts (ficha): {title,subtitle?,image?,facts:[{label,value,detail?}],note?}
 - weather: {place?,unit?:C|F,days:[{label|date,sky:sun|partly|cloud|rain|storm|snow|fog|wind,high?,low?,note?}]}
 - route: {stops:[{title,time?,place?,detail?,by?:walk|car|bus|train|plane|boat|bike (a la siguiente),duration?}]}
-- links (artículos que leer o productos; no un enlace suelto): {items:[{url,note?,"quote"?: frase literal de la página,highlights?:[≤4],readMinutes?,title?,price?}]}
+- links (artículos que leer o productos; no un enlace suelto): {items:[{url,note?,"quote"?: frase literal de la página,highlights?:[≤4],readMinutes?,title?}]}. En productos usa la dirección de la variante: Faro lee su foto, precio, moneda y disponibilidad en la página de la tienda.
 - gallery: {mode?:resource|proof|compare,images:[{image:img_…|last|screen|screen:browser|screen:mac|URL|ruta,label?,caption?,detail?}]}
 - files: {items:[{path,name?}]}
 Números sin unidades; percent en % (25=25%).`

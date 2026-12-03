@@ -415,36 +415,18 @@
 
 /* ── Las cosas: enteras en su lámina, nunca recortadas, tres por fila (dos en el teléfono) ── */
 .ac-products {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-/* Una cosa sola: un renglón, como una historia más, con su lámina pequeña y su precio. */
-.ac-products[data-n='1'] {
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(11em, calc((100% - 20px) / 3))), 1fr));
 }
 .ac-products[data-n='1'] .ac-card {
-  grid-template-columns: 7.25rem minmax(0, 1fr);
-  grid-template-rows: none;
-  min-height: 6.5rem;
-}
-.ac-products[data-n='1'] .ac-photo {
-  aspect-ratio: auto;
-  margin: 6px 0 6px 6px;
-}
-.ac-products[data-n='1'] .ac-words {
-  align-content: center;
-  padding: 11px 44px 12px 14px;
-}
-.ac-products[data-n='1'] .ac-title {
-  font-size: 1.0625rem;
-}
-.ac-products[data-n='2'] {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: min(28%, 7.25rem) minmax(0, 1fr);
+  align-items: start;
 }
 .ac-item[data-form='product'] .ac-card {
   grid-template-rows: auto 1fr;
 }
 .ac-item[data-form='product'] .ac-photo {
-  aspect-ratio: 1;
+  aspect-ratio: 4 / 3;
+  max-height: 13rem;
   margin: 6px 6px 0;
   border-radius: calc(var(--r-m) - 6px);
 }
@@ -452,9 +434,7 @@
   object-fit: contain;
 }
 /* Otro fondo que no es blanco: una foto, como las demás. */
-.ac-card.is-product .ac-photo:not([data-cut]) .ac-img {
-  object-fit: cover;
-}
+
 /* Fondo blanco: de día se funde con el papel de la ficha y la cosa queda impresa en él. */
 .ac-photo[data-cut] {
   background: var(--paper-print);
@@ -466,37 +446,38 @@
   padding: 10px 14px 13px;
 }
 .ac-item[data-form='product'] .ac-title {
-  font-size: 0.9375rem;
+  font-size: 1em;
 }
 .ac-item[data-form='product'] .ac-open {
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
+  display: block;
+  overflow: visible;
+  overflow-wrap: anywhere;
+  line-clamp: none;
+  -webkit-line-clamp: unset;
 }
-.ac-item[data-form='product'] .ac-meta {
-  display: none;
-}
-/* El precio: una cifra, en serif; a su lado, callada, la tienda. */
-.ac-price {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 8px;
-  margin: 0;
-  min-width: 0;
+.ac-offer {
+  display: grid;
+  gap: .2em;
+  font: 400 .8125em/1.35 var(--sans);
+  overflow-wrap: anywhere;
+  color: var(--ink-soft);
 }
 .ac-figure {
-  font: 500 1.125rem/1.2 var(--serif);
+  font: 500 1.38em/1.2 var(--serif);
   font-variant-numeric: tabular-nums;
   color: var(--ink);
 }
-.ac-shop {
-  min-width: 0;
-  overflow: hidden;
-  font: var(--t-small);
-  font-size: 0.75rem;
-  color: var(--ink-faint);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.ac-item[data-form='product'] .ac-note,
+.ac-item[data-form='product'] .ac-about {
+  font-size: .875em;
+}
+@supports (font: -apple-system-body) {
+  @media (any-pointer: coarse) {
+    .ac-products {
+      font: -apple-system-body;
+      font-family: var(--sans);
+    }
+  }
 }
 
 /* ── Los enlaces: no son nada que leer aquí. Una lista callada de líneas que se abren fuera ── */
@@ -619,10 +600,6 @@
   }
   .ac-story .ac-title {
     font-size: 1.125rem;
-  }
-  .ac-products,
-  .ac-products[data-n='2'] {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
