@@ -1,3 +1,4 @@
+import { newsCardsForMonths } from './news-revisions.ts'
 import { newsCardsForDay } from './news-editions.ts'
 import { isIP } from 'node:net'
 import { isPrivateAddress } from './netguard.ts'
@@ -14,6 +15,7 @@ export interface ResearchSnapshot {
   resumed: boolean
   questionCount?: number
   newsDay?: string
+  newsMonths?: string[]
   completed?: { source: RecoverySource; question: number }[]
   elapsedMs?: number
   withdrawnReddit?: string[] | 'all'
@@ -121,6 +123,7 @@ export function parseResearchSnapshot(input: unknown): ResearchSnapshot | undefi
       'resumed',
       'questionCount',
       'newsDay',
+      'newsMonths',
       'completed',
       'elapsedMs',
       'redditStatus',
@@ -130,6 +133,9 @@ export function parseResearchSnapshot(input: unknown): ResearchSnapshot | undefi
       'readings',
     ]) ||
     input.version !== 1 ||
+    (input.newsMonths !== undefined && (input.newsDay !== undefined || input.questionCount !== 1 || !Array.isArray(input.newsMonths) ||
+      input.newsMonths.length !== 2 || !input.newsMonths.every(m => typeof m === 'string' && /^\d{4}-(?:0[1-9]|1[0-2])$/.test(m)) ||
+      input.newsMonths[0] >= input.newsMonths[1])) ||
     (input.newsDay !== undefined && (typeof input.newsDay !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(input.newsDay) || input.questionCount !== 1)) ||
     !safeText(input.requestKey, 64) ||
     !/^[a-f0-9]{64}$/.test(input.requestKey) ||
@@ -220,12 +226,13 @@ export class ResearchJournal {
   private readonly store: ResearchRecovery['save']
   private readonly start = performance.now()
   private readonly priorMs: number
-  constructor(requestKey: string, total: number, store: ResearchRecovery['save'], previous?: ResearchSnapshot, newsDay?: string) {
+  constructor(requestKey: string, total: number, store: ResearchRecovery['save'], previous?: ResearchSnapshot, newsDay?: string, months?: string[]) {
     this.state = previous
       ? structuredClone(previous)
       : { version: 1, requestKey, stage: 'discovery', resumed: false, hits: [], attempts: [], readings: [] }
     this.state.questionCount = Math.max(1, total)
     if (newsDay && total === 1) this.state.newsDay = newsDay
+    else if (months && total === 1) this.state.newsMonths = months
     if (previous) this.state.resumed = true
     this.store = store
     this.priorMs = previous?.elapsedMs ?? 0
@@ -366,10 +373,10 @@ export class ResearchJournal {
 }
 
 /** Old entries have no record of an edition check. Keep their cards available and read again when time allows. */
-export function snapshotForNewsDay(snapshot: ResearchSnapshot, day = snapshot.newsDay): ResearchSnapshot {
-  if (!day || (snapshot.questionCount ?? 1) !== 1) return snapshot
-  const readings = snapshot.readings.filter(r => r.verifiedForDay === day)
-  const selected = newsCardsForDay(snapshot.hits.map(row => row.hit), readings, day)
+export function snapshotForNewsEditions(snapshot: ResearchSnapshot, day = snapshot.newsDay, months = snapshot.newsMonths): ResearchSnapshot {
+  if ((!day && !months) || (snapshot.questionCount ?? 1) !== 1) return snapshot
+  const readings = snapshot.readings.filter(r => r.verifiedForDay && (day ? r.verifiedForDay === day : months?.includes(r.verifiedForDay.slice(0, 7))))
+  const selected = newsCardsForMonths(newsCardsForDay(snapshot.hits.map(row => row.hit), readings, day), readings, months)
   const key = (hit: SearchHit) => hit.source + '\n' + hit.url
   const cards = new Map(selected.map(hit => [key(hit), hit]))
   const urls = new Set(selected.map(hit => hit.url))
@@ -377,7 +384,7 @@ export function snapshotForNewsDay(snapshot: ResearchSnapshot, day = snapshot.ne
     const hit = cards.get(key(row.hit))
     return hit ? [{...row, hit}] : []
   })
-  return {...snapshot, newsDay: day, hits, readings, attempts: snapshot.attempts.filter(attempt => urls.has(attempt.url))}
+  return {...snapshot, ...(day ? {newsDay: day} : {newsMonths: months}), hits, readings, attempts: snapshot.attempts.filter(attempt => urls.has(attempt.url))}
 }
 
 /** A stopped/uncertain tool can close its original message with what it actually observed. */
@@ -385,7 +392,7 @@ function renderPartial(snapshot: ResearchSnapshot): { content: string; urls: str
   const limit = 12_000
   const headings = ['Investigación parcial recuperada.']
   const parsed = parseResearchSnapshot(snapshot)
-  const verified = parsed && snapshotForNewsDay(parsed)
+  const verified = parsed && snapshotForNewsEditions(parsed)
   if (!verified) return { content: headings[0]! + ' Sin evidencia recuperable.', urls: [] }
   const urls = new Set<string>()
   const total = verified.questionCount ?? Math.max(1, ...verified.hits.flatMap((row) => row.questions.map((i) => i + 1)))

@@ -53,14 +53,14 @@ test('a report connecting the event to the requested day outranks an unrelated i
 })
 
 test('a terminal snapshot keeps the verified edition and never upgrades a legacy passage to evidence for that day', async () => {
-  const { parseResearchSnapshot, partialResearchContent, partialResearchUrls, snapshotForNewsDay } = await import('../src/tools/research-snapshot.ts')
+  const { parseResearchSnapshot, partialResearchContent, partialResearchUrls, snapshotForNewsEditions } = await import('../src/tools/research-snapshot.ts')
   const primary: SearchHit = {title: 'Decision', url: 'https://publisher.example/edition', source: 'publisher-archive', published: day, snippet: ''}
   const later = { ...primary, url: 'https://wire.example/other', source: 'bing-news', published: '2024-11-20' }
   const snapshot = { version: 1 as const, stage: 'reading' as const, resumed: true, requestKey: 'a'.repeat(64), questionCount: 1,
     hits: [primary, later].map(hit => ({hit, questions: [0]})), attempts: [{url: primary.url, status: 'started' as const}, {url: later.url, status: 'missed' as const, detail: 'lectura sin pasaje · edición del archivo sin confirmar'}],
     readings: [{url: primary.url, requestedUrl: primary.url, title: primary.title, excerpt: 'The receipt gives its effective date.', question: 0}] }
   assert.ok(parseResearchSnapshot(snapshot))
-  const legacy = snapshotForNewsDay(snapshot, day)
+  const legacy = snapshotForNewsEditions(snapshot, day)
   assert.deepEqual(legacy.readings, [])
   assert.match(partialResearchContent(legacy), /fecha solicitada sin confirmar/)
   const current = { ...snapshot, newsDay: day, readings: [{ ...snapshot.readings[0], verifiedForDay: day }] }

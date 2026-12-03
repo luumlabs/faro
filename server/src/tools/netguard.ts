@@ -7,6 +7,11 @@ import { createBrotliDecompress, createGunzip, createInflate } from 'node:zlib'
 import { insideAddress, usableAnswers, type AddressCheck } from '../../../shared/inside-address.ts'
 import { ToolError } from './types.ts'
 
+export const articleHeaders = {
+  'user-agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 15_0) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15',
+  accept: 'text/html,application/json,text/plain;q=0.9,*/*;q=0.5',
+}
+
 /*
  * Agents may only reach the public internet. Every hostname is resolved and each address checked, so names
  * that point inside (localtest.me, rebinding), IPv6 forms and mapped IPv4 are caught, and redirects are

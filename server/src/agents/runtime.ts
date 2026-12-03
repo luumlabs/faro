@@ -36,8 +36,9 @@ import { bus } from '../bus.ts'
 import { id, log, parseJson, sleep, stableJson, truncate, UserError } from '../util.ts'
 import { INTERRUPTED_UNKNOWN } from './conversations.ts'
 import { clearResearchCheckpoint, readResearchCheckpoint } from '../services/research-checkpoints.ts'
+import { revisionComparison } from '../tools/news-revisions.ts'
 import { explicitNewsDay } from '../tools/news-editions.ts'
-import { partialResearchContent, partialResearchUrls, snapshotForNewsDay } from '../tools/research-snapshot.ts'
+import { partialResearchContent, partialResearchUrls, snapshotForNewsEditions } from '../tools/research-snapshot.ts'
 import { forModel } from '../services/model-images.ts'
 import type { Picture } from '../services/picture-fit.ts'
 import { QueueStore, STALE_PERSON_MS, type QueueOpts, type QueueRow, type StepRow } from './queue-store.ts'
@@ -3839,9 +3840,11 @@ export class Runtime {
   private partialResearch(saved: NonNullable<ReturnType<typeof readResearchCheckpoint>>, call: ToolCall): ToolResult {
     const parsed = parseToolArgs(call.arguments)
     const args = 'args' in parsed ? parsed.args : undefined
-    const day = args?.focus === 'news' && typeof args.query === 'string' && (!Array.isArray(args.queries) || !args.queries.length)
-      ? explicitNewsDay(args.query) : undefined
-    const partial = snapshotForNewsDay(saved, day)
+    const query = args?.focus === 'news' && typeof args.query === 'string' && (!Array.isArray(args.queries) || !args.queries.length)
+      ? args.query : undefined
+    const comparison = query && (!args?.recency || args.recency === 'any')
+      ? revisionComparison(query) : undefined
+    const partial = snapshotForNewsEditions(saved, query && !comparison ? explicitNewsDay(query) : undefined, comparison?.editions.map(e => e.month))
     return { content: partialResearchContent(partial), searchUrls: partialResearchUrls(partial), tainted: true }
   }
 

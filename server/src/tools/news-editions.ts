@@ -10,6 +10,14 @@ const monthNames = months.join('|')
 const dayFirst = new RegExp('\\b(\\d{1,2})(?: de)? (' + monthNames + ')(?: de)? (\\d{4})\\b', 'g')
 const monthFirst = new RegExp('\\b(' + monthNames + ') (\\d{1,2})(?:st|nd|rd|th)?[,]? (\\d{4})\\b', 'g')
 
+const monthAndYear = new RegExp('\\b(' + monthNames + ')(?: de)? (\\d{4})\\b', 'gi')
+export function monthMentions(query: string) {
+  return Array.from(query.matchAll(monthAndYear), match => {
+    const index = months.findIndex(pair => pair.split('|').includes(match[1].toLowerCase())) + 1
+    return { start: match.index!, end: match.index! + match[0].length, month: match[2] + '-' + String(index).padStart(2, '0') }
+  })
+}
+
 /** A date mentioned in a question is a ranking hint. An event may be reported on other days. */
 export function mentionedNewsDays(query: string): Set<string> {
   const dates = new Set<string>()
