@@ -225,10 +225,13 @@ test('what does not read is said so (the app opens it outside); a page that no l
   const get = await api(app)
   const c = app.conversations.create(agent.id)
   const id = await shown(app, agent, c.id, [{ url: SHOP }, { url: EMPTY }, { url: DAILY, price: '3 €' }])
-  // A product, an empty app, a card with a price: none reads, and none is fetched again for it.
+  // The shop and the empty page open outside. A suggested price on a newspaper article leaves its reader available.
   const asked = calls.length
-  for (const [ref, url] of [[0, SHOP], [1, EMPTY], [2, DAILY]] as const) assert.deepEqual((await get(`/api/reader/${id}/${ref}`)).json, { v: 1, readable: false, url })
+  for (const [ref, url] of [[0, SHOP], [1, EMPTY]] as const) assert.deepEqual((await get(`/api/reader/${id}/${ref}`)).json, { v: 1, readable: false, url })
   assert.equal(calls.length, asked)
+  const editorial = await get(`/api/reader/${id}/2`)
+  assert.equal(editorial.json.readable, true)
+  assert.equal(editorial.json.url, DAILY)
   // A card of a visual kept before cards knew whether they read: asked, and answered as it is now.
   const old = app.conversations.add(c.id, { role: 'tool', content: 'Mostré', toolCallId: 'call_9', toolName: 'show_chart', source: 'tool', meta: { visual: { v: 1, kind: 'board', locale: 'es', charts: [{ type: 'links', items: [{ url: EMPTY, site: 'atlas.example', title: 'Atlas', ref: 0 }, { url: 'https://caido.example/nota', site: 'caido.example', title: 'Caído', ref: 1 }] }] } } })
   assert.deepEqual((await get(`/api/reader/${old.id}/0`)).json, { v: 1, readable: false, url: EMPTY })
