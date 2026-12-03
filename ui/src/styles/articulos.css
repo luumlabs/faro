@@ -250,6 +250,13 @@
     width: 36px;
     height: 36px;
   }
+  .ac:not([data-picking]) .is-product .ac-ring:not(:focus-visible):not([aria-pressed='true']) {
+    pointer-events: none;
+  }
+  .is-product .ac-ring {
+    width: 44px;
+    height: 44px;
+  }
   .ac-ask {
     display: none;
   }
