@@ -157,5 +157,9 @@ test('product prices can wrap between thousands groups while preserving the shop
   const exact = shopPriceParts('99999999999999.90000001 CAD', true)
   assert.equal(exact.join('').replace(/[^0-9]/g, ''), '9999999999999990000001')
   assert.ok(exact.join('').includes('CAD'))
+  for (const code of ['BHD', 'KWD']) {
+    const three = shopPriceParts('12999.125 ' + code, true)
+    assert.ok(three.some(part => /999[.,]125/.test(part)))
+  }
   assert.equal(shopPriceParts('0 EUR', true).join('').replace(/[^0-9]/g, ''), '0')
 })

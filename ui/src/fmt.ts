@@ -30,16 +30,33 @@ const ALWAYS = { useGrouping: 'always' } as unknown as Intl.NumberFormatOptions
 /** Parts that may wrap on a product card. Keep every decimal the shop supplied, including trailing zeroes. */
 export function shopPriceParts(price: string, fromShop: boolean): string[] {
   const parsed = fromShop && /^(\d{1,14})(?:\.(\d{1,8}))? ([A-Z]{3})$/.exec(price)
-  let display = price
+  const atCurrency = /(?<=\d)(?=\s+[A-Z€£$¥])|(?<=[A-Z€£$¥]\s)(?=\d)/u
   if (parsed) {
     const [, whole, fraction = '', code] = parsed
-    const options = { ...ALWAYS, style: 'currency', currency: code, currencyDisplay: 'code',
-      minimumFractionDigits: fraction.length, maximumFractionDigits: fraction.length } as const
-    const fmt = numberFormat('offer-' + code + '-' + fraction.length, options)
-    display = fmt.formatToParts(BigInt(whole!)).map(part => part.type === 'fraction' ? fraction : part.value).join('')
+    const fmt = numberFormat('offer-' + code + '-' + fraction.length, {
+      ...ALWAYS, style: 'currency', currency: code, currencyDisplay: 'code',
+      minimumFractionDigits: fraction.length, maximumFractionDigits: fraction.length,
+    })
+    const groups: string[] = []
+    let part = ''
+    for (const token of fmt.formatToParts(BigInt(whole!))) {
+      part += token.type === 'fraction' ? fraction : token.value
+      if (token.type === 'group') {
+        groups.push(part)
+        part = ''
+      }
+    }
+    if (part) groups.push(part)
+    return groups.flatMap(group => group.split(atCurrency))
   }
-  // Preserve legacy display strings. Each break is after a grouping separator or next to the currency.
-  return display.split(/(?<=\d[.,’'\u00a0\u202f ])(?=\d{3}(?:\D|$))|(?<=\d)(?=\s+[A-Z€£$¥])|(?<=[A-Z€£$¥]\s)(?=\d)/u)
+  // A legacy price is already formatted. Only break at a separator whose role as a grouping mark is clear.
+  return price.split(atCurrency).flatMap(word => {
+    const separator = word.match(/\d([.,’'\u00a0\u202f ])\d{3}\1\d{3}(?:\D|$)/u)?.[1] ??
+      word.match(/\d([.,’'\u00a0\u202f ])\d{3}([.,])\d{1,2}(?:\D|$)/u)?.[1]
+    if (!separator) return [word]
+    const chunks = word.split(separator)
+    return chunks.map((chunk, i) => i < chunks.length - 1 ? chunk + separator : chunk)
+  })
 }
 
 /**
