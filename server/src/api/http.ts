@@ -42,6 +42,7 @@ import { MCP_CATALOG, fromCatalog, localizedEntry } from '../services/mcp-catalo
 import { protonRoutes } from '../services/proton-setup.ts'
 import { cancelProviderKey, keyHasCredentialBeside, keyWrittenInChat, providerKeyRequest, saveProviderKey } from '../services/provider-key.ts'
 import { readerRoutes } from './reader.ts'
+import { acceptAssignment, taskForAdjustment, type TaskReference } from '../services/task-followup.ts'
 import { readRefs } from '../services/refs.ts'
 import { moneyRoutes } from './money.ts'
 import { agentRoutes } from './agents.ts'
@@ -94,7 +95,7 @@ const CAPABILITIES: { group: string; name: string; description: string; glyph: s
   { group: 'plugins', name: 'cap_plugins_name', description: 'cap_plugins_desc', glyph: 'spark' },
   { group: 'shell', name: 'cap_shell_name', description: 'cap_shell_desc', glyph: 'bolt' },
 ]
-import { UserError, log, now, token } from '../util.ts'
+import { UserError, log, now, sha256, token } from '../util.ts'
 import { listVaultCreates, saveVaultCreate, cancelVaultCreate } from '../services/vault-create.ts'
 import { language, LANGS, say, type Key } from '../i18n/index.ts'
 import { applySetting, patchSettings, readSettings } from '../settings/registry.ts'
@@ -574,14 +575,17 @@ export function createApi(app: App, auth: Auth, network: { get(): unknown; set(v
     app.conversations.delete(params.id!)
     return { ok: true }
   })
-  on('GET', '/api/conversations/:id/messages', ({ params, query }) =>
-    // One that does not exist is a 404, not an empty thread: a screen that still shows it learns it is gone.
-    (app.conversations.get(params.id!), app.conversations)
-      // `marks=1`: the chat also gets where a turn goes on after a permission, an answer or a «Rehacer» (no words).
-      // `before`: what came earlier than that message (the chat's «Mensajes anteriores»).
-      .messages(params.id!, { afterSeq: intParam(query.get('after'), 0, 0, Number.MAX_SAFE_INTEGER), beforeSeq: intParam(query.get('before'), 0, 0, Number.MAX_SAFE_INTEGER) || undefined, limit: intParam(query.get('limit'), 200, 1, 1000), marks: query.get('marks') === '1' })
-      .map((m) => (m.hidden ? publicMark(m) : withChoiceState(app.db, publicMessage(m)))),
-  )
+  on('GET', '/api/conversations/:id/messages', ({ params, query }) => {
+    const room = app.conversations.get(params.id!)
+    const afterSeq = intParam(query.get('after'), 0, 0, Number.MAX_SAFE_INTEGER)
+    const beforeSeq = intParam(query.get('before'), 0, 0, Number.MAX_SAFE_INTEGER) || undefined
+    const limit = intParam(query.get('limit'), 200, 1, 1000)
+    const rows = app.conversations.messages(room.id, { afterSeq, beforeSeq, limit, marks: query.get('marks') === '1' })
+    // The open topic shows the deliverable by reference. Its original conversation still owns actions, files and receipts.
+    const results = room.kind === 'chat' ? app.branches.filedResults(room.id, room.agentId, limit, beforeSeq, afterSeq) : []
+    return [...rows, ...results].sort((a, b) => a.seq - b.seq).slice(-limit)
+      .map(m => m.hidden ? publicMark(m) : withChoiceState(app.db, publicMessage(m)))
+  })
   /**
    * Her message, sent again under the key of its first try (`requestId`): the Mac had it, but the answer was lost on
    * the way back (the iPhone suspended, the network changed) and she pressed «Reintentar». It is never stored, queued
@@ -731,23 +735,47 @@ export function createApi(app: App, auth: Auth, network: { get(): unknown; set(v
     }
 
     // Count accepted turns in order, even when two devices send together or a lost response is retried after restart.
+    const taskResult = (task: TaskReference, reason = 'task-followup') => ({
+      conversationId: task.conversationId, branch: null, task,
+      decision: { action: 'stay', branchId: task.conversationId, bridgeIds: [], reason, tier: 'explicit' },
+    })
     const accept = async (): Promise<Record<string, unknown>> => {
       if (requestId) {
-        const stored = app.db.get<{ conversation_id: string }>(
-          `SELECT m.conversation_id FROM messages m JOIN conversations c ON c.id=m.conversation_id
+        const stored = app.db.get<{ conversation_id: string; task_id: string | null; source: string; title: string; queued: number | null }>(
+          `SELECT m.conversation_id, m.source, c.title, json_extract(m.meta, '$.queued') AS queued, COALESCE(json_extract(m.meta, '$.taskFollowup'), json_extract(m.meta, '$.taskAssignment')) AS task_id FROM messages m JOIN conversations c ON c.id=m.conversation_id
            WHERE m.role='user' AND m.meta IS NOT NULL AND json_valid(m.meta) AND json_extract(m.meta, '$.requestId')=?
-             AND c.agent_id=? AND c.kind='chat' AND c.incognito=0 LIMIT 1`, requestId, main.id)
+             AND c.agent_id=? AND c.incognito=0 AND (c.kind='chat' OR (c.kind='task' AND ((m.source='task-followup' AND json_type(m.meta, '$.taskFollowup')='text') OR (m.source='task-assignment' AND json_type(m.meta, '$.taskAssignment')='text')))) LIMIT 1`, requestId, main.id)
         if (stored) {
           const cid = stored.conversation_id
+          if (stored.task_id) return { ...taskResult({ id: stored.task_id, conversationId: cid, title: stored.title }, stored.source), ...app.runtime.accepted(cid, requestId), queued: !!stored.queued, duplicate: true }
           return { ...app.runtime.accepted(cid, requestId), conversationId: cid, duplicate: true, branch: app.branches.getBranch(cid),
             decision: { action: 'stay', branchId: cid, bridgeIds: [], reason: 'already-accepted', tier: 'explicit' } }
         }
+        if (app.db.get('SELECT 1 FROM task_assignment_receipts WHERE agent_id=? AND key_digest=?', main.id, sha256(requestId)))
+          throw new UserError('El encargo original ya no está disponible.', 410)
       }
       const sourceBranch = answering()
       // The trunk shows every branch: a question there that takes only its buttons refuses her words here too.
       if (fromTrunk) assertSafeTrunkReply(app.db, main.id, text)
       assertSafeAskChatReply(app.db, sourceBranch, text)
       const content = messageContent(sourceBranch, ctx.body, text)
+      if (fromTrunk && !fresh && !hasAttachments && !content.refs.length && !ctx.body.plain && !isOneTimeCodeText(text)) {
+        const task = taskForAdjustment(app, main.id, sourceBranch, text)
+        if (task) {
+          // A correction updates the job's input. It does not start the job early, run it twice, or
+          // grant a live routine the authority of a fresh human turn. Its original capabilities stay in force.
+          const message = app.conversations.add(task.conversationId, { role: 'user', source: 'task-followup', content: text, meta: {
+            taskFollowup: task.id, queued: true, ...(requestId ? { requestId } : {}),
+          } })
+          return { ...taskResult(task), messageId: message.id, queued: true }
+        }
+        const assignment = requestId ? acceptAssignment(app, main.id, sourceBranch, text, requestId) : undefined
+        if (assignment) {
+          // Commit the task, room and request receipt before a worker or the next scheduler tick can act.
+          app.runTaskNow(assignment.task)
+          return { ...taskResult(assignment.reference, 'task-assignment'), messageId: assignment.messageId, queued: false }
+        }
+      }
       const decision = await app.branchRouter.route(main.id, text, {
         fresh,
         // She pointed to something in this conversation. Keep the reply with the original.
@@ -785,7 +813,9 @@ export function createApi(app: App, auth: Auth, network: { get(): unknown; set(v
     routedAccepting.set(routeKey, work)
     try {
       const result = await work
-      routedDone.set(routeKey, { at: Date.now(), res: result })
+      // Task receipts are durable in SQLite. Do not leave their titles and destinations in an
+      // HTTP cache after deleting their room or erasing Faro.
+      if (!result.task) routedDone.set(routeKey, { at: Date.now(), res: result })
       if (routedDone.size > 200) {
         const cutoff = Date.now() - 10 * 60_000
         for (const [k, v] of routedDone) if (v.at < cutoff) routedDone.delete(k)
@@ -1103,6 +1133,7 @@ export function createApi(app: App, auth: Auth, network: { get(): unknown; set(v
   // ── Tasks ──
   // (What a watch has seen is its own bookkeeping: her apps get whether it can look, not that.)
   on('GET', '/api/tasks', () => app.tasks.list().map(taskView))
+  on('GET', '/api/tasks/:id', ({ params }) => taskView(app.tasks.get(params.id!)))
   // Removing a routine really stops it: a run of it in flight is stopped too and one waiting its turn never starts
   // (the row goes first, so the stopped run writes no next run and reports no failure).
   on('DELETE', '/api/tasks/:id', ({ params }) => {

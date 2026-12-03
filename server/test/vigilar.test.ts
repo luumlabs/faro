@@ -124,7 +124,7 @@ test('she asks, and the watch is set up: judged and shown as the terminal is, tr
   const task = app.tasks.list(main.id)[0]!
   assert.deepEqual(task.schedule, { type: 'watch', command: LIST, minutes: 10 })
   assert.equal(task.watch!.seen!.length, 1)
-  assert.equal(task.conversationId, null, 'it runs in a conversation of its own')
+  assert.equal(app.conversations.get(task.conversationId!).kind, 'task', 'it runs in a conversation of its own')
   // How often it looks is hers to say, within limits.
   await tool.run({ ...ask, title: 'Cada hora', every_minutes: 60 }, ctx(m))
   await tool.run({ ...ask, title: 'Muy seguido', every_minutes: 1 }, ctx(m))
@@ -268,7 +268,7 @@ test('a run that goes on after a restart and fails is tried again as any failed 
     }
     inbox.lines = ['msg_2 | Marco | Invoice', ...inbox.lines]
     const first = (await look())!
-    const c = app.conversations.create(task().agentId, 'task', task().title)
+    const c = app.conversations.get(task().conversationId!)
     const goOn: RoutineResume = { conversationId: c.id, input: { text: '(Tu turno anterior no pudo terminar.)', source: 'continue', hidden: true }, opts: { depth: 0, round: 1, actedBefore: true, tainted: true } as RoutineResume['opts'] }
     if (resumed) owedNews(app, task(), goOn)!.failed!()
     else first.news.failed!()
@@ -314,7 +314,7 @@ test('what a run going on is woken with is owed by it once it is in its conversa
   await setUp()
   inbox.lines = ['msg_2 | Marco | Invoice', ...inbox.lines]
   assert.equal(await lookOnce(app, task()), 'woke')
-  const c = app.conversations.create(task().agentId, 'task', task().title)
+  const c = app.conversations.get(task().conversationId!)
   const goOn: RoutineResume = { conversationId: c.id, input: { text: '(Tu turno anterior no pudo terminar.)', source: 'continue', hidden: true }, opts: { depth: 0, round: 1, actedBefore: true, tainted: true } as RoutineResume['opts'] }
   owedNews(app, task(), goOn)!.failed!()
   inbox.lines = ['msg_3 | Marco | Receipt', ...inbox.lines]
@@ -367,7 +367,7 @@ test('a run cut by a restart after it began acting is not done again: what its l
   inbox.lines = ['msg_2 | Marco | Invoice', ...inbox.lines]
   assert.equal(await lookOnce(app, task()), 'woke')
   // Faro quit while that run was replying to Marco: the next start finds its row, acted.
-  const c = app.conversations.create(task().agentId, 'task', task().title)
+  const c = app.conversations.get(task().conversationId!)
   app.db.insert('run_queue', { id: 'rq_cut', conversation_id: c.id, kind: 'scheduled', input: JSON.stringify({ text: 'x', source: 'heartbeat' }), opts: '{}', routine_id: task().id, state: 'running', acting: 'Responder a Marco', acted: 1, started_at: new Date().toISOString(), created_at: new Date().toISOString() })
   app.runtime.recover()
   assert.match(app.conversations.messages(c.id).at(-1)!.content, /no la repito para no hacer nada dos veces/)
@@ -513,7 +513,7 @@ test('one beat for everything written down: what is due by the clock runs, what 
 })
 
 test('what woke it is a message of its own, read and never hers; the order only points to it, and the run is one that read outside content', async (t) => {
-  const { app, main, setUp, task } = fresh(t)
+  const { app, main, chat, setUp, task } = fresh(t)
   const order = { title: 'Correo de Marco', instructions: 'Léelo y dile lo esencial.' }
   assert.equal(taskOrder(order, false, true), '[Tarea programada «Correo de Marco»]\nLéelo y dile lo esencial.\n\nHazla ahora. Lo que apareció al mirar está en el mensaje anterior. Si hay algo que tu persona deba saber o decidir, usa notify_user. Termina con un resumen de una o dos líneas.')
   assert.doesNotMatch(taskOrder(order, false), /mensaje anterior/)
@@ -552,16 +552,40 @@ test('what woke it is a message of its own, read and never hers; the order only 
   app.runtime.enqueue = (_c: string, item: any) => (queued.push(item), { runId: 'run_q', queued: true })
   const stored = () => app.db.get<{ n: number }>("SELECT COUNT(*) AS n FROM messages WHERE source = 'watch'")!.n
   const before = stored()
-  void app.runtime.runTask(app.tasks.get(task().id), news(0))
+  const waiting = app.runtime.runTask(app.tasks.get(task().id), news(0))
   assert.equal(stored(), before, 'waiting its turn: nothing stored')
   queued[0].started()
   assert.equal(stored(), before + 1, 'its turn begins: stored then')
+  assert.equal(queued[0].opts.tainted, true)
+  assert.equal(queued[0].opts.background, true)
+  queued[0].fail(new Error('stopped by the person'), true, false, queued[0].opts)
+  await waiting
+  assert.deepEqual([taken, failed], [1, 2], 'a watch she stopped is not retried by itself')
   app.runtime.enqueue = enqueue
-  const runtime = readFileSync(new URL('../src/agents/runtime.ts', import.meta.url), 'utf8')
-  assert.match(runtime, /opts: \{ depth: 0, background: true, tainted: task\.tainted \|\| woken, /)
-  assert.match(runtime, /this\.settleRoutine\(task\.id, \(\) => app\.tasks\.ran\(task\.id, result, conversation\.id\)\)\n\s+\/\/ What its look found is seen now[^\n]*\n\s+safely\(\(\) => \(unheard \? news\?\.failed\?\.\(\) : news\?\.taken\?\.\(\)\)\)/)
-  // One she stopped has been seen (she was there): it is not done again by itself.
-  assert.match(runtime, /safely\(\(\) => \(cut \? news\?\.taken\?\.\(\) : news\?\.failed\?\.\(\)\)\)/)
+
+  const { PROVIDERS } = await import('../src/providers/catalog.ts')
+  const fake = 'fake-watch-provenance'
+  let wire = ''
+  PROVIDERS.push({ id: fake, label: 'Prueba', description: '', auth: 'none', defaultBaseUrl: 'http://fake.invalid', cacheStrategy: '',
+    async *chat(req) {
+      wire = JSON.stringify(req.messages)
+      yield { type: 'done', finishReason: 'stop', usage: { input: 10, output: 5, cachedInput: 0 },
+        message: { role: 'assistant', content: 'Revisé el aviso de prueba.' } }
+    },
+    async models() { return [{ id: 'm', tools: true, vision: false }] },
+  })
+  t.after(() => { PROVIDERS.splice(PROVIDERS.findIndex(p => p.id === fake), 1) })
+  await app.providers.configure(fake, { enabled: true })
+  app.agents.update(main.id, { provider: fake, model: 'm' })
+  let resultAtDelivery: string | null = null
+  await app.runtime.runTask(task(), { ...news(0), taken: () => { taken++; resultAtDelivery = app.tasks.get(task().id).lastResult } })
+  assert.equal(resultAtDelivery, 'Revisé el aviso de prueba.', 'consume the external signal only after storing its outcome')
+  assert.deepEqual([taken, failed], [2, 2])
+  assert.match(wire, /secure-banco-login\.example/)
+  assert.equal(app.conversations.get(conversation.id).tainted, true)
+  assert.notEqual(conversation.id, chat.id)
+  assert.equal(app.conversations.get(chat.id).tainted, false)
+  assert.ok(!userSaid(chat.id).some(m => m.source === 'watch' || m.source === 'heartbeat'))
 })
 
 test('her screen locking under a run is not her stopping it: what its look found is tried again, not taken as seen', async (t) => {

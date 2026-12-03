@@ -512,7 +512,8 @@ const checkingFirst = (app: Pick<App, 'db'>): string[] => {
  * record, in the middle of another conversation, reads as an answer to her. `checkFirst`: a restored copy brought it
  * back due, and it may have been done meanwhile.
  */
-export function taskOrder(task: Pick<Task, 'title' | 'instructions'> & Partial<Pick<Task, 'nextRunAt'>>, inHerChat: boolean, woken = false, checkFirst = false): string {
+export function taskOrder(task: Pick<Task, 'title' | 'instructions'> & Partial<Pick<Task, 'nextRunAt' | 'assignmentState'>>, inHerChat: boolean, woken = false, checkFirst = false): string {
+  if (task.assignmentState) return `[Encargo en segundo plano «${task.title}»]\n${task.instructions}\n\nTrabaja en esta tarea y entrega aquí el resultado completo. Conserva las aprobaciones que requiera cada paso.${checkFirst ? MAY_BE_DONE : ''}`
   const close = inHerChat
     ? 'Tu último mensaje lo lee ella en este chat, sin haber visto este encargo: escríbeselo a ella, en una o dos líneas, diciendo qué tarea programada era y qué quedó hecho.'
     : 'Termina con un resumen de una o dos líneas.'
@@ -847,6 +848,16 @@ export class Runtime {
    * not there.
    */
   unqueue(conversationId: string, messageId: string): boolean {
+    const correction = this.app.conversations.message(messageId)
+    if (correction?.conversationId === conversationId && correction.source === 'task-followup' && correction.meta?.queued === true) {
+      // Keep a receipt with no text. A delayed mobile resend must not revive a withdrawn correction.
+      this.app.db.tx(() => {
+        const { queued: _queued, ...meta } = correction.meta!
+        this.app.db.run("UPDATE messages SET content = '' WHERE id = ?", correction.id)
+        this.app.conversations.updateMessage(correction.id, { hidden: true, meta: { ...meta, withdrawn: true } })
+      })
+      return true
+    }
     const active = this.active.get(conversationId)
     if (!active) return false
     const idx = active.queue.findIndex(
@@ -1371,12 +1382,17 @@ export class Runtime {
           }
           // A new message of hers reopens what she refused or what failed earlier: she may be asking for it again (H3).
           if (item.kind === 'person') this.forgive(conversationId)
+          const beganTurn = Date.now()
           const text = await this.turn(conversationId, item.input, { ...item.opts, signal: controller.signal }, batch)
           // Stopped, or Faro quitting, just as its turn ended: it is written as what the lines below make of it.
           ledger?.(this.closing ? 'abandoned' : controller.signal.aborted ? 'stopped' : 'acted')
           controller.signal.throwIfAborted()
           this.assertNotRetired(conversationId)
           if (!item.continued) safely(() => item.done?.(text))
+          if (!item.continued && (item.kind === 'resume' || item.kind === 'approved' || item.kind === 'person')) {
+            const waiting = this.app.db.get<{ id: string }>("SELECT id FROM tasks WHERE conversation_id=? AND assignment_state='waiting'", conversationId)
+            if (waiting) this.settleRoutine(waiting.id, () => this.app.branches.fileAssignment(waiting.id, text, beganTurn))
+          }
           error = undefined
         } catch (e: any) {
           ledger?.(this.closing ? 'abandoned' : controller.signal.aborted ? 'stopped' : 'failed')
@@ -1951,6 +1967,13 @@ export class Runtime {
       this.emitProgress(conversationId, agent.id, ctx.runId, progress)
     }
     if (progressPersisted) syncProgress()
+    const routineId = this.active.get(conversationId)?.currentItem?.routineId
+    // Routed corrections inform only the scheduled run. Poll its durable inbox again before an
+    // effect, including after a model response arrives, without setting humanMessageId or paymentIntentId.
+    const routineInput = () => routineId ? app.db.all<{ id: string; meta: string }>(
+      `SELECT id, meta FROM messages WHERE conversation_id = ? AND source = 'task-followup'
+       AND json_valid(meta) AND json_extract(meta, '$.taskFollowup') = ? AND json_extract(meta, '$.queued') = 1 ORDER BY seq`,
+      conversationId, routineId) : []
     const canTakeIn = !opts.task && !opts.pass && !opts.background && !opts.alone && !opts.cap
 
     const decodedPictures = new Map<string, Picture | null>()
@@ -1970,6 +1993,18 @@ export class Runtime {
         // What she wrote while it worked is read now, not after the whole task (A1). Not by a turn that is not hers (a
         // routine's or another background one, or one with a narrowed scope): her words there would be answered with its
         // background context and its limits, so they wait and are read in a turn of their own right after it (A060).
+        if (routineId && !ending) {
+          const pending = routineInput()
+          if (pending.length) {
+            const readAfter = this.lastSeq(conversationId)
+            app.db.tx(() => {
+              for (const message of pending) {
+                const { queued: _queued, ...meta } = JSON.parse(message.meta)
+                app.conversations.updateMessage(message.id, { meta: { ...meta, turnOf, readAfter } })
+              }
+            })
+          }
+        }
         if (canTakeIn && !ending) {
           const taken = this.takeIn(conversationId, opts.depth, turnOf)
           const human = taken?.human
@@ -2075,11 +2110,15 @@ export class Runtime {
           partial = ''
           result = undefined
           try {
+            // A filed result remains owned by its task. Recheck each actual send, and attach it to this
+            // request only. Keeping it in messages.context, a frozen prefix or a summary defeats later revocation.
+            const projection = personalTree && conversation.kind === 'chat' ? app.branches.withFiledResults(conversationId, agent.id, history) : undefined
             const stream = provider.chat(
               {
                 model: agent.model,
                 system,
-                messages: history,
+                messages: projection?.messages ?? history,
+                ...(projection ? { beforeSend: projection.beforeSend } : {}),
                 // Closing after endTurn: nothing to call, with the same list (whatever it still calls is let go below).
                 tools: ending && DROPS_TOOLS_TO_CLOSE.has(agent.provider) ? [] : toolSpecs,
                 ...(ending ? { toolChoice: 'none' as const } : {}),
@@ -2231,6 +2270,8 @@ export class Runtime {
           // Out of the provider's replay data too (Anthropic's verbatim blocks): a call without a result breaks the chat.
           message = withoutToolCalls(message)
         }
+        // A correction sent during model generation supersedes its uncommitted conclusion.
+        if (!ending && !message.toolCalls?.length && routineInput().length) continue
         // A call's secret arguments run but are not kept (tools/secret-args.ts): what is stored, sent to the apps and
         // replayed to the model holds their mask.
         const kept = withoutSecretArgs(message, tools)
@@ -2293,7 +2334,7 @@ export class Runtime {
         for (const call of message.toolCalls) {
           // C9 live steering: a message of hers that is waiting is read at the next step; a call with a side effect
           // does not start before that (execute checks it once it knows what the call does), a read finishes.
-          const r = await this.execute(call, tools, ctx, stepProgress, () => canTakeIn && !ending && this.hasPendingTakeIn(conversationId))
+          const r = await this.execute(call, tools, ctx, stepProgress, () => !ending && ((canTakeIn && this.hasPendingTakeIn(conversationId)) || routineInput().length > 0))
           const shown = (r.attachments ?? []).map((a) => app.conversations.saveImage(Buffer.from(a.data, 'base64'), a.mime))
           // A shown image's id lets the agent reuse it (a slide deck's image slide); a chart or deck rides in meta.visual.
           const receipt = toolResultMessage(r)
@@ -3377,6 +3418,8 @@ export class Runtime {
     // Paused: the task stays due and runs once Faro is resumed.
     if (this.isPaused() || !this.app.db.get('SELECT 1 FROM agents WHERE id = ? AND archived = 0', task.agentId)) return Promise.resolve()
     const app = this.app
+    // A late launcher can still hold the object it read when the order was due.
+    if (task.assignmentState && app.tasks.find(task.id)?.assignmentState !== 'pending') return Promise.resolve()
     let conversation: Conversation
     if (resume) {
       try {
@@ -3387,11 +3430,15 @@ export class Runtime {
         return Promise.resolve()
       }
     } else {
-      try {
-        conversation = task.conversationId ? app.conversations.get(task.conversationId) : app.conversations.create(task.agentId, 'task', task.title)
-      } catch {
-        conversation = app.conversations.create(task.agentId, 'task', task.title)
-      }
+      conversation = app.conversations.get(app.tasks.executionConversation(task.id))
+    }
+    // A previous release could have left a continuation in her live chat. Its next action must not
+    // start there or replay under a fresh history. Record the uncertain result in the new task room.
+    if (resume && (conversation.kind !== 'task' || conversation.agentId !== task.agentId || conversation.id !== app.tasks.executionConversation(task.id))) {
+      const room = app.tasks.executionConversation(task.id)
+      const what = 'La tarea quedó en curso antes de actualizar Faro. Revisa su resultado anterior antes de continuar para evitar repetir una acción.'
+      this.routineUncertain(task, room, what, () => news?.taken?.())
+      return Promise.resolve()
     }
     let began = Date.now()
     // Scheduled from a conversation that carried her bank data (or its runs read some): this one carries it too.
@@ -3432,13 +3479,13 @@ export class Runtime {
           // before it never carries it, and one that never begins (Faro paused) leaves nothing behind.
           if (!woken) return
           try {
-            app.conversations.add(conversation.id, { role: 'user', content: watchNews(news!.lines), source: 'watch', ...(conversation.kind === 'chat' ? { hidden: true } : {}) })
+            app.conversations.add(conversation.id, { role: 'user', content: watchNews(news!.lines), source: 'watch', ...(task.notifyOnCompletion ? { hidden: true } : {}) })
           } catch (e: any) {
             log.warn(`task ${task.id}: what its look found was not stored:`, e?.message ?? e)
             // Going on, it still ends what it owed: what this look found was never owed by it, and is news again.
             if (!resume) {
               unheard = true
-              item.input = { ...item.input, text: taskOrder(task, conversation.kind === 'chat', false, checkFirst) }
+              item.input = { ...item.input, text: taskOrder(task, task.notifyOnCompletion, false, checkFirst) }
             }
             return
           }
@@ -3447,10 +3494,10 @@ export class Runtime {
           safely(() => news!.heard?.())
         },
         input: {
-          text: taskOrder(task, conversation.kind === 'chat', woken, checkFirst),
+          text: taskOrder(task, task.notifyOnCompletion, woken, checkFirst),
           source: 'heartbeat',
-          // A follow-up scheduled in her chat runs there, with its history: its result is what she reads, not the order.
-          ...(conversation.kind === 'chat' ? { hidden: true } : {}),
+          // A linked follow-up presents its result, not the internal scheduler order.
+          ...(task.notifyOnCompletion ? { hidden: true } : {}),
           // Written by an agent after its chat read something from outside: not her words (shared/her-words.ts).
           ...(task.createdBy === 'agent' && task.tainted ? { meta: { taintedOrder: true } } : {}),
         },
@@ -3475,13 +3522,16 @@ export class Runtime {
           try {
             if (!app.db.get('SELECT 1 FROM agents WHERE id = ? AND archived = 0', task.agentId)) return
             safely(() => app.activity.add(task.agentId, 'task', say('runtime.hizoTitle', { title: task.title }), { taskId: task.id, conversationId: conversation.id }))
-            this.settleRoutine(task.id, () => app.tasks.ran(task.id, result, conversation.id))
+            this.settleRoutine(task.id, () => app.db.tx(() => {
+              if (task.assignmentState && app.tasks.find(task.id)?.enabled) app.branches.fileAssignment(task.id, result, began)
+              app.tasks.ran(task.id, result, conversation.id)
+            }))
             // What its look found is seen now: not before, so that a run that never ends finds it again.
             safely(() => (unheard ? news?.failed?.() : news?.taken?.()))
             if (checkFirst) safely(() => this.checkedFirst(task.id))
-            // Done in her chat, where it was promised: she hears it is done wherever she is (services/notices.ts).
+            // The promised notice opens this task even when she is talking in the trunk.
             // Work nobody asked for (a mandate) speaks by the rules of its own (services/proactivity.ts).
-            if (conversation.kind === 'chat' && !task.mandate && !task.incognito) safely(() => followUpDone(app, conversation.id, task.agentId, began, task.id))
+            if (task.notifyOnCompletion && !task.mandate && !task.incognito) safely(() => followUpDone(app, conversation.id, task.agentId, began, task.id))
           } finally {
             resolve()
           }
@@ -3516,7 +3566,7 @@ export class Runtime {
                 return false
               }
             })()
-            if (!news?.retry && !streak) safely(() => app.notifications.send({ agentId: task.agentId, title: say(acted ? 'runtime.titleSeInterrumpio' : 'runtime.noPudeHacerTitle', { title: task.title }), body: message, urgency: 'normal', conversationId: conversation.id }))
+            if (!task.incognito && !news?.retry && !streak) safely(() => app.notifications.send({ agentId: task.agentId, title: say(acted ? 'runtime.titleSeInterrumpio' : 'runtime.noPudeHacerTitle', { title: task.title }), body: message, urgency: 'normal', conversationId: conversation.id }))
             this.settleRoutine(task.id, () => app.tasks.ran(task.id, `Falló: ${message}`, conversation.id))
             if (checkFirst) safely(() => this.checkedFirst(task.id))
             // What its look found: one she stopped has been seen (she was there); one that failed is tried again.
@@ -3663,6 +3713,7 @@ export class Runtime {
     const alive = (conversationId: string | null) => !!conversationId && !!app.db.get('SELECT 1 FROM conversations c JOIN agents a ON a.id = c.agent_id WHERE c.id = ? AND a.archived = 0', conversationId)
     for (const r of rows.filter((x) => x.state === 'running')) {
       if (!alive(r.conversationId)) continue
+      if (r.kind === 'scheduled' && r.routineId && app.db.get("SELECT 1 FROM tasks WHERE id=? AND assignment_state IS NOT NULL AND last_run_at IS NOT NULL AND enabled=0", r.routineId)) continue
       // Cut before its words were even stored (no model call yet, nothing done): it simply runs now. One she wrote
       // while the agent worked was stored at once, and counts as started only once ALL constituent inputs lost `queued`.
       const rowInputs = r.input.coalesced?.length ? r.input.coalesced : [r.input]
@@ -3776,7 +3827,7 @@ export class Runtime {
         const routine = r.routineId ? this.app.tasks.find(r.routineId) : undefined
         // Removed while paused (the routine, or its agent): nothing goes on, and there is nothing to tell her.
         if (!routine || !this.app.db.get('SELECT 1 FROM agents WHERE id = ? AND archived = 0', routine.agentId)) return
-        this.app.conversations.add(r.conversationId, { role: 'assistant', content: say('runtime.sigoTrasLaPausa', { title: routine.title }), source: 'note' })
+        if (r.conversationId === this.app.tasks.executionConversation(routine.id)) this.app.conversations.add(r.conversationId, { role: 'assistant', content: say('runtime.sigoTrasLaPausa', { title: routine.title }), source: 'note' })
         if (this.routineGoesOn(r, r.input)) n++
       })
     }
@@ -3792,7 +3843,7 @@ export class Runtime {
   private routineGoesOn(r: QueueRow, input: Input, noted = false): boolean {
     const routine = r.routineId ? this.app.tasks.find(r.routineId) : undefined
     if (!routine || this.isPaused()) return false
-    if (noted) this.app.conversations.add(r.conversationId, restartedNote())
+    if (noted && r.conversationId === this.app.tasks.executionConversation(routine.id)) this.app.conversations.add(r.conversationId, restartedNote())
     const goOn = { conversationId: r.conversationId, input, opts: r.opts }
     // Its model failing as it goes on, a watch tries it again later from here too, never from the start.
     this.app.runTaskNow(routine, owedNews(this.app, routine, { ...goOn, input: { text: '(Tu turno anterior no pudo terminar. Antes ya habías cambiado cosas fuera de Faro: sigue donde lo dejaste, sin repetir lo que ya está hecho.)', source: 'continue', hidden: true } }), goOn)
@@ -3810,7 +3861,8 @@ export class Runtime {
     const title = routine?.title ?? 'una tarea en segundo plano'
     const what = `Faro se cerró mientras hacía «${title}» y ya había empezado a actuar${r.acting ? ` («${r.acting}» quedó a medias)` : ''}: no la repito para no hacer nada dos veces. Revisa qué llegó a hacer.`
     // What its look had found is seen: it is not done twice either (services/agenda.ts).
-    this.routineUncertain(routine, r.conversationId, what, () => {
+    const room = routine ? app.tasks.executionConversation(routine.id) : r.conversationId
+    this.routineUncertain(routine, room, what, () => {
       if (routine?.schedule.type === 'watch' && routine.watch?.pending?.length) app.tasks.looked(routine.id, newsTaken(routine.watch), new Date(app.tasks.get(routine.id).nextRunAt ?? Date.now()))
     })
   }
@@ -3826,7 +3878,7 @@ export class Runtime {
     app.conversations.add(conversationId, { role: 'assistant', content: what, source: 'interrupted' })
     safely(() => app.activity.add(routine?.agentId ?? null, 'uncertain', say('runtime.seInterrumpioTitlePuedeQue', { title }), { taskId: routine?.id, conversationId }))
     if (!routine) return
-    safely(() => app.notifications.send({ agentId: routine.agentId, title: say('runtime.titleSeInterrumpio', { title: routine.title }), body: what, urgency: 'normal', conversationId }))
+    if (!routine.incognito) safely(() => app.notifications.send({ agentId: routine.agentId, title: say('runtime.titleSeInterrumpio', { title: routine.title }), body: what, urgency: 'normal', conversationId }))
     this.settleRoutine(routine.id, () => app.tasks.ran(routine.id, `Se interrumpió: ${what}`, conversationId))
     safely(seen)
   }

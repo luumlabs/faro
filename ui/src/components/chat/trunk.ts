@@ -109,11 +109,14 @@ export function trunkGroups(page: StreamPage, cached: Record<string, Message[]>,
   const titles = new Map<string, string>()
   for (const row of page.messages) if (row.branchTitle) titles.set(row.conversationId, row.branchTitle)
   for (const branch of page.branches) titles.set(branch.id, branch.title)
-  const rows = new Map<string, Message>(page.messages.map(m => [m.id, m]))
+  const rows = new Map<string, Message>()
+  for (const m of page.messages) if (m.source !== 'task-result') rows.set(m.id, m)
   const local: Message[] = []
   for (const cid of visible) {
     const old = behind(cid)
     for (const m of cached[cid] ?? []) {
+      // A completed task appears when its branch is opened. Reading that branch must never import its result here.
+      if (m.source === 'task-result') continue
       if (m.id.startsWith('local:')) local.push(m)
       else if (!old && m.seq >= floor) rows.set(m.id, m)
     }

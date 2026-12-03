@@ -20,6 +20,17 @@ test('what she saw last on her trunk is its newest stored message, not her bubbl
   assert.equal(trunkSeen(undefined), undefined)
 })
 
+test('visiting a branch with a completed task never makes its archived result the latest trunk message', () => {
+  const direct = message('garden', 'question', 12)
+  const filed = message('garden', 'task-output', 19, { role: 'assistant', source: 'task-result' })
+  const page: StreamPage = { messages: [direct], branches: [{ id: 'garden', title: 'Huerto' }], trunkId: 'main', hasMore: false }
+  for (const messages of [page.messages, [direct, filed]]) {
+    const groups = trunkGroups({ ...page, messages }, { garden: [direct, filed] }, 'main')
+    assert.deepEqual(groups.flatMap(group => group.rows.map(m => m.id)), ['question'])
+    assert.equal(trunkSeen(groups), 12)
+  }
+})
+
 test('in the trunk, «Detener» stops the branch at work lowest on it, and only the trunk\'s', () => {
   const page: StreamPage = { messages: [message('garden', 'a', 1), message('kyoto', 'b', 2), message('trunk', 'c', 3)], branches: [{ id: 'garden', title: 'Huerto' }, { id: 'kyoto', title: 'Kioto' }], trunkId: 'trunk', hasMore: false }
   const groups = trunkGroups(page, {}, 'trunk')

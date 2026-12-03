@@ -22,7 +22,7 @@ const R = {
   routerCalls: [] as { payload: any; background: unknown }[],
   routerDelayMs: 0,
   modelsDelayMs: 0,
-  reply: (_req: any): string => 'ok',
+  reply: (_req: any): string | Promise<string> => 'ok',
   chatCalls: [] as any[],
 }
 const sleep = (ms: number, signal?: AbortSignal) => new Promise<void>((resolve, reject) => {
@@ -42,7 +42,7 @@ PROVIDERS.push({
       return
     }
     R.chatCalls.push(req)
-    yield { type: 'done', finishReason: 'stop', usage: { input: 10, output: 1, cachedInput: 0 }, message: { role: 'assistant', content: R.reply(req) } }
+    yield { type: 'done', finishReason: 'stop', usage: { input: 10, output: 1, cachedInput: 0 }, message: { role: 'assistant', content: await R.reply(req) } }
   },
   async models() {
     if (R.modelsDelayMs) await sleep(R.modelsDelayMs)
@@ -54,8 +54,7 @@ const ADMIN = 'a'.repeat(32)
 let n = 0
 const rid = () => `req-${Date.now()}-${++n}`
 
-async function boot() {
-  const dir = mkdtempSync(join(tmpdir(), 'faro-tronco-'))
+async function boot(dir = mkdtempSync(join(tmpdir(), 'faro-tronco-'))) {
   const app = new App({ dataDir: dir })
   app.db.setSetting('memory.reflectDelayMs', 3_600_000)
   app.db.setSetting('skills.reviewDelayMs', 3_600_000)
@@ -81,16 +80,16 @@ async function boot() {
     }
   }
   const top = () => app.db.get<{ seq: number }>('SELECT MAX(seq) AS seq FROM messages')?.seq ?? 0
-  const cleanup = async () => {
+  const cleanup = async (keep = false) => {
     await idle().catch(() => undefined)
     await new Promise<void>((r) => server.close(() => r()))
     try { await app.stop() } catch {}
-    rmSync(dir, { recursive: true, force: true })
+    if (!keep) rmSync(dir, { recursive: true, force: true })
     Object.assign(R, { router: () => '{"action":"stay"}', routerDelayMs: 0, modelsDelayMs: 0, reply: () => 'ok' })
     R.routerCalls.length = 0
     R.chatCalls.length = 0
   }
-  return { app, main: main.id, call, idle, top, cleanup }
+  return { app, dir, main: main.id, call, idle, top, cleanup }
 }
 
 /** Her trunk: a garden and a trip, the trip's question to her the last thing on it. */
@@ -364,5 +363,255 @@ test('a branch named from her words is hers to retitle later, and a long title i
     const long = deriveBranchTitle('Superextraordinariamente complicadísimas consideraciones administrativas internacionalizadas transatlánticas')
     assert.ok(long.length <= 55, long)
     assert.doesNotMatch(long, /caracteres más/)
+  } finally { await h.cleanup() }
+})
+
+test('a trunk correction belongs only to the uniquely named personal task; its queued note and receipt survive restart and completion', async () => {
+  let h = await boot()
+  try {
+    const trunk = h.app.branches.ensureTrunk(h.main)
+    const task = h.app.tasks.create({ agentId: h.main, originConversationId: trunk, title: 'Informe de inventario', instructions: 'Revisa las cantidades', schedule: { type: 'once', at: new Date(Date.now() + 86_400_000).toISOString() }, cap: ['tasks'] })
+    const body = { text: 'Añade un desglose por sede al informe de inventario.', requestId: rid(), trunk: true, useModel: false }
+    const replies = await Promise.all([h.call('POST', '/api/faro/messages', body), h.call('POST', '/api/faro/messages', body)])
+    assert.ok(replies.every(r => r.status === 200 && r.json.task?.id === task.id && r.json.conversationId === task.conversationId))
+    assert.equal(replies[0]!.json.messageId, replies[1]!.json.messageId)
+    assert.equal(R.chatCalls.length, 0, 'a clarification is not a second job or an early execution')
+    assert.equal(h.app.tasks.get(task.id).lastRunAt, null)
+    assert.equal(h.app.conversations.messages(trunk).length, 0)
+    const withdrawn = { ...body, text: 'Quita el resumen al informe de inventario.', requestId: rid() }
+    const staged = await h.call('POST', '/api/faro/messages', withdrawn)
+    assert.equal(staged.json.task.id, task.id)
+    assert.equal((await h.call('DELETE', `/api/conversations/${task.conversationId}/queue/${staged.json.messageId}`)).json.removed, true)
+    const dir = h.dir
+    await h.cleanup(true)
+    h = await boot(dir)
+    const late = await h.call('POST', '/api/faro/messages', withdrawn)
+    assert.ok(late.json.duplicate && !late.json.queued)
+    assert.equal(late.json.messageId, staged.json.messageId)
+    await h.app.runtime.runTask(h.app.tasks.get(task.id))
+    assert.equal(h.app.tasks.get(task.id).enabled, false)
+    assert.ok(R.chatCalls.some(req => JSON.stringify(req.messages).includes(body.text)))
+    assert.ok(R.chatCalls.every(req => !JSON.stringify(req.messages).includes(withdrawn.text)))
+    const after = await h.call('POST', '/api/faro/messages', body)
+    assert.equal(after.json.duplicate, true)
+    assert.equal(after.json.task.id, task.id)
+    assert.equal(after.json.messageId, replies[0]!.json.messageId)
+    const notes = h.app.conversations.messages(task.conversationId!).filter(m => m.source === 'task-followup')
+    assert.equal(notes.length, 1)
+    assert.equal(notes[0]!.meta?.queued, undefined)
+    assert.deepEqual(h.app.tasks.get(task.id).cap, ['tasks'])
+    assert.equal(h.app.conversations.messages(trunk).length, 0)
+    const reference = await h.call('GET', `/api/tasks/${task.id}`)
+    assert.equal(reference.json.conversationId, after.json.task.conversationId)
+    const opened = await h.call('GET', `/api/conversations/${reference.json.conversationId}`)
+    assert.equal(opened.json.kind, 'task')
+  } finally { await h.cleanup() }
+})
+
+test('new topics, attachments, uncertain titles, private data and approvals cannot be routed as task corrections', async () => {
+  const h = await boot()
+  try {
+    const trunk = h.app.branches.ensureTrunk(h.main)
+    const create = (title: string) => h.app.tasks.create({ agentId: h.main, originConversationId: trunk, title, instructions: 'Ejemplo', schedule: { type: 'interval', minutes: 30 } })
+    const t = create('Inventario del taller')
+    const send = (text: string, more = {}) => h.call('POST', '/api/faro/messages', { text, requestId: rid(), trunk: true, useModel: false, ...more })
+    for (const [text, more] of [
+      ['Hola, ¿qué tal?', {}], ['Quiero crear otro inventario del taller', {}],
+      ['Añade una nota al inventario del taller y aprueba el permiso', {}],
+      ['Añade una nota al inventario del taller', { files: [{ name: 'test.txt', data: Buffer.from('dato').toString('base64') }] }],
+      ['Añade una nota al inventario del taller', { branchId: trunk }],
+    ] as const) assert.notEqual((await send(text, more)).json?.conversationId, t.conversationId)
+    await h.idle()
+    const credential = await send('la contraseña es sinteticatest123!')
+    assert.equal(credential.json?.task, undefined)
+    const other = create(t.title)
+    assert.equal((await send('Añade la columna de medidas al inventario del taller')).json?.task, undefined)
+    await h.idle()
+    assert.equal((await send(`Incluye una columna de medidas en la tarea ${t.id}`)).json?.task, undefined, 'an exact id does not lift the scope of the trunk')
+    await h.idle()
+    const clean = h.app.branches.forkBranch(h.main, { title: 'Medidas del taller' }).id
+    h.app.conversations.add(clean, { role: 'user', source: 'mac', content: 'Voy a ajustar las cantidades.' })
+    const pointed = await send(`Incluye una columna de medidas en la tarea ${t.id}`)
+    assert.equal(pointed.json.task.id, t.id)
+    const card = h.app.approvals.ask({ agentId: h.main, conversationId: t.conversationId!, action: { tool: 'browser_verification', tier: 1, category: 'browser', title: 'Synthetic verification', details: {} }, tainted: false })
+    for (const text of ['Sí, adelante', `Actualiza la tarea ${t.id} con esta nota`]) {
+      assert.equal((await send(text)).json?.task, undefined)
+      await h.idle()
+      assert.equal(h.app.approvals.get(card.approval.id).status, 'pending')
+    }
+    assert.equal(h.app.conversations.messages(other.conversationId!).length, 0)
+    assert.equal(h.app.conversations.messages(t.conversationId!).filter(m => m.source === 'task-followup').length, 1)
+  } finally { await h.cleanup() }
+})
+
+test('one immediate assignment releases the trunk, files the real answer in the matching branch and survives duplicate delivery and restart', async () => {
+  let h = await boot()
+  let release!: () => void
+  const held = new Promise<void>(resolve => { release = resolve })
+  try {
+    const trunk = h.app.branches.ensureTrunk(h.main)
+    const filed = h.app.branches.forkBranch(h.main, { title: 'Inventario del taller' }).id
+    h.app.branches.setActiveBranch(trunk)
+    const input = { text: 'Prepara en segundo plano un inventario del taller.', trunk: true, requestId: rid(), useModel: false }
+    let began!: () => void
+    const started = new Promise<void>(resolve => { began = resolve })
+    let calls = 0
+    const output = 'El inventario contiene tres estanterías y dos cajas.'
+    R.reply = async req => {
+      if (JSON.stringify(req.messages.at(-1)).includes('[Encargo en segundo plano')) { calls++; began(); await held; return output }
+      return 'Estamos hablando del mapa.'
+    }
+    const [a, b] = await Promise.all([h.call('POST', '/api/faro/messages', input), h.call('POST', '/api/faro/messages', input)])
+    assert.equal(a.status, 200)
+    assert.equal(a.json.decision?.reason, 'task-assignment')
+    assert.equal(a.json.task.id, b.json.task.id)
+    assert.equal(a.json.messageId, b.json.messageId)
+    await Promise.race([started, sleep(4000).then(() => { throw new Error('background job never started') })])
+    const room = a.json.task.conversationId
+    const stale = h.app.tasks.get(a.json.task.id)
+    assert.notEqual(room, trunk)
+    const follow = await h.call('POST', '/api/faro/messages', { text: 'Describe el mapa de las colinas.', trunk: true, requestId: rid(), useModel: false })
+    assert.notEqual(follow.json.conversationId, room)
+    for (let i = 0; i < 250 && !h.app.conversations.messages(follow.json.conversationId).some(m => m.role === 'assistant'); i++) await sleep(10)
+    assert.ok(h.app.conversations.messages(follow.json.conversationId).some(m => m.content === 'Estamos hablando del mapa.'))
+    assert.equal(h.app.runtime.routineIn(room), a.json.task.id)
+    assert.equal(h.app.tasks.get(a.json.task.id).resultBranchId, null)
+    release()
+    await h.idle()
+    await h.app.runtime.runTask(stale)
+    assert.equal(calls, 1)
+    const task = h.app.tasks.get(a.json.task.id)
+    assert.equal(task.assignmentState, 'filed')
+    assert.equal(task.resultBranchId, filed)
+    assert.equal(task.conversationId, room)
+    assert.equal(h.app.branches.activeBranchId(h.main), follow.json.conversationId)
+    assert.equal(h.app.db.get('SELECT COUNT(*) AS n FROM messages WHERE content=?', output)?.n, 1)
+    const focused = (await h.call('GET', '/api/faro/stream?branch=' + filed)).json.messages
+    assert.ok(focused.some((m: any) => m.content === output && m.source === 'task-result' && m.branchId === filed && !m.toolCalls))
+    const shown = (await h.call('GET', '/api/conversations/' + filed + '/messages?limit=1')).json
+    assert.equal(shown[0].content, output)
+    assert.equal(shown[0].conversationId, filed)
+    assert.deepEqual((await h.call('GET', '/api/conversations/' + filed + '/messages?after=' + shown[0].seq)).json, [])
+    assert.ok(!(await h.call('GET', '/api/faro/stream')).json.messages.some((m: any) => m.content === output || m.content === input.text))
+    const dir = h.dir
+    await h.cleanup(true)
+    h = await boot(dir)
+    const replay = (await h.call('POST', '/api/faro/messages', input)).json
+    assert.equal(replay.duplicate, true)
+    assert.equal(replay.decision.reason, 'task-assignment')
+    assert.deepEqual(replay.task, a.json.task)
+    assert.equal(replay.messageId, a.json.messageId)
+    assert.equal(R.chatCalls.length, 0)
+    assert.equal(h.app.tasks.get(a.json.task.id).resultBranchId, filed)
+    // Private ancestry changed after filing: both the screen and the model lose access immediately.
+    h.app.db.run('UPDATE conversations SET bank=2 WHERE id=?', room)
+    assert.equal(h.app.branches.filedResults(filed, h.main, 10).length, 0)
+    assert.ok(!(await h.call('GET', '/api/faro/stream?branch=' + filed)).json.messages.some((m: any) => m.content === output))
+    // Deleting the canonical room and then waking a phone with an unacknowledged send cannot repeat the work.
+    assert.equal((await h.call('DELETE', '/api/conversations/' + room)).status, 200)
+    assert.equal(h.app.tasks.find(task.id), undefined)
+    await h.cleanup(true)
+    h = await boot(dir)
+    const erased = await h.call('POST', '/api/faro/messages', input)
+    assert.equal(erased.status, 410)
+    assert.equal(R.chatCalls.length, 0)
+    assert.equal(h.app.tasks.list(h.main).length, 0)
+
+  } finally { release(); await h.cleanup() }
+})
+
+test('only an explicit immediate instruction creates a task; a pending approval keeps its original authority and cannot file a result', async () => {
+  const h = await boot()
+  try {
+    const { assignmentTitle } = await import('../src/services/task-followup.ts')
+    for (const text of ['Hola', '¿Qué es una tarea en segundo plano?', 'No prepares esa lista en segundo plano', 'Prepara mañana un inventario en segundo plano', 'Haz eso en segundo plano', 'Paga la factura en segundo plano', 'Revisa el inventario en segundo plano y aprueba el permiso']) assert.equal(assignmentTitle(text), undefined, text)
+    assert.equal(assignmentTitle('Research the workshop inventory in the background.'), 'Workshop inventory')
+    const trunk = h.app.branches.ensureTrunk(h.main)
+    const task = h.app.tasks.create({ agentId: h.main, originConversationId: trunk, assignment: true, title: 'Catálogo de pruebas', instructions: 'Revisa el catálogo', schedule: { type: 'once', at: new Date().toISOString() } })
+    const room = task.conversationId!
+    const held = h.app.approvals.ask({ agentId: h.main, conversationId: room, action: { tool: 'browser_verification', tier: 1, category: 'browser', title: 'Synthetic verification', details: {} }, tainted: false })
+    await h.app.runtime.runTask(task)
+    assert.equal(h.app.tasks.get(task.id).assignmentState, 'waiting')
+    assert.ok(h.app.tasks.live().some(t => t.id === task.id))
+    assert.equal(h.app.tasks.get(task.id).resultBranchId, null)
+    assert.equal(h.app.approvals.get(held.approval.id).status, 'pending')
+    // Clean background result after that specific wait ends. Historical results never move task actions into the branch.
+    h.app.approvals.expire(held.approval.id, 'stop')
+    const response = 'He revisado doce fichas del catálogo.'
+    h.app.conversations.add(room, { role: 'assistant', source: 'agent', content: response })
+    h.app.branches.fileAssignment(task.id, response)
+    h.app.branches.fileAssignment(task.id, response)
+    const filed = h.app.tasks.get(task.id).resultBranchId!
+    assert.ok(filed && filed !== trunk)
+    assert.equal(h.app.branches.activeBranchId(h.main), trunk)
+    assert.equal(h.app.branches.filedResults(filed, h.main, 10).length, 1)
+    assert.equal(h.app.approvals.get(held.approval.id).conversationId, room)
+    assert.equal(h.app.db.get('SELECT COUNT(*) AS n FROM approvals WHERE conversation_id=?', filed)?.n, 0)
+    assert.throws(() => h.app.tasks.update(task.id, { enabled: true }), /una sola vez/)
+  } finally { await h.cleanup() }
+})
+
+test('standalone bilingual research orders with a deliverable release the trunk, while contextual, quick, delayed and ambiguous requests keep the regular route', async () => {
+  const h = await boot()
+  try {
+    const { assignmentTitle } = await import('../src/services/task-followup.ts')
+    const send = (text: string) => h.call('POST', '/api/faro/messages', { text, trunk: true, requestId: rid(), useModel: false })
+    for (const text of [
+      'Investiga los horarios del museo del Prado y prepara una comparativa.',
+      'Compare these two cameras, Ricoh GR and Fuji X100, and write a comparison.',
+      'Redacta un informe sobre los humedales de Doñana.',
+      'Write a guide for Alpine trail navigation.'
+    ]) {
+      const result = await send(text)
+      assert.equal(result.json.decision?.reason, 'task-assignment', text)
+      await h.idle()
+    }
+    for (const text of [
+      '¿Qué horario tiene el Prado?', 'Compara los horarios.', 'Investiga eso y prepara una comparativa.',
+      'Compare these two cameras and write a report.', 'Study the archive and tell me what you think.',
+      'Prepara en segundo plano la tabla que te pedí.', 'Revisa en segundo plano el artículo anterior.',
+      'Create a task to compare the two designs we just discussed.', 'Prepara un informe sobre lo que hablamos.', 'Prepara un informe sobre mis documentos adjuntos.',
+      'Crea una tarea para revisar el inventario el próximo viernes.', 'Create a task to review the workshop inventory next Monday.',
+      'Abre una tarea para revisar el taller dentro de dos días.', 'Crea una tarea para recordarme las tintas a mediodía.',
+      'Revisa el inventario en segundo plano el 14 de enero.', 'Prepare a report on the wetland survey at 9:30.',
+      'Create a task to scan the workshop inventory at half past seven.', 'Prepare the workshop inventory in the background on the 14th.',
+      'Revisa los inventarios en segundo plano cuando vuelva Julia.', 'Create a task to compare plants on 2027-02-13.',
+    ]) assert.equal(assignmentTitle(text), undefined, text)
+    const room = h.app.branches.forkBranch(h.main, { title: 'Cosecha de aguacates del valle' }).id
+    h.app.conversations.add(room, { role: 'user', source: 'mac', content: 'Tengo estas cifras de la cosecha de aguacates del valle.' })
+    const continuation = await send('Analiza la cosecha de aguacates del valle y prepara una tabla.')
+    assert.equal(continuation.json.task, undefined)
+    assert.equal(continuation.json.conversationId, room)
+  } finally { await h.cleanup() }
+})
+
+test('a scoped task archive goes to the current wire only and a restricted trunk cannot move its correction into an ordinary task', async () => {
+  const h = await boot()
+  try {
+    const trunk = h.app.branches.ensureTrunk(h.main)
+    const t = h.app.tasks.create({ agentId: h.main, originConversationId: trunk, assignment: true, title: 'Catálogo local', instructions: 'Ejemplo', schedule: { type: 'once', at: new Date().toISOString() } })
+    const room = t.conversationId!
+    const result = 'Los especímenes de muestra se guardan en la sala Violeta.'
+    R.reply = () => result
+    await h.app.runtime.runTask(t)
+    const branch = h.app.tasks.get(t.id).resultBranchId!
+    assert.ok(branch)
+    R.reply = () => 'Respuesta breve.'
+    const ask = async (text: string) => {
+      R.chatCalls.length = 0
+      await h.call('POST', '/api/faro/messages', { text, branchId: branch, requestId: rid(), useModel: false })
+      await h.idle()
+      return R.chatCalls.some(q => JSON.stringify(q.messages).includes(result))
+    }
+    assert.equal(await ask('Describe la colección.'), true)
+    assert.equal(h.app.db.get('SELECT COUNT(*) AS n FROM messages WHERE conversation_id=? AND instr(context,?)>0', branch, result)?.n, 0, h.app.db.get('SELECT substr(context,max(1,instr(context,?)-150),300) AS area FROM messages WHERE conversation_id=? AND instr(context,?)>0', result, branch, result)?.area)
+    h.app.db.run('UPDATE conversations SET bank=2, tainted=1 WHERE id=?', room)
+    assert.equal(await ask('Continúa con un resumen.'), false)
+    const other = h.app.tasks.create({ agentId: h.main, originConversationId: trunk, title: 'Tintas para arcilla', instructions: 'Inventario', schedule: { type: 'interval', minutes: 15 } })
+    h.app.conversations.add(branch, { role: 'assistant', source: 'agent', content: '¿Qué anotación deseas añadir?' })
+    h.app.db.run('UPDATE conversations SET bank=2, tainted=1 WHERE id=?', branch)
+    const restricted = await h.call('POST', '/api/faro/messages', { text: 'Incluye tintas para arcilla en el lote Violeta.', trunk: true, requestId: rid(), useModel: false })
+    assert.equal(restricted.json.task, undefined)
+    assert.equal(h.app.conversations.messages(other.conversationId!).length, 0)
   } finally { await h.cleanup() }
 })

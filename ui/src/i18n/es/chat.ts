@@ -779,6 +779,8 @@ export default {
   vivoEscribeAqui: 'Escribir en la página',
   vivoPagina: 'La página, en vivo',
   vivoVentana: 'La ventana de tu Mac, en vivo',
+  seguimientoEnTarea: 'Enviado a la tarea «{title}»',
+  abrirTareaCreada: 'Abrir tarea «{title}»',
   vivoVolverAlChat: 'Volver al chat',
   vivoHerramientas: 'En la página',
   vivoAtras: 'Atrás',

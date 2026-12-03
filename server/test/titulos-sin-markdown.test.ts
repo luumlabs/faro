@@ -82,6 +82,8 @@ test('a title Faro or an agent gives a conversation is plain words; her own word
   assert.equal(app.conversations.get(given.id).title, 'De Faro: urgente, mira el recibo')
   const task = app.conversations.create(main.id, 'task', '# Revisar *facturas* de luz')
   assert.equal(app.conversations.get(task.id).title, 'Revisar facturas de luz')
+  const scheduled = app.tasks.create({ agentId: main.id, title: '# Revisar *estanterías*', instructions: 'Revisa las estanterías', schedule: { type: 'interval', minutes: 30 } })
+  assert.equal(app.conversations.get(scheduled.conversationId!).title, 'Revisar estanterías')
   // Her words, as she typed them (a forget recognizes a title made from her message by its very words: memory/forget.ts).
   const hers = app.conversations.create(main.id)
   app.conversations.update(hers.id, { title: 'Cuánto es 2*3*4 y **por qué**' })
@@ -92,7 +94,6 @@ test('a title Faro or an agent gives a conversation is plain words; her own word
 test('every title given at creation goes through the one door that makes it plain', () => {
   const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8')
   const conversations = read('../src/agents/conversations.ts')
-  assert.match(conversations, /this\.db\.insert\('conversations', \{ id: conversationId, agent_id: agentId, kind, title: title && plainTitle\(title\),/)
   assert.match(conversations, /lastMessage: r\.last_message \? plainTitle\(r\.last_message\) : undefined/)
   assert.match(conversations, /match: hit === undefined \? '' : plainTitle\(snippet\(hit, plan\.q\)\)/)
   assert.match(read('../src/app.ts'), /if \(!conversation\.title\) this\.conversations\.update\(conversation\.id, \{ title: say\('app\.conoceA', \{ agent: agent\.name \}\) \}\)/)

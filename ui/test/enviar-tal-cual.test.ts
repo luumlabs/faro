@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
-import { createElement, type ReactElement } from 'react'
+import { createElement, type Context, type ReactElement } from 'react'
 import { t as text } from '../src/i18n/index.ts'
 import { isVaultSecretText } from '../../shared/vault-chat.ts'
 import { FakeElement, FakeEvent, installDom, settle } from './support/dom.ts'
@@ -22,6 +22,7 @@ const CNV = 'cnv_marta'
 const AGENT = { id: 'agt_faro', name: 'Faro', role: 'main', glyph: 'faro', color: '', tagline: '', persona: '', provider: 'local', model: 'synthetic', reasoning: 'auto', tools: [], notes: '' }
 const AT = '2026-11-23T09:00:00.000Z'
 const CONVERSATION = { id: CNV, agentId: AGENT.id, title: 'Cuadernia', incognito: false, createdAt: AT, updatedAt: AT }
+const TASK = { ...CONVERSATION, id: 'room_itinerary', kind: 'task', title: 'Itinerario' }
 const said = (id: string, seq: number, role: 'user' | 'assistant', content: string) => ({ id, seq, conversationId: CNV, role, content, reasoning: '', source: role === 'user' ? 'mac' : 'agent', hidden: false, createdAt: AT })
 const GITHUB = ['ghp', 'FakeToken0123456789abTalCual'].join('_')
 /** Held by the reading in every version: a value beside its label, and no whole login. */
@@ -35,6 +36,7 @@ const mac = {
   asks: new Map<string, any>(),
   /** The private forms Faro itself opened in this conversation (an account it prepared, a provider's key). */
   prepared: [] as unknown[],
+  routeToTask: undefined as 'task-followup' | 'task-assignment' | undefined,
   providerKey: undefined as unknown,
   /** Her message: what the Mac answers (or throws). */
   message: (_body: any): unknown => ({ runId: 'run_1', queued: false }),
@@ -44,6 +46,12 @@ const mac = {
     mac.calls.push({ method, path, body, signed })
     if (method === 'GET' && path === `/api/agents/${AGENT.id}/current`) return CONVERSATION
     if (method === 'GET' && path === `/api/conversations/${CNV}`) return CONVERSATION
+    if (mac.routeToTask && method === 'GET' && path === `/api/conversations/${TASK.id}`) return TASK
+    if (mac.routeToTask && method === 'GET' && path.startsWith(`/api/conversations/${TASK.id}/messages`)) return []
+    if (mac.routeToTask && method === 'POST' && path === '/api/faro/messages') {
+      return { conversationId: TASK.id, messageId: 'msg_routed', task: { id: 'task_trip', conversationId: TASK.id, title: TASK.title },
+        decision: { action: 'stay', branchId: TASK.id, reason: mac.routeToTask } }
+    }
     if (method === 'GET' && path.startsWith(`/api/conversations/${CNV}/messages`)) return mac.messages
     if (method === 'GET' && path.startsWith('/api/vault/create-requests')) return mac.prepared
     if (method === 'GET' && path.startsWith('/api/provider-key')) return { request: mac.providerKey }
@@ -57,6 +65,7 @@ const mac = {
     mac.calls.length = 0
     mac.asks.clear()
     mac.prepared = []
+    mac.routeToTask = undefined
     mac.providerKey = undefined
     mac.message = () => ({ runId: 'run_1', queued: false })
     mac.answer = (id, body) => ({ ...mac.asks.get(id), status: 'answered', answer: { option: null, label: String(body.text).slice(0, 80), text: body.text, at: AT } })
@@ -81,6 +90,7 @@ Object.defineProperty(globalThis, 'localStorage', { value: storage, configurable
 Object.defineProperty(globalThis, 'sessionStorage', { value: storage, configurable: true, writable: true })
 
 interface View {
+  TopSlotsContext: Context<{ context: HTMLElement | null; tools: HTMLElement | null }>
   Faro: (p: { active?: boolean }) => ReactElement
   AskCard: (p: { ask: unknown }) => ReactElement
   ApiError: new (message: string, status: number) => Error
@@ -175,7 +185,10 @@ async function chat(t: TestContext, before: () => void = () => {}) {
   mac.reset()
   before()
   view.setState({ messages: {} })
-  const host = await mount(t, createElement(view.Faro as never, { active: true }))
+  const header = dom.document.body.appendChild(dom.document.createElement('header'))
+  t.after(() => header.parentNode?.removeChild(header))
+  const host = await mount(t, createElement(view.TopSlotsContext.Provider,
+    { value: { context: header as unknown as HTMLElement, tools: null } }, createElement(view.Faro as never, { active: true })))
   const field = host.querySelector('textarea')
   assert.ok(field, 'the conversation opened, with its field')
   const write = async (words: string) => {
@@ -186,7 +199,7 @@ async function chat(t: TestContext, before: () => void = () => {}) {
   }
   const form = () => host.querySelector('.private-card')
   const hers = () => (view.getState().messages[CNV] ?? []).filter((m) => m.id.startsWith('local:'))
-  return { host, field, write, form, hers }
+  return { host, header, field, write, form, hers }
 }
 
 test('typing keeps dictation available beside a separate submit button for VoiceOver', async t => {
@@ -208,6 +221,42 @@ test('typing keeps dictation available beside a separate submit button for Voice
   assert.equal(host.querySelector('.composer-go button[type="submit"]'), null)
   assert.equal(control(), mic)
   assert.equal(control().getAttribute('aria-pressed'), 'false')
+})
+
+test('a routed task leaves the trunk open and preserves its next draft across a visit to the task', async t => {
+  const c = await chat(t, () => { mac.routeToTask = 'task-followup' })
+  await c.write('Para la tarea del itinerario, incluye el museo.')
+  const receipt = c.host.querySelector('.task-receipt button')
+  assert.ok(receipt)
+  assert.match(words(receipt), /Itinerario/)
+  assert.match(words(receipt), /Enviado a la tarea/)
+  assert.equal(c.header.querySelector('.trunk-return'), null)
+  typeInto(c.field, 'Otro tema en el tronco')
+  await settle()
+  fire(receipt, 'click')
+  await settle(60)
+  assert.ok(mac.calls.some(r => r.method === 'GET' && r.path === `/api/conversations/${TASK.id}`))
+  const back = c.header.querySelector('.trunk-return')
+  assert.ok(back)
+  assert.equal(valueOf(c.host.querySelector('textarea')!), '')
+  fire(back, 'click')
+  await settle(60)
+  assert.equal(valueOf(c.host.querySelector('textarea')!), 'Otro tema en el tronco')
+  assert.equal(mac.calls.filter(r => r.path === '/api/faro/messages' && r.method === 'POST').length, 1)
+  typeInto(c.host.querySelector('textarea')!, '')
+  await settle()
+})
+
+test('a newly assigned job offers its own room while the next message can start from the trunk', async t => {
+  const c = await chat(t, () => { mac.routeToTask = 'task-assignment' })
+  await c.write('Compara las dos rutas del museo y prepara un itinerario.')
+  assert.equal(words(c.host.querySelector('.task-receipt button')!), 'Abrir tarea «Itinerario»')
+  assert.equal(c.header.querySelector('.trunk-return'), null)
+  mac.routeToTask = undefined
+  await c.write('¿Qué hora es?')
+  assert.equal(c.host.querySelector('.task-receipt'), null)
+  const sent = mac.calls.filter(r => r.method === 'POST' && r.path === '/api/faro/messages')
+  assert.deepEqual(sent.map(r => r.body.currentBranchId), [CNV, CNV])
 })
 
 test('the form her message opened offers «Enviar tal cual»: one tap sends her words once, as she wrote them, and the form goes', async (t) => {

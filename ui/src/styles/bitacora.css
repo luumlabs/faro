@@ -705,6 +705,14 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+.day-task {
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 0.2em;
+}
 .day .past {
   color: var(--ink-faint);
 }

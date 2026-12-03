@@ -181,7 +181,7 @@ test('an agent still gets a grant by asking her: agent_grant_request goes throug
 
 // ── 2. Removing a routine or a planned check stops its run ──
 
-test('a follow-up that runs in her chat is told its last message is for her; one in its own conversation, to end with a summary', async (t) => {
+test('a linked follow-up writes its answer in its own room and leaves her chat free', async (t) => {
   // The case: a scheduled follow-up runs in the chat where she is talking with Faro about something else, and ends
   // with a line meant for the record. She takes it for an answer to her.
   const { taskOrder } = await import('../src/agents/runtime.ts')
@@ -196,10 +196,11 @@ test('a follow-up that runs in her chat is told its last message is for her; one
   const hold = block(faro.id)
   const running = app.runtime.runTask(followUp)
   await until(() => !!hold.signal)
-  const order = app.conversations.messages(chat.id, { includeHidden: true }).find((m) => m.source === 'heartbeat')!
+  assert.equal(app.conversations.messages(chat.id, { includeHidden: true }).length, 0)
+  const order = app.conversations.messages(followUp.conversationId!, { includeHidden: true }).find((m) => m.source === 'heartbeat')!
   assert.equal(order.content, taskOrder(followUp, true))
   assert.equal(order.hidden, true)
-  app.runtime.stop(chat.id)
+  app.runtime.stop(followUp.conversationId!)
   await running.catch(() => undefined)
 })
 
@@ -216,10 +217,11 @@ test('removing a routine stops its run in flight and the one waiting behind it, 
   const otherRunning = app.runtime.runTask(other)
   await until(() => !!hold.signal && !!holdOther.signal)
   // «Ejecutar ahora» again while it works, and a message of hers: both wait behind the run in flight.
+  const inFlight = hold.signal!
   const again = app.runtime.runTask(routine)
   app.runtime.send(chat.id, { text: '¿Qué tiempo hace hoy?', source: 'mac' })
   await until(() => queued().filter((r) => r.routineId === routine.id).length === 2)
-  const inFlight = hold.signal!
+  await until(() => hold.calls === 2)
 
   // Removing is hers from anywhere: the phone's token is enough.
   const iphone = await phone()

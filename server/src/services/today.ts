@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process'
 import type { App } from '../app.ts'
 import type { Db } from '../db.ts'
 import { internalCalendar } from './internal-calendar.ts'
-import { taskView, type ActivityItem } from './basics.ts'
+import { taskView, type ActivityItem, type Task } from './basics.ts'
 import { enabledRules, isStaleProposal, newMandate, pendingFollowups, recordDecision, similarPending } from './proactivity.ts'
 import { listAsks, todayDigest } from './attention.ts'
 import { answersWaiting } from './notices.ts'
@@ -181,11 +181,19 @@ export interface AgendaItem {
   title: string
   /** ISO start; null for all-day items and for the overdue-reminders line. */
   at: string | null
+  target?: { kind: 'conversation'; agentId: string; conversationId: string }
   allDay?: boolean
   overdue?: boolean
   where?: string
   /** Shown instead of a time when the brief gave something that is not one ("Por la tarde"). */
   label?: string
+}
+
+function scheduledItem(task: Pick<Task, 'title' | 'nextRunAt' | 'agentId' | 'conversationId'>): AgendaItem {
+  return {
+    kind: 'task', title: task.title, at: task.nextRunAt,
+    ...(task.conversationId ? { target: { kind: 'conversation', agentId: task.agentId, conversationId: task.conversationId } as const } : {}),
+  }
 }
 
 export type CalendarPermission = 'granted' | 'needed' | 'unknown'
@@ -819,8 +827,8 @@ export async function comingView(app: App, opts: { now?: Date; reminders?: Agend
   const within = (at: string | null) => !!at && Date.parse(at) >= from.getTime() && Date.parse(at) < to.getTime()
   const set = app.tasks
     .list()
-    .filter((t) => t.enabled && within(t.nextRunAt) && (t.schedule.type === 'once' || (t.schedule.type === 'daily' && !!t.schedule.days?.length && t.schedule.days.length < 7)) && !isMaintenance(`${t.title}\n${t.question ?? ''}`))
-    .map((t): AgendaItem => ({ kind: 'task', title: t.title, at: t.nextRunAt }))
+    .filter((t) => !t.incognito && t.enabled && within(t.nextRunAt) && (t.schedule.type === 'once' || (t.schedule.type === 'daily' && !!t.schedule.days?.length && t.schedule.days.length < 7)) && !isMaintenance(`${t.title}\n${t.question ?? ''}`))
+    .map(scheduledItem)
   const items = [...internalAgenda(app, from, to), ...(live.value?.items ?? []).filter((r) => within(r.at)), ...set].sort((a, b) => sortKey(a) - sortKey(b))
   const days = new Map<string, AgendaItem[]>()
   for (const item of items) {
@@ -849,8 +857,8 @@ export async function todayView(app: App, opts: { refresh?: boolean } = {}) {
 
   const fromCalendar = internalAgenda(app, start, end)
   const faroTasks: AgendaItem[] = tasks
-    .filter((t) => t.enabled && t.nextRunAt && Date.parse(t.nextRunAt) >= start.getTime() && Date.parse(t.nextRunAt) < end.getTime() && isAppointment(t))
-    .map((t) => ({ kind: 'task', title: t.title, at: t.nextRunAt }))
+    .filter((t) => !t.incognito && t.enabled && t.nextRunAt && Date.parse(t.nextRunAt) >= start.getTime() && Date.parse(t.nextRunAt) < end.getTime() && isAppointment(t))
+    .map(scheduledItem)
   const items = [...fromCalendar, ...(live.value?.items ?? []), ...faroTasks].sort((a, b) => sortKey(a) - sortKey(b))
 
   // A proposal whose moment passed is not asked any more (the heartbeat removes it; services/proactivity.ts).

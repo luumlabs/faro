@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import type { Db } from '../db.ts'
+import { createConversation } from '../agents/conversations.ts'
 import type { RoutineResume } from '../agents/runtime.ts'
 import { bus } from '../bus.ts'
 import { id, now, parseJson, sha256, UserError } from '../util.ts'
@@ -570,6 +571,10 @@ export interface Task {
   lastResult: string | null
   enabled: boolean
   conversationId: string | null
+  originConversationId: string | null
+  notifyOnCompletion: boolean
+  assignmentState: 'pending' | 'waiting' | 'filed' | 'ended' | null
+  resultBranchId: string | null
   /** Explicit unconditional reminder; absent on legacy tasks. Does not change their execution. */
   reminder?: boolean
   createdBy: 'user' | 'agent' | 'suggested'
@@ -679,6 +684,10 @@ function toTask(r: any): Task {
     lastResult: r.last_result,
     enabled: !!r.enabled,
     conversationId: r.conversation_id,
+    originConversationId: r.origin_conversation_id ?? null,
+    notifyOnCompletion: !!r.notify_on_completion,
+    assignmentState: r.assignment_state ?? null,
+    resultBranchId: r.result_branch_id ?? null,
     createdBy: r.created_by,
     reminder: !!r.reminder,
     tainted: !!r.tainted,
@@ -711,7 +720,7 @@ export class Tasks {
 
   /** Live tasks: completed one-offs stay on record and can be included explicitly in task_list. */
   live(): Task[] {
-    return this.db.all("SELECT * FROM tasks WHERE NOT (enabled = 0 AND last_run_at IS NOT NULL AND json_extract(schedule, '$.type') = 'once') ORDER BY enabled DESC, next_run_at").map(toTask)
+    return this.db.all("SELECT * FROM tasks WHERE assignment_state='waiting' OR NOT (enabled = 0 AND last_run_at IS NOT NULL AND json_extract(schedule, '$.type') = 'once') ORDER BY enabled DESC, next_run_at").map(toTask)
   }
 
   /** One task by id, or none: a lookup, not a parse of every task there ever was. */
@@ -726,41 +735,64 @@ export class Tasks {
     return toTask(r)
   }
 
-  create(input: { agentId: string; title: string; instructions: string; schedule: Schedule; reminder?: boolean; watch?: WatchState; createdBy?: Task['createdBy']; enabled?: boolean; tainted?: boolean; incognito?: boolean; bank?: number; question?: string; cap?: string[] | null; mandate?: ProactiveMandate | null; own?: boolean; conversationId?: string | null }): Task {
+  create(input: { agentId: string; title: string; instructions: string; schedule: Schedule; reminder?: boolean; watch?: WatchState; createdBy?: Task['createdBy']; enabled?: boolean; tainted?: boolean; incognito?: boolean; bank?: number; question?: string; cap?: string[] | null; mandate?: ProactiveMandate | null; own?: boolean; conversationId?: string | null; originConversationId?: string | null; notifyOnCompletion?: boolean; assignment?: boolean }): Task {
     const next = nextRun(input.schedule)
     if (!next) throw new UserError(say('basics.noEntendiCuandoEjecutarLa'))
     const ts = now()
     const taskId = id('tsk')
     const createdBy = input.createdBy ?? 'user'
-    this.db.insert('tasks', {
-      id: taskId,
-      agent_id: input.agentId,
-      title: input.title.slice(0, 140),
-      instructions: input.instructions,
-      schedule: JSON.stringify(input.schedule),
-      next_run_at: next.toISOString(),
-      enabled: (input.enabled ?? createdBy !== 'suggested') ? 1 : 0,
-      created_by: createdBy,
-      reminder: input.reminder === true ? 1 : 0,
-      tainted: input.tainted ? 1 : 0,
-      incognito: input.incognito ? 1 : 0,
-      bank: Math.max(0, Math.min(2, Math.trunc(Number(input.bank) || 0))),
-      question: input.question?.slice(0, 120),
-      cap: input.cap ? JSON.stringify(input.cap) : null,
-      mandate: input.mandate ? JSON.stringify(input.mandate) : undefined,
-      own: input.own ? 1 : 0,
-      watch: input.watch ? JSON.stringify(input.watch) : undefined,
-      // Where it runs: a follow-up of a chat runs in that chat (tools/core.ts task_schedule); otherwise its own.
-      conversation_id: input.conversationId ?? undefined,
-      created_at: ts,
-      updated_at: ts,
+    const supplied = input.conversationId ? this.db.get('SELECT id, kind, agent_id, bank, tainted, incognito FROM conversations WHERE id = ?', input.conversationId) : undefined
+    const originId = input.originConversationId ?? (supplied?.kind === 'chat' ? input.conversationId : null)
+    const origin = originId ? this.db.get('SELECT id, tainted, bank, incognito FROM conversations WHERE id = ? AND agent_id = ?', originId, input.agentId) : undefined
+    const notify = input.notifyOnCompletion ?? !!origin
+    this.db.tx(() => {
+      const destination = supplied?.kind === 'task' && supplied.agent_id === input.agentId && !this.db.get('SELECT 1 FROM tasks WHERE conversation_id = ?', supplied.id) ? supplied : undefined
+      this.db.insert('tasks', {
+        id: taskId,
+        agent_id: input.agentId,
+        title: input.title.slice(0, 140),
+        instructions: input.instructions,
+        schedule: JSON.stringify(input.schedule),
+        next_run_at: next.toISOString(),
+        enabled: (input.enabled ?? createdBy !== 'suggested') ? 1 : 0,
+        created_by: createdBy,
+        reminder: input.reminder === true ? 1 : 0,
+        tainted: input.tainted || origin?.tainted || destination?.tainted ? 1 : 0,
+        incognito: input.incognito || origin?.incognito || destination?.incognito ? 1 : 0,
+        bank: Math.min(2, Math.max(0, Math.trunc(Number(input.bank) || 0), Number(origin?.bank ?? 0), Number(destination?.bank ?? 0))),
+        question: input.question?.slice(0, 120),
+        cap: input.cap ? JSON.stringify(input.cap) : null,
+        mandate: input.mandate ? JSON.stringify(input.mandate) : undefined,
+        own: input.own ? 1 : 0,
+        watch: input.watch ? JSON.stringify(input.watch) : undefined,
+        conversation_id: destination?.id ?? null,
+        origin_conversation_id: origin?.id ?? null,
+        notify_on_completion: notify ? 1 : 0,
+        assignment_state: input.assignment ? 'pending' : null,
+        created_at: ts,
+        updated_at: ts,
+      })
+      if (createdBy !== 'suggested' || input.enabled) this.executionConversation(taskId)
     })
     bus.publish({ type: 'task.updated' })
     return this.get(taskId)
   }
 
+  /** Bind the room before a model or device can act. A retried launch reads the same binding. */
+  executionConversation(taskId: string): string {
+    return this.db.tx(() => {
+      const task = this.get(taskId)
+      const current = task.conversationId ? this.db.get('SELECT kind, agent_id, incognito FROM conversations WHERE id = ?', task.conversationId) : undefined
+      if (current?.kind === 'task' && current.agent_id === task.agentId && !!current.incognito === task.incognito) return task.conversationId!
+      const room = createConversation(this.db, task.agentId, 'task', task.title, task.incognito, { bank: task.bank, tainted: task.tainted })
+      this.db.update('tasks', task.id, { conversation_id: room.id })
+      return room.id
+    })
+  }
+
   update(taskId: string, patch: { title?: string; instructions?: string; schedule?: Schedule; enabled?: boolean; reminder?: boolean }) {
     const task = this.get(taskId)
+    if (task.assignmentState && (patch.schedule || (patch.enabled && task.lastRunAt))) throw new UserError('Un encargo inmediato se ejecuta una sola vez.')
     const schedule = patch.schedule ?? task.schedule
     const next = patch.schedule || (patch.enabled && (!task.enabled || !task.nextRunAt)) ? nextRun(schedule) : undefined
     // A new schedule that never runs would leave the task on but silent.
@@ -770,16 +802,19 @@ export class Tasks {
       !!patch.schedule &&
       ((patch.schedule.type === 'watch' && (task.schedule.type !== 'watch' || patch.schedule.command !== task.schedule.command)) ||
         (patch.schedule.type !== 'watch' && task.schedule.type === 'watch'))
-    this.db.update('tasks', taskId, {
-      reminder: patch.reminder === undefined ? undefined : patch.reminder ? 1 : 0,
-      title: patch.title,
-      instructions: patch.instructions,
-      schedule: patch.schedule ? JSON.stringify(patch.schedule) : undefined,
-      watch: watchChanged ? null : undefined,
-      next_run_at: next === undefined ? undefined : (next?.toISOString() ?? null),
-      enabled: patch.enabled === undefined ? undefined : patch.enabled ? 1 : 0,
-      created_by: patch.enabled && task.createdBy === 'suggested' ? 'user' : undefined,
-      updated_at: now(),
+    this.db.tx(() => {
+      this.db.update('tasks', taskId, {
+        reminder: patch.reminder === undefined ? undefined : patch.reminder ? 1 : 0,
+        title: patch.title,
+        instructions: patch.instructions,
+        schedule: patch.schedule ? JSON.stringify(patch.schedule) : undefined,
+        watch: watchChanged ? null : undefined,
+        next_run_at: next === undefined ? undefined : (next?.toISOString() ?? null),
+        enabled: patch.enabled === undefined ? undefined : patch.enabled ? 1 : 0,
+        created_by: patch.enabled && task.createdBy === 'suggested' ? 'user' : undefined,
+        updated_at: now(),
+      })
+      if (patch.enabled) this.executionConversation(taskId)
     })
     bus.publish({ type: 'task.updated' })
     return this.get(taskId)
@@ -813,9 +848,11 @@ export class Tasks {
     this.db.update('tasks', taskId, {
       last_run_at: now(),
       last_result: result.slice(0, 2000),
+      assignment_state: task.assignmentState === 'pending' ? 'ended' : undefined,
       next_run_at: on ? (next?.toISOString() ?? null) : null,
       enabled: on && next ? 1 : 0,
-      conversation_id: conversationId,
+      // A legacy continuation finishing in its original chat cannot reattach a migrated task there.
+      conversation_id: this.db.get("SELECT 1 FROM conversations WHERE id = ? AND kind = 'task' AND agent_id = ?", conversationId, task.agentId) ? conversationId : undefined,
       updated_at: now(),
     })
     // What the run read of her bank data, its result (and its next runs) carry too (services/bank-context.ts).

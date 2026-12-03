@@ -295,7 +295,7 @@ export class BranchRouter {
           otherScore: Math.max(0, ...metrics.filter(r => r.branch.id !== active.id && r.branch.id !== target).map(r => r.semantic)),
           bestScore: Math.max(0, ...metrics.map(r => r.semantic)), named: named.length === 1 && named[0]!.id === target,
           explicit: refocused, modelConfirms,
-          supportedLead: modelConfirms && !fork && earlier.some(row => row.hint === target && this.leadSupport(target, row.content)),
+          supportedLead: modelConfirms && !fork && earlier.some(row => row.hint === target && this.supportsTopic(target, row.content)),
         })
         if (!verdict.confirmed) {
           branches.setActiveBranch(active.id)
@@ -439,7 +439,7 @@ export class BranchRouter {
   }
 
   /** Whether an earlier turn's words stand on their own for that branch: its title, its topic and its recent words. */
-  private leadSupport(branchId: string, words: string): boolean {
+  supportsTopic(branchId: string, words: string): boolean {
     const branch = this.app.branches.getBranch(branchId)
     if (!branch) return false
     const hay = new Set(terms(`${branch.title} ${branch.topicSummary} ${branch.entities.join(' ')} ${this.recentBranchText(branchId)}`))
@@ -448,7 +448,7 @@ export class BranchRouter {
     return matched >= 2 && matched / own.length >= 0.35
   }
 
-  private hasPendingInteraction(conversationId: string): boolean {
+  hasPendingInteraction(conversationId: string): boolean {
     if (this.app.bridge.control?.(conversationId)) return true
     if (codeWaiting(conversationId)) return true
     if (this.app.db.get("SELECT 1 FROM asks WHERE conversation_id = ? AND status = 'open' LIMIT 1", conversationId)) return true

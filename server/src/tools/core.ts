@@ -462,8 +462,8 @@ export function readBack(schedule: Schedule, title: string, reminder: boolean, _
     const at = new Date(schedule.at)
     when = `El ${at.toLocaleString(language().locale, { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}`
   }
-  // A one-off follow-up of her chat is done in that chat: how it went is its answer there, whatever happened.
-  if (!reminder && here && schedule.type === 'once') return `${when} hago «${title}» y te cuento aquí cómo quedó.`
+  // A follow-up has its own conversation; the notice opens its result.
+  if (!reminder && here && schedule.type === 'once') return `${when} hago «${title}» y te aviso cuando tengas el resultado en Tareas.`
   return reminder ? `${when} te recuerdo «${title}».` : `${when} hago «${title}»; solo te escribo si algo cambia de verdad.`
 }
 
@@ -500,7 +500,7 @@ const taskSchedule = defineTool<{ title: string; instructions: string; when?: st
       days: { type: 'array', items: { type: 'integer', minimum: 1, maximum: 7 }, description: 'Con daily_at: días ISO (1 = lunes … 7 = domingo); vacío = todos' },
       watch: str('Para hacerlo cuando algo cambie en vez de a una hora (llega correo de alguien, cambia una página): comando de terminal que solo mira e imprime una línea por cosa, con su id o fecha, siempre igual mientras nada cambie. Faro lo ejecuta cada every_minutes (10 por defecto) sin gastar modelo, y te despierta con las líneas nuevas'),
       agent: str('Otro agente que debe hacerlo'),
-      en_esta_conversacion: bool('Hacerlo aquí, con lo hablado, y contestar aquí (por defecto: sí si es una vez)'),
+      en_esta_conversacion: bool('Dejar el resultado en la conversación de la tarea y avisar al terminar (por defecto: sí si es una vez en su chat)'),
     },
     ['title', 'instructions'],
   ),
@@ -571,8 +571,7 @@ const taskSchedule = defineTool<{ title: string; instructions: string; when?: st
     const human = ctx.humanMessageId && !ctx.tainted && !ctx.background && !ctx.pass && !ctx.task && !ctx.incognito && ctx.depth === 0 && !ctx.app.conversations.get(ctx.conversationId).tainted
       ? currentHumanInstruction(ctx)
       : undefined
-    // A one-off follow-up of her chat runs in that chat unless told otherwise: its result lands where it was promised,
-    // and the chat she talks to knows it was done (a routine that repeats would fill the chat: its own conversation).
+    // Keep the original parameter and receipt key for retries from older clients. It now requests a completion notice.
     const inChat = ctx.depth === 0 && conversationKind(ctx) === 'chat'
     const here = (a.en_esta_conversacion ?? (schedule.type === 'once' && inChat)) === true && !other && !ctx.task && !fromIncognito(ctx)
     // Keep only a content hash and task ID on the owning message. A rename during retry does not create another
@@ -582,7 +581,7 @@ const taskSchedule = defineTool<{ title: string; instructions: string; when?: st
     if (human && receipts[receiptKey]) {
       const existing = ctx.app.tasks.list(target.id).find((t) => t.id === receipts[receiptKey])
       if (!existing) throw new ToolError('Ese aviso de esta misma petición ya fue retirado. No lo volví a crear; una petición nueva puede programarlo otra vez.')
-      const state = existing.lastRunAt ? 'Ya se ejecutó.' : !existing.enabled ? 'Sigue pausado. No lo reactivé y no se ejecutará mientras esté pausado.' : readBack(existing.schedule, existing.title, willNotify(existing), ctx.app.db)
+      const state = existing.lastRunAt ? 'Ya se ejecutó.' : !existing.enabled ? 'Sigue pausado. No lo reactivé y no se ejecutará mientras esté pausado.' : readBack(existing.schedule, existing.title, willNotify(existing), ctx.app.db, existing.notifyOnCompletion)
       return { content: `Esta misma petición ya programó «${existing.title}», id ${existing.id}. No creé otro aviso ni sustituí ninguno. ${state}` }
     }
     // One autonomous follow-up per thing and moment. Human requests are deduplicated by their own receipt,
@@ -598,9 +597,9 @@ const taskSchedule = defineTool<{ title: string; instructions: string; when?: st
     const own = !((ctx.depth === 0 && !ctx.background && !ctx.pass && !ctx.task && !ctx.alone && inChat) || (!!ctx.task && !delegatedUnattended(ctx)))
     // By default a routine speaks only when something really changed; a reminder she asked for does ring.
     const instructions = a.instructions.includes(MATERIAL_CHANGE) ? a.instructions : `${a.instructions.trimEnd()}\n\n${MATERIAL_CHANGE}`
-    // A follow-up of its own work in her chat runs in that chat, with its history, and answers her there.
+    // Origin is a reference only. Instructions carry the context the task needs.
     const task = ctx.app.db.tx(() => {
-      const task = ctx.app.tasks.create({ agentId: target.id, title: a.title, instructions, schedule, reminder, ...(seen ? { watch: { seen } } : {}), createdBy: human ? 'user' : 'agent', own, tainted: ctx.tainted, incognito: fromIncognito(ctx), bank: bankCarried(ctx.app.db, ctx.conversationId), cap, ...(here ? { conversationId: ctx.conversationId } : {}) })
+      const task = ctx.app.tasks.create({ agentId: target.id, title: a.title, instructions, schedule, reminder, ...(seen ? { watch: { seen } } : {}), createdBy: human ? 'user' : 'agent', own, tainted: ctx.tainted, incognito: fromIncognito(ctx), bank: bankCarried(ctx.app.db, ctx.conversationId), cap, ...(!other && inChat && !fromIncognito(ctx) ? { originConversationId: ctx.conversationId } : {}), notifyOnCompletion: here })
       if (human) {
         const current = currentHumanInstruction(ctx)
         ctx.app.conversations.updateMessage(human.id, { meta: { ...current.meta, taskScheduleReceipts: { ...receipts, [receiptKey]: task.id } } })

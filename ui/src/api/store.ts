@@ -853,8 +853,9 @@ export interface BranchSendOptions {
 export interface RoutedSendResult {
   ok: boolean
   conversationId: string
-  branch?: { id: string; title: string }
-  decision?: { action: 'stay' | 'switch' | 'fork' | 'bridge'; branchId: string; title?: string }
+  branch?: { id: string; title: string } | null
+  task?: { id: string; conversationId: string; title: string }
+  decision?: { action: 'stay' | 'switch' | 'fork' | 'bridge'; branchId: string; title?: string; reason?: string }
 }
 
 /**
@@ -964,7 +965,9 @@ export async function sendRoutedMessage(
     }
     releaseUnsent(currentConversationId, payload.text, requestId)
     unsent.delete(localId)
-    return { ok: true, conversationId: targetId, branch: r?.branch, decision: r?.decision }
+    const task = r?.task
+    const taskReceipt = task?.conversationId === targetId && typeof task.id === 'string' && typeof task.title === 'string' ? { task } : {}
+    return { ok: true, conversationId: targetId, branch: r?.branch, decision: r?.decision, ...taskReceipt }
   } catch (e) {
     if (client !== sender) return { ok: false, conversationId: currentConversationId }
     const status = (e as { status?: number } | null)?.status

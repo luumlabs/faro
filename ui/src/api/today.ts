@@ -7,6 +7,7 @@ export interface AgendaItem {
   kind: 'event' | 'reminder' | 'task'
   title: string
   at: string | null
+  target?: { kind: 'conversation'; agentId: string; conversationId: string }
   allDay?: true
   overdue?: true
   where?: string

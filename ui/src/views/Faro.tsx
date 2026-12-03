@@ -119,6 +119,7 @@ export function Faro({ selected = true, reconnecting = false }: { selected?: boo
   const [focused, setFocused] = useState(remembered?.focused === true)
   const [problem, setProblem] = useState('')
   const [sheet, setSheet] = useState(false)
+  const [taskReceipt, setTaskReceipt] = useState<{ agent: string; conversationId: string; title: string; created: boolean } | null>(null)
   // A login she began to give while talking: its private form in the thread (a site and an address are kept here to
   // write them again, never the secret; and, while it is open, her message as she wrote it, for «Enviar tal cual»).
   const [login, setLogin] = useState<Login | null>(null)
@@ -355,6 +356,7 @@ export function Faro({ selected = true, reconnecting = false }: { selected?: boo
   // A private form belongs to the conversation it was opened in; so do the cards she picked (never kept).
   useEffect(() => {
     setLogin(null)
+    setTaskReceipt(null)
     clearPicks()
   }, [id])
 
@@ -367,7 +369,16 @@ export function Faro({ selected = true, reconnecting = false }: { selected?: boo
     const viewAtSend = attempt.current
     const routed = await sendRoutedMessage(origin, payload, route, retryOf)
     if (routed.ok && routed.conversationId !== origin) {
-      if (spoken) spokenTo.add(routed.conversationId)
+      if (spoken) {
+        spokenTo.delete(origin)
+        spokenTo.add(routed.conversationId)
+      }
+      if (routed.task) {
+        if (shownId.current === origin && !focused && attempt.current === viewAtSend && agentRef.current) {
+          setTaskReceipt({ agent: agentRef.current.id, conversationId: routed.conversationId, title: routed.task.title, created: routed.decision?.reason === 'task-assignment' })
+        }
+        return true
+      }
       if (shownId.current === origin && !focused && attempt.current === viewAtSend) {
         const curAgent = agentRef.current
         const next: Conversation = {
@@ -396,6 +407,7 @@ export function Faro({ selected = true, reconnecting = false }: { selected?: boo
   const post = useCallback(
     async (payload: Outgoing, spoken: boolean) => {
       if (!id) return false
+      setTaskReceipt(null)
       // What she says next ends the offer under a whole login the Cofre took: that message is no longer her last one.
       if (loginNow.current?.saved) setLogin(null)
       // A page or an app waits for a verification code and this can be nothing but one: it goes straight there, never
@@ -663,7 +675,7 @@ export function Faro({ selected = true, reconnecting = false }: { selected?: boo
                 in front (ui/TopSlots.tsx): the thread starts right under it. */}
             <TopSlot where="context" shown={selected}>
               {/* Back to the whole trunk, before the branch's name: a word on a wide bar, the arrow alone on the phone. */}
-              {focused && treeChat && (
+              {focused && (treeChat || (agent?.role === 'main' && conversation?.kind === 'task' && !conversation.incognito)) && (
                 <button className="trunk-return" type="button" aria-label={t('chat.volverTronco')} title={t('chat.volverTronco')} onClick={() => agent && void open(agent.id, undefined, false)}>
                   <Icon name="back" size={16} />
                   <span className="trunk-return-words">{t('chat.volverTronco')}</span>
@@ -755,6 +767,11 @@ export function Faro({ selected = true, reconnecting = false }: { selected?: boo
               )}
             </div>
 
+            {unified && taskReceipt && <div className="task-receipt" role="status">
+              <button type="button" className="link" onClick={() => void open(taskReceipt.agent, taskReceipt.conversationId)}>
+                {t(taskReceipt.created ? 'chat.abrirTareaCreada' : 'chat.seguimientoEnTarea', { title: taskReceipt.title })}
+              </button>
+            </div>}
             <Composer ref={composer} viewKey={scopeId} legacyTrunkId={unified ? (trunk.page?.trunkId ?? (trunk.legacy ? id : undefined)) : undefined} conversationId={loaded ? id : undefined} incognito={!!conversation?.incognito} agentName={agent?.name ?? 'Faro'} running={!!working} locked={locked} onSend={post} onStop={stop} tray={<><Needs scroller={scroller} /><Tray /></>} />
 
             {sheet && agent && (

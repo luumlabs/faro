@@ -452,7 +452,24 @@ test('habilidades: «Borrar todo» empties them, and every table of faro.db is e
   learn(app, agent, [{ action: 'create', name: 'borrar-esta', content: skillMd('borrar-esta', 'Cuando toque borrar.') }])
   deleteAsShe(app, app.skills.store.live(agent.id, 'borrar-esta')!)
   for (const key of ['skills.curator.lastRunAt', 'skills.curator.lastRun', 'skills.curator.consolidated', 'skills.curator.pending']) app.db.setSetting(key, 'x')
+  const { acceptAssignment } = await import('../src/services/task-followup.ts')
+  const { snapshotSync, listBackups } = await import('../src/services/backups.ts')
+  const origin = app.branches.ensureTrunk(agent.id)
+  const requestId = 'synthetic-unacknowledged-send'
+  const text = 'Prepara en segundo plano un inventario de pigmentos bermellón.'
+  const assignment = acceptAssignment(app, agent.id, origin, text, requestId)!
+  assert.ok(assignment?.reference.conversationId)
+  app.tasks.create({ agentId: agent.id, title: 'Privado', instructions: 'private synthetic assignment', incognito: true, schedule: { type: 'interval', minutes: 60 } })
+  assert.ok(!JSON.stringify(exportData(app.db)).includes('private synthetic assignment'))
+  assert.equal(count(app, 'task_assignment_receipts'), 1)
+  assert.ok(snapshotSync(app.db.raw, app.options.dataDir, 'antes-de-borrar'))
+  assert.ok(listBackups(app.options.dataDir).length)
   await eraseAll(app, {})
+  assert.equal(count(app, 'task_assignment_receipts'), 0)
+  assert.equal(count(app, 'tasks'), 0)
+  assert.ok(!app.db.get('SELECT 1 FROM messages WHERE id=?', assignment.messageId))
+  assert.deepEqual(listBackups(app.options.dataDir), [])
+  assert.deepEqual(app.db.all('PRAGMA foreign_key_check'), [])
   for (const table of ['skills', 'skill_files', 'skill_events', 'skill_tombstones']) assert.equal(count(app, table), 0, table)
   for (const key of ['skills.curator.lastRunAt', 'skills.curator.lastRun', 'skills.curator.consolidated', 'skills.curator.pending']) assert.equal(app.db.setting(key, null), null, key)
 

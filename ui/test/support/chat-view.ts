@@ -9,3 +9,4 @@ export { attachClient, detachClient, getState, setState, useStore } from '../../
 export { ApiError } from '../../src/api/client.ts'
 export { upsertAsk } from '../../src/api/asks.ts'
 export { flushDrafts, readDraft } from '../../src/api/drafts.ts'
+export { TopSlotsContext } from '../../src/ui/TopSlots.tsx'

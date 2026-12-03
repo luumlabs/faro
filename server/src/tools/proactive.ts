@@ -42,13 +42,7 @@ export function herRoutine(ctx: Pick<ToolContext, 'app' | 'conversationId'> & Pa
   if (ctx.alone && ctx.alone !== 'routine') return false
   if (originOf(ctx) !== 'task') return false
   type Row = { created_by: 'user' | 'agent' | 'suggested'; mandate: string | null; own: number }
-  let task = db.get<Row>('SELECT created_by, mandate, own FROM tasks WHERE conversation_id = ? ORDER BY updated_at DESC LIMIT 1', ctx.conversationId)
-  if (!task) {
-    // Its first run: the task learns its conversation when the run ends; the run's input names it.
-    const m = db.get<{ content: string }>("SELECT content FROM messages WHERE conversation_id = ? AND role = 'user' AND content LIKE '[Tarea programada «%' ORDER BY seq DESC LIMIT 1", ctx.conversationId)
-    const title = m ? /^\[Tarea programada «(.+?)»\]/.exec(m.content)?.[1] : undefined
-    if (title) task = db.get<Row>('SELECT created_by, mandate, own FROM tasks WHERE title = ? ORDER BY updated_at DESC LIMIT 1', title)
-  }
+  const task = db.get<Row>('SELECT created_by, mandate, own FROM tasks WHERE conversation_id = ? ORDER BY updated_at DESC LIMIT 1', ctx.conversationId)
   return !!task && isHers({ createdBy: task.created_by, mandate: task.mandate, own: !!task.own })
 }
 
@@ -135,7 +129,7 @@ export const askPerson = defineTool<AskArgs>({
     let chat: string
     try {
       const here = app.conversations.get(ctx.conversationId)
-      chat = here.kind === 'chat' ? here.id : app.conversations.current(ctx.agent.id).id
+      chat = here.kind === 'chat' || here.kind === 'task' ? here.id : app.conversations.current(ctx.agent.id).id
     } catch {
       chat = app.conversations.current(ctx.agent.id).id
     }

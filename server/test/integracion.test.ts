@@ -199,7 +199,7 @@ test('pause: a routine going on after its earlier rounds acted, paused before it
   const { app, agent, cleanup } = setup('fake-qa-hang')
   const task = app.tasks.create({ agentId: agent.id, title: 'Ordenar correos', instructions: 'Ordena los correos', schedule: { type: 'daily', time: '08:00' } })
   app.db.run('UPDATE tasks SET next_run_at = ? WHERE id = ?', new Date(Date.now() - 60_000).toISOString(), task.id)
-  const c = app.conversations.create(agent.id, 'task', task.title)
+  const c = app.conversations.get(task.conversationId!)
   // Its conversation is busy when it is to go on (a turn ahead of it in the queue).
   app.runtime.send(c.id, { text: 'Algo antes', source: 'mac' })
   const going = app.runtime.runTask(app.tasks.get(task.id), undefined, { conversationId: c.id, input: { text: 'Sigue donde lo dejaste', source: 'continue', hidden: true }, opts: { depth: 0, round: 1, actedBefore: true } })

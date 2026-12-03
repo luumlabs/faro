@@ -1210,6 +1210,51 @@ export const MIGRATIONS: string[] = [
   // Find a routed send after a reconnect or restart before deciding its topic again.
   `CREATE INDEX IF NOT EXISTS messages_user_request ON messages(json_extract(meta, '$.requestId'))
    WHERE role='user' AND meta IS NOT NULL AND json_valid(meta) AND json_extract(meta, '$.requestId') IS NOT NULL;`,
+  // Keep old transcripts and the origin of the request. Future runs get a dedicated room.
+  `
+  ALTER TABLE tasks ADD COLUMN origin_conversation_id TEXT REFERENCES conversations(id) ON DELETE SET NULL;
+  ALTER TABLE tasks ADD COLUMN notify_on_completion INTEGER NOT NULL DEFAULT 0;
+  UPDATE tasks SET origin_conversation_id = conversation_id, notify_on_completion = 1,
+    bank = MAX(bank, (SELECT bank FROM conversations WHERE id = tasks.conversation_id)),
+    tainted = MAX(tainted, (SELECT tainted FROM conversations WHERE id = tasks.conversation_id)),
+    incognito = MAX(incognito, (SELECT incognito FROM conversations WHERE id = tasks.conversation_id))
+    WHERE EXISTS (SELECT 1 FROM conversations WHERE id = tasks.conversation_id AND kind = 'chat' AND agent_id = tasks.agent_id);
+  -- A first run of the old version did not bind the room until completion.
+  -- Recover its durable owner before allocating anything, including a watch awaiting retry.
+  UPDATE tasks SET conversation_id = COALESCE(
+    (SELECT c.id FROM run_queue q JOIN conversations c ON c.id = q.conversation_id
+     WHERE q.routine_id = tasks.id AND q.kind = 'scheduled' AND c.kind = 'task' AND c.agent_id = tasks.agent_id
+     ORDER BY q.created_at DESC LIMIT 1),
+    (SELECT c.id FROM conversations c WHERE c.id = json_extract(CASE WHEN json_valid(tasks.watch) THEN tasks.watch END, '$.goOn.conversationId')
+     AND c.kind = 'task' AND c.agent_id = tasks.agent_id))
+    WHERE conversation_id IS NULL;
+  -- Older versions could create an ordinary room for an incognito run. Protect its historical messages.
+  UPDATE conversations SET incognito = 1 WHERE kind = 'task' AND incognito = 0 AND EXISTS (
+    SELECT 1 FROM tasks t WHERE t.conversation_id = conversations.id AND t.agent_id = conversations.agent_id AND t.incognito = 1);
+  CREATE TEMP TABLE routine_rooms AS
+    SELECT id AS task_id, 'cnv_' || lower(hex(randomblob(12))) AS room FROM tasks
+    WHERE enabled = 1 AND (origin_conversation_id IS NOT NULL OR NOT EXISTS (
+      SELECT 1 FROM conversations c WHERE c.id = tasks.conversation_id AND c.kind = 'task' AND c.agent_id = tasks.agent_id AND c.incognito = tasks.incognito));
+  INSERT INTO conversations (id, agent_id, kind, title, incognito, tainted, bank, created_at, updated_at)
+    SELECT r.room, t.agent_id, 'task', t.title, t.incognito, t.tainted, t.bank, t.created_at, t.updated_at
+    FROM routine_rooms r JOIN tasks t ON t.id = r.task_id;
+  UPDATE tasks SET conversation_id = (SELECT room FROM routine_rooms WHERE task_id = tasks.id)
+    WHERE id IN (SELECT task_id FROM routine_rooms);
+  DROP TABLE routine_rooms;
+  CREATE INDEX IF NOT EXISTS tasks_conversation_agent ON tasks(conversation_id, agent_id);
+  CREATE INDEX IF NOT EXISTS messages_pending_task_input ON messages(conversation_id, seq)
+    WHERE source = 'task-followup' AND json_valid(meta) AND json_extract(meta, '$.queued') = 1;
+  `,
+  // An explicit one-off assignment keeps its real output in its own room. A topic indexes that output by id.
+  `ALTER TABLE tasks ADD COLUMN assignment_state TEXT;
+   ALTER TABLE tasks ADD COLUMN result_branch_id TEXT REFERENCES conversations(id) ON DELETE SET NULL;
+   ALTER TABLE tasks ADD COLUMN result_message_id TEXT REFERENCES messages(id) ON DELETE SET NULL;
+   CREATE INDEX tasks_result_branch ON tasks(result_branch_id, result_message_id) WHERE result_branch_id IS NOT NULL;`,
+  // A device retry cannot recreate an assignment whose original instruction she deliberately erased.
+  `CREATE TABLE task_assignment_receipts (
+     agent_id TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE, key_digest TEXT NOT NULL,
+     message_id TEXT REFERENCES messages(id) ON DELETE SET NULL, PRIMARY KEY(agent_id, key_digest)
+   ) WITHOUT ROWID;`,
 ]
 
 /**

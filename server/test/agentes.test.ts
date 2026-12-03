@@ -609,7 +609,7 @@ async function delegatedThenCut(kind: 'scheduled' | 'person', opts = '{"depth":0
   const past = (ms: number) => new Date(Date.now() - ms).toISOString()
   const routine = app.tasks.create({ agentId: faro.id, title: 'Informe diario', instructions: 'Manda el informe', schedule: { type: 'daily', time: '08:00' } })
   app.db.run('UPDATE tasks SET next_run_at = ?', past(60_000))
-  const c = app.conversations.create(faro.id, kind === 'scheduled' ? 'task' : 'chat', routine.title)
+  const c = kind === 'scheduled' ? app.conversations.get(routine.conversationId!) : app.conversations.create(faro.id, 'chat', routine.title)
   if (kind === 'person') app.conversations.add(c.id, { role: 'user', content: 'Manda el informe a Ana', source: 'mac' })
   app.db.insert('run_queue', { id: 'rq_d', conversation_id: c.id, kind, routine_id: kind === 'scheduled' ? routine.id : null, input: JSON.stringify({ text: kind === 'scheduled' ? 'x' : 'Manda el informe a Ana', source: kind === 'scheduled' ? 'heartbeat' : 'mac' }), opts, state: 'running', started_at: past(5000), created_at: past(5000) })
   // The delegation: made from that conversation after the run began; the worker sent the mail and the task is done.
@@ -630,6 +630,7 @@ test('restart: a routine cut after a delegated worker acted is reported as uncer
   assert.ok(Date.parse(t.nextRunAt!) > Date.now(), 'its next run moved on: it does not run again from the start')
   assert.match(t.lastResult!, /Se interrumpió/)
   assert.equal(app.conversations.messages(c.id).at(-1)!.source, 'interrupted')
+  assert.equal(app.db.get('SELECT COUNT(*) AS n FROM agent_tasks WHERE origin_conversation_id = ?', c.id)!.n, 1, 'the completed delegated effect was not requested twice')
   await cleanup()
 })
 

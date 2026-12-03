@@ -106,7 +106,7 @@ export function firstSentence(text: string, max = 120): string {
 const fitForNotice = (sentence: string) => !detectSecret(sentence) && !herCodeIn(sentence) && !sensitiveCategory(sentence)
 
 /**
- * A follow-up Faro did later in her chat («a las 20:16 lo subo») is done: she was not waiting at the screen, so she
+ * A follow-up Faro promised («a las 20:16 lo subo») is done: she was not waiting at the screen, so she
  * hears it wherever she is, with what it answered there. One notice: none if the agent rang for it itself, and not
  * yet while the work waits on her (its card or its window has its own).
  */
@@ -274,7 +274,7 @@ export function upcomingNotices(app: App, from = new Date(), days = 7, limit = 4
               key: standInKey(task.id, run),
               kind: 'reminder',
               at: iso,
-              title: task.tainted ? say('notices.reminderTitle') : lockScreenText(task.title, 60),
+              title: task.tainted || task.incognito ? say('notices.reminderTitle') : lockScreenText(task.title, 60),
               body: say('notices.reminderBody', { name: agents.get(task.agentId) ?? 'Faro' }),
               target: { kind: 'conversation', agentId: task.agentId, conversationId: task.conversationId },
             },

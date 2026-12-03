@@ -402,7 +402,7 @@ test('a routine the pause cut after it acted, with Faro restarted while still pa
   const { app, faro, cleanup } = setup()
   const task = app.tasks.create({ agentId: faro.id, title: 'Publicar novedades', instructions: 'Publica', schedule: { type: 'daily', time: '08:00' } })
   app.db.run('UPDATE tasks SET next_run_at = ? WHERE id = ?', new Date(Date.now() - 60_000).toISOString(), task.id)
-  const c = app.conversations.create(faro.id, 'task', task.title)
+  const c = app.conversations.get(task.conversationId!)
   app.db.insert('run_queue', { id: 'rq_p', conversation_id: c.id, kind: 'scheduled', routine_id: task.id, input: JSON.stringify({ text: '(Faro estuvo en pausa mientras trabajabas en esto. Sigue exactamente donde lo dejaste.)', source: 'continue', hidden: true }), opts: '{"depth":0,"round":1,"actedBefore":true}', created_at: new Date().toISOString() })
   app.db.setSetting('paused', true)
   script = () => ({ text: 'Publicado lo que faltaba' })

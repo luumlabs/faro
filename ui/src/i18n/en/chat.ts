@@ -763,6 +763,8 @@ export default {
   vivoEscribeAqui: 'Type on the page',
   vivoPagina: 'The page, live',
   vivoVentana: 'Your Mac’s window, live',
+  seguimientoEnTarea: 'Sent to task “{title}”',
+  abrirTareaCreada: 'Open task “{title}”',
   vivoVolverAlChat: 'Back to chat',
   vivoHerramientas: 'On the page',
   vivoAtras: 'Back',

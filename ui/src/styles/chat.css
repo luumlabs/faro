@@ -2432,3 +2432,10 @@ html.kb-landed .composer-wrap {
     display: none;
   }
 }
+
+.task-receipt {
+  align-self: center;
+  max-width: calc(100% - 2 * var(--gutter));
+  font: var(--t-small);
+  overflow-wrap: anywhere;
+}

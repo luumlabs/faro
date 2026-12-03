@@ -828,8 +828,8 @@ export function ownWork(app: Pick<App, 'db'> & Partial<Pick<App, 'runningSince' 
   let bank = 0
   const here = bankCarried(app.db, conversationId)
   const away = (level: unknown) => (Number(level) || 0) > here
-  const tasks = app.db.all<{ id: string; title: string; last_run_at: string | null; last_result: string | null; conversation_id: string | null; tainted: number; bank: number }>(
-    'SELECT id, title, last_run_at, last_result, conversation_id, tainted, MAX(bank, COALESCE((SELECT c.bank FROM conversations c WHERE c.id = tasks.conversation_id), 0)) AS bank FROM tasks WHERE agent_id = ? AND incognito = 0 ORDER BY last_run_at DESC',
+  const tasks = app.db.all<{ id: string; title: string; last_run_at: string | null; last_result: string | null; conversation_id: string | null; assignment_state: string | null; tainted: number; bank: number }>(
+    'SELECT id, title, last_run_at, last_result, conversation_id, assignment_state, tainted, MAX(bank, COALESCE((SELECT c.bank FROM conversations c WHERE c.id = tasks.conversation_id), 0)) AS bank FROM tasks WHERE agent_id = ? AND incognito = 0 ORDER BY last_run_at DESC',
     agentId,
   )
   const underWay = new Set<string>()
@@ -841,6 +841,10 @@ export function ownWork(app: Pick<App, 'db'> & Partial<Pick<App, 'runningSince' 
     // This very turn is that routine: a follow-up running in her chat.
     if (where?.working && where.conversationId === conversationId) continue
     const inThisChat = !!where && !where.working && where.conversationId === conversationId
+    if (t.assignment_state) {
+      lines.push(`- Encargo en marcha en Tareas (${t.id}).`)
+      continue
+    }
     const title = away(t.bank) ? `(${BANK_NOT_HERE})` : `«${clip(t.title, 100)}»`
     lines.push(inThisChat ? `- Va aquí mismo, en cuanto acabe este turno: ${title} (${t.id})` : `- En marcha${began === undefined ? '' : ` desde las ${hour(began)}`}: ${title} (${t.id})`)
     if (away(t.bank)) continue
@@ -848,6 +852,12 @@ export function ownWork(app: Pick<App, 'db'> & Partial<Pick<App, 'runningSince' 
     bank = Math.max(bank, t.bank)
   }
   for (const t of tasks.filter((t) => t.last_run_at && t.last_run_at > since && t.conversation_id !== conversationId && !underWay.has(t.id)).slice(0, 5)) {
+    // A task archive is a live reference. Copying its output into another chat's persisted context
+    // would bypass a later deletion, redaction or change of privacy in the original room.
+    if (t.assignment_state) {
+      lines.push(`- Encargo ${t.id}: consulta su estado en Tareas.`)
+      continue
+    }
     if (away(t.bank)) {
       lines.push(`- ${when(t.last_run_at!)}: rutina ${t.id} (${BANK_NOT_HERE})`)
       continue
@@ -1281,12 +1291,7 @@ type OWED = typeof OWED
 /** Runs the brief now, with what waited all night; its notify_user is kept for the digest. */
 async function runWakeBrief(app: App, task: Task, at: Date): Promise<{ title: string; body: string; tainted?: boolean } | OWED | null> {
   let cutByPause = false
-  let conversationId: string
-  try {
-    conversationId = task.conversationId ? app.conversations.get(task.conversationId).id : app.conversations.create(task.agentId, 'task', task.title).id
-  } catch {
-    conversationId = app.conversations.create(task.agentId, 'task', task.title).id
-  }
+  const conversationId = app.tasks.executionConversation(task.id)
   pushToTomorrow(app, task, at)
   const { notices, asks } = pendingDigest(app.db, at)
   // What the night's checks found, with what it said (they already read those mails: they no longer show as
@@ -1338,7 +1343,7 @@ async function runWakeBrief(app: App, task: Task, at: Date): Promise<{ title: st
         source: 'heartbeat',
         ...(written ? { meta: { written } } : {}),
       },
-      opts: { depth: 0, background: true, tainted: task.tainted, cap: task.cap ?? undefined, alone: 'brief' },
+      opts: { depth: 0, background: true, tainted: task.tainted, cap: task.cap ?? undefined, incognito: task.incognito || undefined, alone: 'brief' },
       skip: () => {
         cutByPause = true
         resolve()

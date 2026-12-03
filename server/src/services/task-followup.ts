@@ -1,0 +1,118 @@
+import { sha256 } from '../util.ts'
+import type { App } from '../app.ts'
+import { safeTopicText, topicWords } from '../memory/branch-evidence.ts'
+import { deriveBranchTitle } from '../memory/branch-router.ts'
+import { normalize } from '../memory/memory.ts'
+
+export interface TaskReference { id: string; title: string; conversationId: string }
+
+// A topic mentioned in a new request is not an instruction to alter a previous task.
+const adjustment = /^(?:(?:por favor|please) )?(?:(?:anade|agrega|incluye|cambia|corrige|quita|sustituye|reemplaza|ajusta|actualiza|add|include|change|correct|remove|replace|update)\b|(?:para|sobre|respecto a|en|for|regarding|in) (?:la tarea|el encargo|the task|the assignment)\b)/
+const authorization = /\b(?:aprueb\w*|aprob\w*|autor[izs]\w*|autoriz\w*|confirm\w*|permit\w*|permiso|approve\w*|allow\w*|consent\w*|adelante|hazlo|dale|ejecuta\w*|envia\w*|publica\w*|transfer\w*|firma\w*|submit\w*|proceed|send|publish|execute|verification|verificacion|codigo|code|clave|password|contrasena|token|paga\w*|pag[ou]|compr[ae]\w*|pay(?:ment)?|purchase|buy|bank|banco|tarjeta|card)\b/
+
+export function taskForAdjustment(app: App, agentId: string, source: string, text: string): TaskReference | undefined {
+  if (text.length > 900) return
+  const words = normalize(text)
+  if (!adjustment.test(words) || authorization.test(words) || !safeTopicText(text)) return
+  if (/\b(?:tema nuevo|otra cosa|nuevo encargo|otra tarea|new topic|new task|separate task)\b/.test(words) || app.branchRouter.hasPendingInteraction(source)) return
+  const ids = [...new Set(text.match(/\btsk_[a-z0-9]+\b/gi) ?? [])]
+  if (ids.length > 1) return
+  const q = new Set(topicWords(words))
+  const candidates = app.db.all<TaskReference & { allowed: number }>(`
+    SELECT t.id, t.title, c.id AS conversationId,
+      (origin.bank=0 AND c.bank=0 AND t.bank=0 AND origin.tainted<=c.tainted) AS allowed FROM tasks t JOIN conversations c ON c.id = t.conversation_id
+    JOIN conversations origin ON origin.id=? AND origin.agent_id=t.agent_id AND origin.kind='chat' AND origin.incognito=0
+    WHERE t.agent_id = ? AND c.agent_id = t.agent_id AND c.kind = 'task' AND c.incognito = 0
+      AND t.enabled = 1 AND t.incognito = 0 AND t.own = 0 AND t.mandate IS NULL
+      AND t.created_by IN ('user','agent') AND t.origin_conversation_id IS NOT NULL
+      AND (? IS NULL OR t.id = ?) ORDER BY t.updated_at DESC LIMIT 101`,
+    source, agentId, ids[0] ?? null, ids[0] ?? null)
+  if (candidates.length > 100) return
+  const matches = ids.length ? candidates : candidates.filter(t => {
+    const title = topicWords(t.title)
+    return title.length >= 2 && title.every(word => q.has(word))
+  })
+  const task = matches.length === 1 ? matches[0] : undefined
+  if (task?.allowed && !app.branchRouter.hasPendingInteraction(task.conversationId)) return { id: task.id, title: task.title, conversationId: task.conversationId }
+}
+
+// The person explicitly asks for a separate, immediate job. Standalone greetings, scheduling,
+// approvals, and text that only describes what a background task is stay in ordinary chat.
+const asTask = /^(?:(?:por favor|please)[, ]+)?(?:(?:crea|créame) una tarea (?:para |de )?|abre una tarea (?:para |de )?|crea un encargo (?:para |de )?|como (?:una )?tarea(?: aparte)?[, :]+|(?:create|start) (?:a |an )?(?:separate |background )?(?:task|assignment) (?:to |for )?|as a (?:separate |background )?task[, :]+)/iu
+const background = /(?:\ben segundo plano\b|\bcomo (?:una )?tarea (?:aparte|independiente)\b|\b(?:in the background|as a (?:separate|background) task)\b)/iu
+const workVerb = /^(?:(?:por favor|please) )?(?:investiga|investigate|research|prepara|prepare|escribe|write|revisa|review|analiza|analyse|analyze|compara|compare|organiza|organize|busca|search|haz|hazme|elabora|redacta|resume|summarize|encargate de|trabaja en|work on|draft|build|make|find)\b/
+// Dates can also describe the subject. On ambiguity the regular chat/scheduler can interpret the
+// date with the person, while starting the work immediately would be irreversible.
+const dated = /\b(?:manana|tarde|noche|amanecer|anochecer|mediodia|medianoche|lunes|martes|miercoles|jueves|viernes|sabado|domingo|enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre|tomorrow|tonight|later|noon|midnight|morning|evening|afternoon|monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|may|june|july|august|september|october|november|december|remind\w*|recuerdame|recorda\w*|recordatorio|programa\w*|schedule[ds]?|periodic\w*|recurrente|semanal\w*|monthly|weekly|daily|hourly)\b/
+const delay = /\b(?:a las?|at) \d|\b(?:todos los|cada|every|dentro de|in (?:a|an|one|two|three|four|five|\d+)|en (?:un[ao]?|dos|tres|cuatro|cinco|\d+))\b.{0,24}\b(?:segundos?|seconds?|minutos?|minutes?|horas?|hours?|dias?|days?|semanas?|weeks?|mes(?:es)?|months?|anos?|years?)\b|\b(?:proxim[oa]|siguiente|next) (?:fin de semana|semana|mes|ano|weekend|week|month|year)\b|\b(?:cuando|when) (?!termines\b|hayas terminado\b|you (?:have )?finish(?:ed)?\b)|\b(?:mas tarde|luego de|despues de|no antes de|not before|after the|once the)\b/
+const spokenTime = /\b(?:on (?:the )?\d{1,2}(?:st|nd|rd|th)|(?:el|para el) \d{1,2}\b|(?:at|a las|a la) (?:half|quarter|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce))\b/
+const clockDate = /\b(?:\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}|\d{1,2}:\d{2}|\d{1,2}\s*(?:am|pm))\b/i
+
+const dependent = /\b(?:lo (?:de antes|anterior|que (?:te dije|hablamos))|(?:que (?:te (?:pedi|dije|mande)|(?:acabamos de |ya )?(?:vimos|hablamos|discutimos)))|(?:anterior(?:es)?|de arriba|mencionad[oa]s?|adjunt[oa]s?|attachment|attached|above|earlier|previous(?:ly)?|we (?:just |already )?(?:discussed|mentioned|reviewed)|i (?:sent|mentioned|asked for))|(?:haz|revisa|investiga) (?:esto|eso|aquello)|(?:work on|research|review|do) (?:this|that|it)(?:\s|$))\b/
+
+// Two operations with a named subject and a concrete deliverable, or a single explicit deliverable
+// with a standalone subject. A request for an explanation or quick opinion is still an ordinary turn.
+const study = /^(?:(?:por favor|please)[, ]+)?(?:investiga|analiza|estudia|compara|revisa|research|investigate|analy[sz]e|study|compare|review)\s+/iu
+const deliver = /\s+(?:y|and|then)\s+(?:(?:despu[eé]s|luego|then)\s+)?(?:prepara|redacta|elabora|escribe|genera|crea|prepare|write|draft|produce|create|build)\s+/iu
+const artifact = /\b(?:comparativa|comparacion|informe|inventario|itinerario|tabla|propuesta|presupuesto|cronograma|catalogo|guia|report|comparison|inventory|itinerary|table|proposal|schedule|catalogue|guide)\b/
+const standaloneArtifact = /^(?:(?:por favor|please)[, ]+)?(?:prepara|redacta|elabora|escribe|prepare|write|draft|produce|create)\s+(?:(?:un|una|el|la|the|a|an)\s+)?(?:comparativa|comparaci[oó]n|informe|inventario|itinerario|tabla|propuesta|cronograma|cat[aá]logo|gu[ií]a|report|comparison|inventory|itinerary|table|proposal|schedule|catalogue|guide)\s+(?:comparando|sobre|de|del|para|of|for|on|about|comparing)\s+/iu
+const relative = /\b(?:lo que|lo anterior|que hablamos|estos dos|estas dos|eso|esto|aquello|aquellos|aquellas|como dijiste|mi ultimo|these two|those two|aforementioned|from earlier|last time|as discussed|the above|them|those|that one|this one)\b/
+const unspecific = new Set('these those named following the and two models modelos options opciones cameras camaras files archivos proyectos projects products productos listed mentioned anteriores mencionados sus opciones ambos ambas them this that uno una unos unas par dos ultimo anterior earlier last de el la las los sobre tus como puedes dijiste hablamos datos data nombres products documents documentos photos images fuentes sources pros cons ventajas desventajas detailed detallado detalles completa completo'.split(' '))
+
+function separateSubject(text: string): string | undefined {
+  const directive = text.trim()
+  if (/^[¿?]|\?\s*$/.test(directive)) return
+  const parts = directive.split(deliver)
+  let subject: string
+  if (parts.length === 2 && study.test(parts[0]!) && artifact.test(normalize(parts[1]!))) subject = parts[0]!.replace(study, '')
+  else if (standaloneArtifact.test(directive)) subject = directive.replace(standaloneArtifact, '')
+  else return
+  const words = normalize(subject)
+  if (relative.test(words)) {
+    // “Compare these two cameras, Fuji X100 and Ricoh GR” names both. “Compare these two cameras” does not.
+    if (!/[,:]/.test(subject) || !/^(?:these two|those two|estos dos|estas dos)\b/.test(words)) return
+    subject = subject.slice(subject.search(/[,:]/) + 1)
+  }
+  if (topicWords(subject).filter(w => !unspecific.has(w)).length < 2 || relative.test(normalize(directive.slice(parts[0]!.length)))) return
+  return subject
+}
+
+export function assignmentTitle(text: string): string | undefined {
+  if (text.length > 4000 || !safeTopicText(text)) return
+  const words = normalize(text)
+  if (authorization.test(words) || dated.test(words) || delay.test(words) || spokenTime.test(words) || clockDate.test(text) || dependent.test(words)) return
+  const prefix = text.match(asTask)
+  const marker = text.match(background)
+  const implied = !prefix && !marker ? separateSubject(text) : undefined
+  if (!prefix && !marker && !implied) return
+  if ((prefix || marker) && relative.test(words) && !separateSubject(text.replace(background, ' '))) return
+  const job = text.slice(prefix?.[0].length ?? 0).replace(background, ' ').replace(/^\s*[,;:–-]+|[,;:.!\s]+$/gu, '').trim()
+  const instruction = normalize(job)
+  if ((!prefix && !workVerb.test(instruction)) || /\b(?:do not|dont|no quiero|no hagas|sin crear (?:una )?tarea)\b/.test(words)) return
+  if (topicWords(job).length < 2) return
+  const title = (implied ?? job).replace(/^(?:(?:por favor|please)[, ]+)?(?:investiga|investigate|research|prepara|prepare|revisa|review|analiza|analyze|compare|compara|redacta|draft)\s+(?:(?:un|una|el|la|the|a|an)\s+)?/iu, '').trim()
+  return deriveBranchTitle((title || job).replace(/^(?:los|las|el|la|the)\s+/iu, ''))
+}
+
+export function acceptAssignment(app: App, agentId: string, source: string, text: string, requestId: string) {
+  const title = assignmentTitle(text)
+  if (!title || app.branchRouter.hasPendingInteraction(source)) return
+  const origin = app.conversations.get(source)
+  const agent = app.agents.get(agentId)
+  if (origin.agentId !== agentId || origin.kind !== 'chat' || origin.incognito || !agent.tools.includes('tasks')) return
+  if (!asTask.test(text) && !background.test(text)) {
+    const subject = separateSubject(text)!
+    // A follow-up about the visible topic might rely on earlier decisions and materials. Keep that context.
+    if (app.branchRouter.supportsTopic(source, subject) || app.db.get(
+      'SELECT 1 FROM tasks WHERE agent_id=? AND enabled=1 AND fold(title)=fold(?) LIMIT 1', agentId, title)) return
+  }
+  return app.db.tx(() => {
+    const task = app.tasks.create({ agentId, title, instructions: text, assignment: true, cap: [...agent.tools],
+      originConversationId: source, schedule: { type: 'once', at: new Date().toISOString() } })
+    const conversationId = task.conversationId!
+    const message = app.conversations.add(conversationId, { role: 'user', source: 'task-assignment', content: text,
+      meta: { taskAssignment: task.id, requestId } })
+    app.db.insert('task_assignment_receipts', { agent_id: agentId, key_digest: sha256(requestId), message_id: message.id })
+    return { task, reference: { id: task.id, title, conversationId }, messageId: message.id }
+  })
+}

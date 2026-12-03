@@ -186,7 +186,8 @@ async function errandAndYes(e: Awaited<ReturnType<typeof setup>>) {
   assert.ok(task, 'the follow-up is scheduled in the same turn')
   assert.equal(task.schedule.type, 'once')
   assert.equal(Date.parse(task.nextRunAt!), TOMORROW_9)
-  assert.equal(task.conversationId, c.id)
+  assert.equal(task.originConversationId, c.id)
+  assert.equal(app.conversations.get(task.conversationId!).kind, 'task')
   assert.equal(task.createdBy, 'user')
   // The one card: the purchase, with its terms; her words alone authorize nothing.
   const [card] = app.approvals.list('pending')
@@ -222,7 +223,7 @@ test('«cómprala mañana si está por menos de 60 €»: the next day the follo
     const { c, task, rule } = await errandAndYes(e)
     const asked = e.app.approvals.list().length
     shop.total = 5490
-    await nextMorning(t, e, task.id, c.id)
+    await nextMorning(t, e, task.id, task.conversationId!)
 
     // It ran as the follow-up, the next morning, in her chat: payment, card, the pay button.
     assert.deepEqual(turns.filter((x) => x.order.includes('[Tarea programada')).flatMap((x) => x.tools), ['payment_authorize', 'browser_fill_card', 'browser_click'])
@@ -238,9 +239,9 @@ test('«cómprala mañana si está por menos de 60 €»: the next day the follo
     assert.equal(shop.filled[0]!.value, CARD_NUMBER)
     assert.deepEqual(shop.clicked, ['Pagar'])
     // The number reached the shop's field, never the chat.
-    const said = e.app.conversations.messages(c.id, { includeHidden: true }).map((m) => m.content).join('\n')
+    const said = [...e.app.conversations.messages(c.id, { includeHidden: true }), ...e.app.conversations.messages(task.conversationId!, { includeHidden: true })].map((m) => m.content).join('\n')
     assert.ok(!said.includes(CARD_NUMBER))
-    assert.match(e.app.conversations.messages(c.id).at(-1)!.content, /compré la maleta de cabina/)
+    assert.match(e.app.conversations.messages(task.conversationId!).at(-1)!.content, /compré la maleta de cabina/)
     // Spent: a second purchase the same morning, even under the cap, goes back to her.
     assert.equal(e.app.policy.evaluate(e.main.id, { tool: 'payment_authorize', category: 'payments', tier: 3, title: 'Pagar', details: {}, domain: SHOP, merchant: SHOP, amountCents: 1000, currency: 'EUR' }, true).effect, 'ask')
     // «He hecho» says it in the Bitácora, in the language she reads: one line for the one payment, at the site that
@@ -248,7 +249,7 @@ test('«cómprala mañana si está por menos de 60 €»: the next day the follo
     const paidLines = () => doneForYou(e.app.activity.said(SAID_TOOLS), 20).filter((d) => d.kind === 'payment').map((d) => [d.text.replace(/\u00a0/g, ' '), d.conversationId])
     for (const [lang, line] of [['es', `Pagué 54,90 € en ${SHOP}`], ['en', `I paid €54.90 at ${SHOP}`]] as const) {
       setLanguage(lang)
-      assert.deepEqual(paidLines(), [[line, c.id]], `read in ${lang}`)
+      assert.deepEqual(paidLines(), [[line, task.conversationId]], `read in ${lang}`)
     }
   } finally {
     setLanguage('auto')
@@ -262,7 +263,7 @@ test('above what she authorized, the next morning nothing is paid: her yes does 
   try {
     const { c, task, rule } = await errandAndYes(e)
     shop.total = 6490
-    await nextMorning(t, e, task.id, c.id)
+    await nextMorning(t, e, task.id, task.conversationId!)
 
     assert.deepEqual(turns.filter((x) => x.order.includes('[Tarea programada')).flatMap((x) => x.tools), ['payment_authorize'])
     // Not reserved, not filled, not clicked.

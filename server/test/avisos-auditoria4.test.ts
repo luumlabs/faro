@@ -1,12 +1,14 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { copyFileSync, mkdtempSync, rmSync } from 'node:fs'
+import { DatabaseSync } from 'node:sqlite'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 process.env.FARO_SECRETS = 'file'
 const { App } = await import('../src/app.ts')
 const { Db, MIGRATIONS } = await import('../src/db.ts')
+const { listBackups } = await import('../src/services/backups.ts')
 const { Tasks } = await import('../src/services/basics.ts')
 const { exportData } = await import('../src/gate/privacy.ts')
 const { internalCalendar } = await import('../src/services/internal-calendar.ts')
@@ -82,23 +84,43 @@ test('C024: only explicit reminders have stand-ins in either language; condition
 })
 
 test('C024: migration leaves legacy execution intact and reopening the database keeps explicit intent', t => {
-  const { app, agent, dir } = fixture(t)
-  const task = app.tasks.create({ agentId: agent.id, title: 'Old reminder', instructions: 'Remind me later', schedule: { type: 'daily', time: '09:00' } })
-  // Back to before the migration that added `reminder`: what it and every later one added goes, and they run again.
-  const at = MIGRATIONS.findIndex((m) => m.includes('ALTER TABLE tasks ADD COLUMN reminder'))
-  for (const m of MIGRATIONS.slice(at)) for (const [, table, column] of m.matchAll(/ALTER TABLE (\w+) ADD COLUMN (\w+)/g)) app.db.raw.exec(`ALTER TABLE ${table} DROP COLUMN ${column}`)
-  app.db.run('UPDATE schema_version SET version = ?', at)
-  app.db.raw.exec('DROP TABLE IF EXISTS agent_suggestions')
-  app.db.close()
+  // Materialize the exact older schema. Rolling columns out of the current database would leave
+  // indexes, constraints and later tables that no historical installation could have had.
+  const dir = mkdtempSync(join(tmpdir(), 'faro-legacy-reminder-'))
+  const restoreDir = mkdtempSync(join(tmpdir(), 'faro-reminder-backup-'))
+  t.after(() => { rmSync(dir, { recursive: true, force: true }); rmSync(restoreDir, { recursive: true, force: true }) })
+  const at = MIGRATIONS.findIndex(m => m.includes('ALTER TABLE tasks ADD COLUMN reminder'))
+  assert.ok(at > 0)
+  const raw = new DatabaseSync(join(dir, 'faro.db'))
+  const due = '2030-07-15T09:00:00.000Z'
+  try {
+    raw.exec('CREATE TABLE schema_version (version INTEGER NOT NULL)')
+    raw.prepare('INSERT INTO schema_version VALUES (?)').run(at)
+    for (const migration of MIGRATIONS.slice(0, at)) raw.exec(migration)
+    raw.prepare("INSERT INTO agents(id,name,role,glyph,color,provider,model,created_at,updated_at) VALUES('a','Faro','main','x','blue','fake','fake',?,?)").run(due, due)
+    raw.prepare("INSERT INTO tasks(id,agent_id,title,instructions,schedule,next_run_at,enabled,created_at,updated_at) VALUES('old','a','Old reminder','Synthetic reminder',?,?,1,?,?)")
+      .run(JSON.stringify({ type: 'daily', time: '09:00' }), due, due, due)
+  } finally { raw.close() }
   const restored = new Db(dir)
   try {
-    const tasks = new Tasks(restored), old = tasks.get(task.id)
-    assert.equal(old.reminder, false); assert.equal(old.enabled, task.enabled); assert.equal(old.nextRunAt, task.nextRunAt)
-    tasks.update(task.id, { reminder: true })
-    assert.equal(tasks.get(task.id).reminder, true)
+    const tasks = new Tasks(restored), old = tasks.get('old')
+    assert.deepEqual([old.reminder, old.enabled, old.nextRunAt, old.assignmentState], [false, true, due, null])
+    assert.deepEqual(restored.all('PRAGMA foreign_key_check'), [])
+    tasks.update(old.id, { reminder: true })
+    assert.equal(tasks.get(old.id).reminder, true)
   } finally { restored.close() }
   const reopened = new Db(dir)
-  try { assert.equal(new Tasks(reopened).get(task.id).reminder, true) } finally { reopened.close() }
+  try { assert.equal(new Tasks(reopened).get('old').reminder, true) } finally { reopened.close() }
+
+  const copy = listBackups(dir).find(b => b.name.endsWith(`-antes-v${at + 1}.db`))
+  assert.ok(copy)
+  copyFileSync(copy.file, join(restoreDir, 'faro.db'))
+  const backedUp = new Db(restoreDir)
+  try {
+    const old = new Tasks(backedUp).get('old')
+    assert.deepEqual([old.reminder, old.enabled, old.nextRunAt], [false, true, due])
+    assert.deepEqual(backedUp.all('PRAGMA foreign_key_check'), [])
+  } finally { backedUp.close() }
 })
 
 test('C106=C111: a delayed active report cannot overwrite a newer lock or acquire a new timestamp', async t => {
@@ -247,7 +269,7 @@ test('C065: the digest item for a paused routine is English too', async t => {
   const chat = app.conversations.create(agent.id)
   const task = app.tasks.create({ agentId: agent.id, title: 'Synthetic routine', instructions: 'Synthetic work', schedule: { type: 'daily', time: '09:00' }, conversationId: chat.id })
   app.db.update('tasks', task.id, { created_at: new Date(Date.now() - 21 * 86400000).toISOString() })
-  for (let i = 0; i < 3; i++) app.notifications.send({ agentId: agent.id, conversationId: chat.id, title: `Synthetic notice ${i}`, body: 'A report' })
+  for (let i = 0; i < 3; i++) app.notifications.send({ agentId: agent.id, conversationId: task.conversationId, title: `Synthetic notice ${i}`, body: 'A report' })
   const [item] = pauseUnwatchedRoutines(app)
   assert.equal(item!.title, 'I paused “Synthetic routine”: its notifications went unseen for 2 weeks')
 })

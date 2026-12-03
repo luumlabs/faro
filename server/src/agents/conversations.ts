@@ -196,7 +196,7 @@ export function publicMark(m: Message) {
  */
 export function readingOrder<T extends Pick<Message, 'role' | 'seq' | 'meta'>>(list: T[]): T[] {
   const key = (m: T) => (m.role === 'user' && typeof m.meta?.readAfter === 'number' ? Math.max(m.seq, m.meta.readAfter) + 0.5 : m.seq)
-  return list.filter((m) => !(m.role === 'user' && m.meta?.queued === true)).sort((a, b) => key(a) - key(b) || a.seq - b.seq)
+  return list.filter((m) => !(m.role === 'user' && (m.meta?.queued === true || m.meta?.withdrawn === true))).sort((a, b) => key(a) - key(b) || a.seq - b.seq)
 }
 
 const GONE = Symbol('gone')
@@ -231,6 +231,14 @@ function withoutSecret(v: unknown, value: string, mask: string): unknown {
 }
 
 /** A work page, never a history/result limit: even one long session gives the server turns while it is searched. */
+// Both the picker and its search show the same rooms. A background pass becomes personal only
+// when she writes in it. A task requested in chat is already hers before its first run.
+const PERSONAL_SESSION = `(c.kind = 'chat' OR (c.kind = 'task' AND (
+  EXISTS (SELECT 1 FROM messages h WHERE h.conversation_id = c.id AND h.role = 'user' AND h.source IN ('mac', 'iphone'))
+  OR (c.incognito = 0 AND EXISTS (SELECT 1 FROM tasks t WHERE t.conversation_id = c.id AND t.agent_id = c.agent_id
+    AND t.origin_conversation_id IS NOT NULL AND t.incognito = 0 AND t.own = 0 AND t.mandate IS NULL AND t.created_by IN ('user', 'agent')))
+)))`
+
 const SEARCH_MESSAGES = 200
 
 /** A message as it will be stored, with the secrets hidden from its conversation replaced by their masks. */
@@ -247,6 +255,15 @@ function hiding<M extends { content: string; reasoning?: string; context?: strin
     out = { ...out, content: swap(out.content), ...(out.reasoning ? { reasoning: swap(out.reasoning) } : {}), ...(out.context ? { context: swap(out.context) } : {}), ...(out.toolCalls ? { toolCalls: wipe(out.toolCalls) } : {}), ...(out.meta ? { meta: wipe(out.meta) } : {}) }
   }
   return out
+}
+
+export function createConversation(db: Db, agentId: string, kind: Conversation['kind'], title: string, incognito: boolean, scope?: { bank: number; tainted: boolean }): Conversation {
+  const ts = now()
+  const conversationId = id('cnv')
+  db.insert('conversations', { id: conversationId, agent_id: agentId, kind, title: title && plainTitle(title), created_at: ts, updated_at: ts, incognito: incognito ? 1 : 0, bank: scope?.bank ?? 0, tainted: scope?.tainted ? 1 : 0 })
+  const conversation = toConversation(db.get('SELECT * FROM conversations WHERE id = ?', conversationId)!)
+  bus.publish({ type: 'conversation.updated', conversation: incognito ? { ...conversation, title: '' } : conversation })
+  return conversation
 }
 
 export class ConversationService {
@@ -288,7 +305,7 @@ export class ConversationService {
   }
 
   /**
-   * Her sessions with an agent: its chats, and a task's own conversation once she has written in it (she opened the
+   * Her sessions with an agent: its chats, the tasks she requested there, and a room she has written in (she opened the
    * morning summary from the Bitácora and answered there: it is a conversation of hers now, and she can find it).
    * An incognito chat shows neither its title nor its last line, nor its summary, nor the goal and steps of its task
    * (it is gone when it ends): only that it is working, and how far.
@@ -298,7 +315,7 @@ export class ConversationService {
       .all(
         `SELECT c.*, CASE WHEN c.incognito = 1 THEN NULL ELSE (SELECT substr(content, 1, 140) FROM messages m WHERE m.conversation_id = c.id AND m.hidden = 0 AND m.role != 'tool' AND m.content != '' ORDER BY seq DESC LIMIT 1) END AS last_message
          FROM conversations c
-         WHERE c.agent_id = ? AND (c.kind = 'chat' OR (c.kind = 'task' AND EXISTS (SELECT 1 FROM messages h WHERE h.conversation_id = c.id AND h.role = 'user' AND h.source IN ('mac', 'iphone'))))
+         WHERE c.agent_id = ? AND ${PERSONAL_SESSION}
          ORDER BY c.updated_at DESC LIMIT ?`,
         agentId,
         limit,
@@ -339,7 +356,7 @@ export class ConversationService {
     if (q.length < 2) return { q, rows: [] as { id: string; title: string; updated_at: string }[] }
     const rows = this.db.all<{ id: string; title: string; updated_at: string }>(
       `SELECT c.id, c.title, c.updated_at FROM conversations c
-       WHERE c.agent_id = ? AND c.incognito = 0 AND (c.kind = 'chat' OR (c.kind = 'task' AND EXISTS (SELECT 1 FROM messages h WHERE h.conversation_id = c.id AND h.role = 'user' AND h.source IN ('mac', 'iphone'))))
+       WHERE c.agent_id = ? AND c.incognito = 0 AND ${PERSONAL_SESSION}
        ORDER BY c.updated_at DESC`,
       agentId,
     )
@@ -396,12 +413,7 @@ export class ConversationService {
    * typed them (agents/runtime.ts).
    */
   create(agentId: string, kind: Conversation['kind'] = 'chat', title = '', incognito = false): Conversation {
-    const ts = now()
-    const conversationId = id('cnv')
-    this.db.insert('conversations', { id: conversationId, agent_id: agentId, kind, title: title && plainTitle(title), created_at: ts, updated_at: ts, ...(incognito ? { incognito: 1 } : {}) })
-    const conversation = this.get(conversationId)
-    bus.publish({ type: 'conversation.updated', conversation })
-    return conversation
+    return createConversation(this.db, agentId, kind, title, incognito)
   }
 
   /** The agent's ongoing thread: the most recent chat that is not incognito, or a new one. */
@@ -562,6 +574,9 @@ export class ConversationService {
       // A private handoff can originate in a kept chat whose current turn saw incognito content. Its message
       // belongs to the private destination too, whether it expires or she deletes that destination herself.
       this.db.run("DELETE FROM agent_messages WHERE incognito = 1 AND type = 'handoff' AND json_valid(data) AND json_extract(data, '$.handoffConversationId') = ?", conversationId)
+      // Removing the original room also withdraws its one-off assignment. The scheduler may not
+      // rebuild it under a new history; the text-free request receipt still rejects a lost reply.
+      this.db.run('DELETE FROM tasks WHERE conversation_id=? AND assignment_state IS NOT NULL', conversationId)
       this.db.run('DELETE FROM conversations WHERE id = ?', conversationId)
     })
     // What the other conversations still show, read once (not one scan of the table per picture).

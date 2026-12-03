@@ -274,19 +274,22 @@ test('A4 · a reminder she set rings at its hour inside her quiet hours, free of
   const inFuture = new Date(Date.now() + 86_400_000).toISOString()
   // A routine she asked for (scheduled by the agent in her chat): its conversation is known.
   const hers = app.tasks.create({ agentId: agent.id, title: 'Sal hacia el aeropuerto', instructions: 'Recuérdale salir.', schedule: { type: 'once', at: inFuture }, createdBy: 'agent' })
-  const conv = app.conversations.create(agent.id, 'task', hers.title)
-  app.db.run('UPDATE tasks SET conversation_id = ? WHERE id = ?', conv.id, hers.id)
+  const conv = app.conversations.get(hers.conversationId!)
   const r = await tool('notify_user').run({ title: 'Sal ya hacia el aeropuerto', body: 'Tu vuelo sale a las 8:40.', nivel: 'ahora', por_que_ahora: 'lo_pidio' }, ctx({ conversationId: conv.id, background: true }))
   assert.equal(r.content, 'Aviso enviado.')
   const n = app.notifications.list()[0]!
   assert.equal(n.alert, true)
   assert.equal(n.why, null, 'the code an older order told the model to write is not a reason she reads')
   assert.equal(app.notifications.sentToday(), 0, 'her alarm is free')
-  // Its first run: the task learns its conversation only at the end; the run's input names it.
+  // Its first run already has a durable owner, before it asks to notify.
   const first = app.tasks.create({ agentId: agent.id, title: 'Llama al casero', instructions: 'Recuérdale llamar.', schedule: { type: 'once', at: inFuture }, createdBy: 'user' })
-  const conv2 = app.conversations.create(agent.id, 'task', first.title)
+  const conv2 = app.conversations.get(first.conversationId!)
   app.conversations.add(conv2.id, { role: 'user', content: `[Tarea programada «${first.title}»]\n${first.instructions}`, source: 'heartbeat' })
   assert.equal((await tool('notify_user').run({ title: 'Llama al casero', body: 'Por la caldera.', nivel: 'ahora', por_que_ahora: 'lo_pidio' }, ctx({ conversationId: conv2.id, background: true }))).content, 'Aviso enviado.')
+  const unrelated = app.conversations.create(agent.id, 'task', first.title)
+  app.conversations.add(unrelated.id, { role: 'user', content: `[Tarea programada «${first.title}»]\n${first.instructions}`, source: 'heartbeat' })
+  const echo = await tool('notify_user').run({ title: 'Otra revisión', body: 'Una actualización.', nivel: 'ahora', por_que_ahora: 'lo_pidio' }, ctx({ conversationId: unrelated.id, background: true }))
+  assert.doesNotMatch(echo.content, /^Aviso enviado/, 'copied task words cannot authorize an unrelated room to ring')
   // Faro's own initiative (an automatic follow-up with a mandate): not hers, it waits.
   const own = app.tasks.create({
     agentId: agent.id,
@@ -850,7 +853,7 @@ test('M6 · one follow-up per thing and moment: task_schedule, plan_check and re
 test('M7 · seeing a digest marks what it bundled as seen: a routine she reads in her digest is not paused as unwatched', () => {
   const { app, agent, cleanup } = setup()
   const task = app.tasks.create({ agentId: agent.id, title: 'Precio del alquiler en Idealista', instructions: 'Mira el precio.', schedule: { type: 'daily', time: '09:00' }, createdBy: 'user' })
-  const conv = app.conversations.create(agent.id, 'task', task.title)
+  const conv = app.conversations.get(task.conversationId!)
   app.db.run('UPDATE tasks SET conversation_id = ?, created_at = ? WHERE id = ?', conv.id, new Date(Date.now() - 20 * 86_400_000).toISOString(), task.id)
   for (let i = 0; i < 3; i++) A.deliverNotice(app, { agentId: agent.id, conversationId: conv.id, title: `El alquiler cambió (${i})`, body: 'x', asunto: `alquiler-${i}`, origin: 'task' })
   const digest = A.sendDigest(app)!

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createServer, get } from 'node:http'
 import { Db, foldText } from '../src/db.ts'
+import { Tasks } from '../src/services/basics.ts'
 import { ConversationService } from '../src/agents/conversations.ts'
 import { Auth } from '../src/api/auth.ts'
 import { createApi } from '../src/api/http.ts'
@@ -109,6 +110,29 @@ test('C105: latest literal/Unicode matches, task visibility, result order and li
   assert.deepEqual((await service.searchAsync(owner, 'antigua')).map((c) => c.id), [conversation.id], 'oldest page is still searched')
 })
 
+test('the picker and search show chat-requested tasks before they run and after completion; private and background rooms stay out', async t => {
+  const { db, service, owner, conversation } = fixture(t)
+  const tasks = new Tasks(db)
+  const input = { agentId: owner, originConversationId: conversation.id, title: 'Encargo sintético', instructions: 'Lee', schedule: { type: 'once' as const, at: new Date(Date.now() + 3600000).toISOString() } }
+  const pending = tasks.create(input)
+  const done = tasks.create({ ...input, title: 'Encargo sintético completado' })
+  service.add(done.conversationId!, { role: 'assistant', content: 'Resultado consultable', source: 'agent' })
+  tasks.ran(done.id, 'Resultado consultable', done.conversationId!)
+  tasks.create({ ...input, createdBy: 'agent', own: true })
+  tasks.create({ ...input, enabled: true, createdBy: 'suggested' })
+  tasks.create({ ...input, incognito: true })
+  tasks.create({ ...input, originConversationId: null, createdBy: 'agent' })
+  const hiddenRoom = service.create(owner, 'task', 'Encargo sintético del vigía')
+  service.add(hiddenRoom.id, { role: 'assistant', source: 'agent', content: 'Resultado consultable' })
+  const otherOwner = agent(db, 'agt_search_other')
+  tasks.create({ ...input, agentId: otherOwner, originConversationId: service.create(otherOwner).id })
+  const expected = [pending.conversationId, done.conversationId].sort()
+  assert.deepEqual(service.list(owner).filter(room => room.kind === 'task').map(room => room.id).sort(), expected)
+  assert.deepEqual((await service.searchAsync(owner, 'encargo sintetico')).map(room => room.id).sort(), expected)
+  assert.deepEqual((await service.searchAsync(owner, 'resultado consultable')).map(room => room.id), [done.conversationId])
+  assert.equal(service.messages(pending.conversationId!).length, 0)
+})
+
 test('C105: replacing a search aborts at a work boundary, without reading more pages', async (t) => {
   const { db, service, owner, conversation } = fixture(t)
   messages(db, conversation.id, 4000)
@@ -180,4 +204,14 @@ test('C105: a disconnected real HTTP caller cancels its actual scan; a completed
   await turn()
   assert.ok(completedSignal)
   assert.equal(completedSignal.aborted, false, 'normal response close is detached, not mistaken for cancellation')
+  const task = app.tasks.create({ agentId: owner, originConversationId: conversation.id, title: 'Documento pericial', instructions: 'Prueba', schedule: { type: 'interval', minutes: 15 } })
+  const url = `http://127.0.0.1:${port}/api/agents/${owner}/conversations`
+  const headers = { authorization: `Bearer ${admin}` }
+  const listed = await fetch(url, { headers }).then(r => r.json()) as { id: string }[]
+  assert.ok(listed.some(c => c.id === task.conversationId))
+  const matched = await fetch(`${url}?q=pericial`, { headers }).then(r => r.json()) as { id: string }[]
+  assert.deepEqual(matched.map(c => c.id), [task.conversationId])
+  const opened = await fetch(new URL(`/api/conversations/${matched[0]!.id}`, url), { headers })
+  assert.equal(opened.status, 200)
+  assert.deepEqual((await opened.json() as { kind: string }).kind, 'task')
 })

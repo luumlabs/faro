@@ -158,12 +158,13 @@ function DayLine({ items, now, live }: { items: readonly AgendaItem[]; now: Date
       {items.map((a, i) => {
         const untimed = !!a.overdue || !!a.allDay || !a.at
         const w = live ? when(a, now) : { time: untimed ? t('ui.todoElDia') : clock(new Date(a.at!)), soon: undefined, past: false, overdue: false }
+        const target = a.target
         const cls = w.overdue ? 'overdue' : w.soon ? 'now' : w.past ? 'past' : undefined
         return (
           <li key={`${a.title}:${a.at}:${i}`} className={cls}>
             <time>{untimed ? '' : w.time}</time>
             <span className="day-what">
-              {a.title}
+              {target ? <button type="button" className="day-task" onClick={() => openTarget(target)}>{a.title}</button> : a.title}
               {a.where ? <small>{a.where}</small> : null}
               {a.kind === 'task' ? <small>{t('ui.loHaceFaro')}</small> : null}
             </span>
