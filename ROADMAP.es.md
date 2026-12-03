@@ -148,7 +148,13 @@ Una casilla marcada significa que existe la prueba indicada. Para cada cambio, r
   - [ ] C5.2. Distinguir publicación y actualización en la ficha de artículos.
     - [x] C5.2.1. En nueve chats, el servidor firmado presentó una modificación y la fecha de un concierto como publicación. La modificación se perdió cuando había dos fechas y una ficha antigua ocultó la publicación actual del editor. En cuatro recorridos sobre iPhone y iPad simulados, en español e inglés, la etiqueta «hoy» permaneció en la tarjeta y en el lector abierto después de medianoche. Una reseña declarada como Review perdió autor y fechas. La mención de un precio mantuvo su tratamiento editorial.
     - [ ] C5.2.2. Corregir la extracción y la presentación que fallen. Verificar también un artículo abierto al cambiar el día, las traducciones y los datos guardados por versiones anteriores.
-    - [ ] C5.2.3. Pedir a los jueces que comparen las etiquetas con las fechas del editor y con lo que muestra el chat en Mac, iPhone y iPad.
+      - [x] Reproducir la atribución incorrecta de una fecha de comentario y la selección de otro artículo del mismo grafo editorial. Verificar en los dos casos el dato que recibe el modelo y el que queda en el chat.
+      - [x] Verificar la actualización al cruzar medianoche con el lector abierto. Pasaron los ocho recorridos de la primera corrección, en español e inglés con iPhone y iPad simulados.
+      - [ ] Comprobar que la ficha antigua se corrige al abrir su propia página, que un cambio de destino conserva la ficha y que una caída del editor permite seguir leyendo la copia guardada.
+    - [ ] C5.2.3. Verificar el resultado en cada superficie.
+      - [x] Medir el tamaño de los rótulos con letra normal y ampliada. En la primera corrección se quedaron en 12, 13 y 11 px. El panel recortó la fecha en cuatro recorridos del iPhone de 320 pt.
+      - [ ] Repetir la medición con la corrección de accesibilidad. Leer hasta el final de ambas fechas, accionar «Cerrar» y contrastar ficha, adelanto y lector con el editor.
+      - [ ] Cotejar los recursos de la base Mac y del paquete móvil firmado con los que probaron los jueces y registrar las instalaciones verificables.
   - [ ] C5.3. Abrir un artículo, una referencia y una fuente no disponible. Verificar el regreso a la posición de lectura y el enlace original. Reutilizar la prueba de B7.2 para las citas por apartado. En C5.1 la caja del mensaje se desplazó 18 pt en iPhone y 17 pt en iPad entre las dos mediciones pese a conservar el foco. Aislar el efecto del banco de pruebas y repetir en una conversación larga.
   - [ ] C5.4. Desde el teléfono, tocar una cita individual de Reddit cuando el portal esté inaccesible. Comprobar que el lector muestra el comentario archivado correspondiente, conserva autor, fecha y enlace y permite volver al mismo mensaje. La apertura por enlace con la herramienta web_reddit ya se comprobó.
 
