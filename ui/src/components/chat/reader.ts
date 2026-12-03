@@ -1,5 +1,5 @@
 import { articleDates } from '../../../../shared/article-dates.ts'
-import type { ReaderBlock, ReaderView, Run } from '../../../../shared/articles.ts'
+import type { OutsideArticle, ReaderBlock, ReaderView, Run } from '../../../../shared/articles.ts'
 import { isImageId } from './visual/read.ts'
 
 /*
@@ -12,7 +12,7 @@ import { isImageId } from './visual/read.ts'
  */
 
 /** What GET /api/reader/:messageId/:ref answers: an article to read here, or the address to open outside. */
-export type ReaderAnswer = ReaderView | { v: 1; readable: false; url: string }
+export type ReaderAnswer = ReaderView | OutsideArticle
 
 /** The most the reader draws of an answer (the Mac's own limits, server/src/services/article.ts ARTICLE). */
 const CAP = { blocks: 600, runs: 200, runChars: 4_000, preChars: 8_000, caption: 300, toc: 30, tocText: 200, line: 300, byline: 80 }
@@ -93,7 +93,10 @@ export function readerView(raw: unknown): ReaderAnswer | undefined {
   if (!isObject(raw) || raw.v !== 1) return undefined
   const url = webAddress(raw.url)
   if (!url) return undefined
-  if (raw.readable === false) return { v: 1, readable: false, url }
+  if (raw.readable === false) {
+    const movedToSite = line(raw.movedToSite, 253)
+    return { v: 1, readable: false, url, ...(movedToSite ? { movedToSite } : {}) }
+  }
   if (raw.readable !== true) return undefined
   const blocks: ReaderBlock[] = []
   const moved = new Map<number, number>()

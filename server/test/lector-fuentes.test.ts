@@ -57,7 +57,7 @@ const GALLERY = 'https://revista.example/faros-del-mundo'
 const galleryPage = () =>
   `<html lang="es"><title>Faros del mundo</title><body><article>${Array.from({ length: 8 }, (_, i) => `<p>El faro número ${i} se levanta sobre un acantilado y su luz se ve a veinte millas de la costa en las noches claras.</p><figure><img src="https://img.revista.example/faro-${i}.png" width="800" height="600"><figcaption>Faro ${i}</figcaption></figure>`).join('')}</article></body></html>`
 
-function scene(o: { gone?: Set<string> } = {}) {
+function scene(o: { gone?: Set<string>; redirects?: Record<string, string> } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'faro-fuentes-'))
   const app = new App({ dataDir: dir })
   cleanup.push(() => {
@@ -84,7 +84,7 @@ function scene(o: { gone?: Set<string> } = {}) {
     calls.push(url)
     const body = pages[url]
     if (body === undefined || o.gone?.has(url)) throw new Error(`ENOTFOUND ${url}`)
-    return { res: new Response(null, { status: 200, headers: { 'content-type': typeof body === 'string' ? 'text/html; charset=utf-8' : 'image/png' } }), bytes: Buffer.from(body).subarray(0, maxBytes), url }
+    return { res: new Response(null, { status: 200, headers: { 'content-type': typeof body === 'string' ? 'text/html; charset=utf-8' : 'image/png' } }), bytes: Buffer.from(body).subarray(0, maxBytes), url: o.redirects?.[url] ?? url }
   }
   ;(app as any).previews = new LinkPreviews(join(dir, 'previews'), { fetch })
   const media = () => (existsSync(join(dir, 'media')) ? readdirSync(join(dir, 'media')).sort() : [])
@@ -282,4 +282,30 @@ test('cleanedIn: the same page with less, never another one', () => {
   assert.equal(cleanedIn(words, 'http://a.example/x/y'), false)
   assert.equal(cleanedIn(words, 'https://c.example/x/y'), false)
   assert.equal(cleanedIn(words, 'no es una dirección'), false)
+})
+
+
+test('a citation never takes the dates or body of another publisher or edition after a redirect', async () => {
+  for (const [final, moved] of [
+    ['https://edition.example/other-page', true],
+    [DAILY + '?edicion=2', true],
+    [DAILY + '/?utm_source=archive', false],
+  ] as const) {
+    const { app, agent } = scene({ redirects: { [DAILY]: final } })
+    const get = await api(app)
+    const chat = app.conversations.create(agent.id)
+    const found = step(app, chat.id, 'web_fetch', 'Fuente ' + DAILY)
+    for (const route of ['peek', 'source']) {
+      const reply = await get('/api/reader/' + route + '/' + found.id + q(DAILY))
+      assert.equal(reply.status, 200)
+      assert.equal(reply.json.url, DAILY)
+      if (moved) {
+        assert.deepEqual(reply.json, { v: 1, readable: false, url: DAILY, movedToSite: new URL(final).hostname,
+          ...(route === 'peek' ? { site: new URL(DAILY).hostname } : {}) })
+      } else {
+        assert.equal(reply.json.readable, true)
+        assert.equal(reply.json.published, '2026-11-14T07:30:00.000Z')
+      }
+    }
+  }
 })

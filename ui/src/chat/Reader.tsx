@@ -191,7 +191,7 @@ function Reading({ req, form, at, place, foot, onClose }: { req: ReaderRequest; 
   useEffect(() => {
     if (answer === 'failed') return
     if (answer) {
-      if (!answer.readable) {
+      if (!answer.readable && !answer.movedToSite) {
         openExternal(answer.url)
         done.current()
       }
@@ -204,7 +204,7 @@ function Reading({ req, form, at, place, foot, onClose }: { req: ReaderRequest; 
       .then((raw) => {
         const read = readerView(raw)
         if (!read) throw new TypeError()
-        keep(keyOf(req), read)
+        if (read.readable || !read.movedToSite) keep(keyOf(req), read)
         setAnswer(read)
       })
       .catch(() => {
@@ -383,6 +383,7 @@ function Reading({ req, form, at, place, foot, onClose }: { req: ReaderRequest; 
   }, [form])
 
   const tray = useContext(TrayContext)
+  const movedToSite = answer && answer !== 'failed' && !answer.readable ? answer.movedToSite : undefined
   const url = view?.url ?? req.card.url
   const quote = req.find ?? req.card.quote
   const figures = useMemo<PictureRef[]>(() => (view ? view.blocks.flatMap((b) => (b.t === 'figure' ? [{ id: b.image, mime: 'image/jpeg', ...(b.caption ? { caption: b.caption } : {}) }] : [])) : []), [view])
@@ -548,9 +549,9 @@ function Reading({ req, form, at, place, foot, onClose }: { req: ReaderRequest; 
           <div ref={body} className="rd-body selectable" data-message={req.message} data-ref={req.source ? undefined : req.ref} data-url={url} data-site={card.site} data-title={card.title} style={{ '--rd-step': scale } as CSSProperties}>
             {view ? (
               <Blocks blocks={view.blocks} from={opening ? 1 : 0} lit={lit} litWords={req.find ? t('articulos.senalado') : t('articulos.citaDeFaro')} onFigure={(image) => setViewing(Math.max(0, figures.findIndex((f) => f.id === image)))} />
-            ) : answer === 'failed' ? (
+            ) : answer === 'failed' || movedToSite ? (
               <div className="rd-wait">
-                <p role="alert">{t('articulos.noPudeTraerlo')}</p>
+                <p role="alert">{movedToSite ? t('articulos.fuenteTrasladada', { site: movedToSite }) : t('articulos.noPudeTraerlo')}</p>
                 <button type="button" className="rd-act rd-out" onClick={() => openExternal(url)}>
                   <ControlArt name="web" />
                   <span>{t('articulos.abrirEnLaWeb')}</span>

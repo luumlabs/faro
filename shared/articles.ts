@@ -67,6 +67,14 @@ export type ReaderBlock =
   | { t: 'figure'; image: string /* img_… */; caption?: string }
   | { t: 'hr' }
 
+/** A card that opens on the web. When its publisher sends it elsewhere, the reader explains the move first. */
+export interface OutsideArticle {
+  v: 1
+  readable: false
+  url: string
+  movedToSite?: string
+}
+
 /** An article she can read in Faro (GET /api/reader/:messageId/:ref): what the card is, and its body. */
 export interface ReaderView extends ArticleDates {
   v: 1

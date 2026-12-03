@@ -3,7 +3,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { domainToUnicode } from 'node:url'
 import type { App } from '../app.ts'
 import type { Message } from '../agents/conversations.ts'
-import type { ReaderBlock, ReaderView, Run } from '../../../shared/articles.ts'
+import type { OutsideArticle, ReaderBlock, ReaderView, Run } from '../../../shared/articles.ts'
 import { ARTICLE, locate, plainOf, type ArticleDoc, type ArticleFacts } from '../services/article.ts'
 import { linkByRef, webAddress, type LinkCard } from '../tools/visual-schema.ts'
 import { VISUAL_MAX_PIXELS } from '../tools/visual-media.ts'
@@ -48,13 +48,14 @@ export const READER = {
 
 type Ctx = { req: IncomingMessage; res?: ServerResponse; params: Record<string, string>; query?: URLSearchParams }
 
-export type ReaderAnswer = ReaderView | { v: 1; readable: false; url: string }
+export type ReaderAnswer = ReaderView | OutsideArticle
 
 /** Pictures being brought for a card now: two openings at once bring them once. */
 const bringing = new Map<string, Promise<string[]>>()
 
 /** What the slip over a source says (GET /api/reader/peek/…): words only, never a picture. */
 export interface SourcePeek extends ArticleDates {
+  movedToSite?: string
   v: 1
   url: string
   site: string
@@ -101,6 +102,24 @@ export function readerRoutes(app: App) {
   ]
 }
 
+/** A normal HTTPS upgrade, a tracking tag or a trailing slash can lead to the same document.
+ * A different article or edition must not lend its content to the original citation. */
+function movedArticle(original: string, final: string | undefined): OutsideArticle | undefined {
+  if (!final || original === final) return
+  const normalize = (url: URL) => {
+    url.hash = ''
+    url.pathname = url.pathname.replace(/\/+$/, '') || '/'
+    for (const key of [...url.searchParams.keys()]) if (/^utm_/i.test(key)) url.searchParams.delete(key)
+    url.searchParams.sort()
+    return url.href
+  }
+  const asked = new URL(original), arrived = new URL(final)
+  if (asked.protocol === 'http:' && arrived.protocol === 'https:' && !asked.port) asked.protocol = 'https:'
+  const otherSection = arrived.hash && asked.hash && arrived.hash !== asked.hash
+  if (!otherSection && normalize(asked) === normalize(arrived)) return
+  return { v: 1, readable: false, url: original, movedToSite: siteOf(final) }
+}
+
 /** The article of card `ref` of the visual on message `messageId`, for her reader; a UserError when it is not there. */
 export async function readArticle(app: App, messageId: string, rawRef: string, signal?: AbortSignal): Promise<ReaderAnswer> {
   const m = app.conversations.message(messageId)
@@ -119,10 +138,12 @@ export async function readArticle(app: App, messageId: string, rawRef: string, s
   const keep = !incognito
   const read = await app.previews.article(card.url, { signal, keep })
   if (!read) throw new UserError(say('http.noPudeElArticulo'), 502)
+  const moved = movedArticle(card.url, read.finalUrl)
+  if (moved) return moved
   if (!read.facts.readable || !read.doc) return closed
   // Repair this card after opening its own publisher page. A concurrently edited or deleted
   // message must not be replaced with the metadata that was present before the network read.
-  if (keep && !signal?.aborted && read.facts.datesVerified && read.finalUrl?.split('#')[0] === card.url.split('#')[0]) {
+  if (keep && !signal?.aborted && read.facts.datesVerified && read.finalUrl) {
     app.db.tx(() => {
       const current = app.conversations.message(messageId)
       const stored = current?.role === 'tool' && !current.hidden ? linkByRef(current.meta?.visual, ref) : undefined
@@ -214,6 +235,8 @@ export async function readSource(app: App, messageId: string, written: string, s
   }
   const read = await app.previews.article(url, { signal, keep })
   if (!read) throw new UserError(say('http.noPudeElArticulo'), 502)
+  const moved = movedArticle(url, read.finalUrl)
+  if (moved) return moved
   if (!read.facts.readable || !read.doc) return { v: 1, readable: false, url }
   const figures = await figuresOf(app, m, sourceKey(url), read.doc, keep, signal)
   const card: LinkCard = { url, site: siteOf(url), title: read.doc.title || siteOf(url) }
@@ -226,6 +249,8 @@ export async function peekSource(app: App, messageId: string, written: string, s
   if (section) return { v: 1, url, site: siteOf(url), title: section.title, description: section.edition, readable: true }
   const page = await app.previews.page(url, { signal, keep })
   if (!page.ok) throw new UserError(say('http.noPudeElArticulo'), 502)
+  const moved = movedArticle(url, page.final)
+  if (moved) return { ...moved, site: siteOf(url) }
   const out: SourcePeek = { v: 1, url, site: siteOf(url), readable: !!page.facts?.readable }
   const title = page.title?.trim() || page.doc?.title?.trim()
   if (title) out.title = title.slice(0, 300)

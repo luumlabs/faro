@@ -57,6 +57,7 @@ export default {
   // The reader.
   lector: 'Reader',
   cerrarLector: 'Close the reader',
+  fuenteTrasladada: 'This link now leads to a different page on {site}.',
   abrirEnLaWeb: 'Open on the web',
   abrirEnNavegador: 'Open in browser',
   copiarEnlace: 'Copy link',

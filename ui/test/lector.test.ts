@@ -146,3 +146,9 @@ test('the reader draws a page’s words as text, its links only to http(s), its 
   for (const tag of reader.match(/<a\b[^>]*>/g) ?? []) assert.match(tag, /href=\{safe/, tag)
   assert.doesNotMatch(reader, /ui\/Icon/, 'its controls are drawn by hand')
 })
+
+
+test('a moved page keeps the original citation and does not display the destination article under it', () => {
+  const original = { v: 1, readable: false, url: 'https://daily.example/harbor', movedToSite: 'archive.example' }
+  assert.deepEqual(readerView({ ...original, published: '2020-01-01', blocks: view().blocks }), original)
+})

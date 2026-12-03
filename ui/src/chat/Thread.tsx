@@ -225,7 +225,7 @@ function peekFor(s: Source): Promise<Peek | undefined> {
       .get<unknown>(`/api/reader/peek/${encodeURIComponent(s.from)}?u=${encodeURIComponent(s.url)}`)
       .then(peekOf, () => undefined)
     // A slip that could not come is asked again next time.
-    asked.then((p) => !p && peeks.delete(key))
+    asked.then((p) => { if ((!p || p.movedToSite) && peeks.get(key) === asked) peeks.delete(key) })
     peeks.set(key, asked)
     while (peeks.size > 40) peeks.delete(peeks.keys().next().value!)
   }
@@ -245,7 +245,8 @@ function SlipWords({ s, peek, titleId }: { s: Source; peek?: Peek; titleId?: str
       <p className="src-title" id={titleId}>
         {peek?.title ?? s.title ?? s.site}
       </p>
-      {peek?.description && <p className="src-line">{peek.description}</p>}
+      {peek?.movedToSite ? <p className="src-line">{t('articulos.fuenteTrasladada', { site: peek.movedToSite })}</p> :
+        peek?.description && <p className="src-line">{peek.description}</p>}
     </>
   )
 }

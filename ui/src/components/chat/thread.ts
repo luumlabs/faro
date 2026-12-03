@@ -187,6 +187,7 @@ export function sourcesOf(messages: readonly Message[], max = 5): Source[] {
 
 /** What the slip over a source says (GET /api/reader/peek/…), as the Mac sent it: words only. */
 export interface Peek extends ArticleDates {
+  movedToSite?: string
   url: string
   site: string
   title?: string
@@ -207,6 +208,8 @@ export function peekOf(raw: unknown): Peek | undefined {
   const site = words(o.site, 120)
   if (!url || !site || typeof o.readable !== 'boolean') return undefined
   const out: Peek = { url, site, readable: o.readable }
+  const movedToSite = words(o.movedToSite, 253)
+  if (!o.readable && movedToSite) return { ...out, movedToSite }
   const title = words(o.title, 300)
   if (title) out.title = title
   const description = words(o.description, 400)

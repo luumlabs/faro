@@ -717,6 +717,7 @@ export class LinkPreviews {
   private kept(key: string): Preview | undefined {
     try {
       const k = JSON.parse(readFileSync(this.file(key, '.json'), 'utf8')) as Kept
+      if (typeof k.final !== 'string' || !URL.canParse(k.final) || !/^https?:\/\//i.test(k.final)) return undefined
       // One kept before articles were read (v1) is read again, once.
       if ((k.v !== 3 && k.v !== 4) || this.now() - k.at > (k.ok && !k.unread && k.facts?.kind !== 'product' ? KEEP_MS : KEEP_FAILED_MS)) return undefined
       // What is kept is checked again as it is read: a file changed on disk is never served as a picture.
