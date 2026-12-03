@@ -4,6 +4,56 @@
 
 **Ciclo activo desde el 2 de diciembre de 2026.** Faro en Mac con iPhone y iPad. El punto de partida es `0693c7c`. El diseño ya integrado en esa versión sirve de referencia. Las verificaciones históricas de otras versiones se conservan al final.
 
+## Seguimiento paso a paso
+
+**Paso actual.** Cerrar la entrega de la cola en Mac, iPhone y el repositorio principal. El cambio en los dos equipos está instalado. La integración se sigue en el [PR de la cola](https://github.com/luumlabs/faro/pull/7). Después sigue B1, la medición de búsqueda desde el chat. Las comprobaciones físicas que necesitan un dispositivo desbloqueado quedan registradas aparte.
+
+Una casilla marcada significa que existe la prueba indicada. Para cada cambio, reproducir el fallo, corregirlo y pedir a un juez independiente que repita el caso. Si el juez encuentra un contraejemplo, reabrir ese mismo paso. Las áreas de la tabla posterior conservan sus números para poder consultar el alcance original.
+
+### A. Entregar la cola y «Leer ahora» (área 10)
+
+- [x] A1. Distinguir envío, espera en la base, solicitud de lectura y lectura incorporada. Comprobar el toque sobre el segundo de dos mensajes mediante XCTest en iPhone y iPad simulados.
+- [x] A2. Mantener el encargo original, el resultado de la herramienta y el orden de la cola. Un juez comparó lo que vio el modelo con los mensajes persistidos tras veinte solicitudes simultáneas.
+- [x] A3. Matar el proceso y recuperar la tarea antes de su sucesora. Verificar con otra conexión SQLite que ambas conservan una fila recuperable durante el arranque y con el servidor firmado que cada respuesta llega una vez.
+- [x] A4. Mantener la respuesta del panel rápido asociada a la petición del Mac durante la actividad del iPhone. Revisión independiente y 34 pruebas focalizadas del panel.
+- [x] A5. Instalar y abrir el iPhone 2612030354. Instalar el Mac 2612030404 y verificar firma, salud local e integridad de SQLite. La IPA y la base comparten los mismos recursos de interfaz.
+- [ ] A6. Confirmar las pruebas de la revisión final en GitHub, integrar la rama y cotejar el identificador de `main` local con el público.
+
+### B. Búsqueda web, Reddit e investigación avanzada (área 4)
+
+- [x] B0. Guardar una primera medición repetible. En veinte consultas públicas, el resultado previsto pasó de ocupar el primer puesto en cuatro a ocuparlo en quince. En seis consultas de lectura profunda, cuatro devolvieron pasajes de la fuente esperada.
+- [ ] B1. Reproducir desde el flujo normal de chat una consulta fallida en español y otra en inglés. Registrar formulación, tiempos, resultados, disponibilidad del proveedor y si se necesitó abrir el navegador. Conservar la muestra anterior para comparar.
+- [ ] B2. Resolver y verificar un fallo de búsqueda web cada vez, empezando por el de B1. Medir tiempo hasta la primera fuente útil y relevancia. Mantener las restricciones de fecha, idioma y dominio al reformular.
+- [ ] B3. Verificar la ruta de Reddit con y sin coincidencias, con servicio indisponible y con una comunidad concreta. Distinguir lo leído en una conversación, lo indexado por terceros y el número de fuentes realmente consultadas. Comprobar procedencia y fechas.
+- [ ] B4. En una investigación de varias preguntas, comprobar qué pasajes llegan al modelo para cada una. Corregir las pérdidas reproducidas y verificar que cada conclusión tiene una fuente leída o se identifica qué evidencia falta.
+- [ ] B5. Contrastar en Hermes Agent y Panel/Artex un método concreto de recuperación o verificación para investigación de fuentes públicas. Ensayarlo en Faro con una interrupción, una fuente contradictoria y una ruta alternativa. Adoptarlo si el juez confirma una mejora sobre la misma entrada.
+- [ ] B6. Repetir la muestra pública y las consultas de B1 desde el chat. Registrar aciertos, latencia, lecturas fallidas y uso del navegador. Comparar con B0 y publicar el resultado agregado.
+
+### C. Presentación de la información (áreas 11 a 14)
+
+- [x] C1. Revisar siete días de chats y distinguir gráficos, diapositivas, productos y artículos. Reproducir los problemas de etiquetas y de variantes con datos ficticios a varios anchos.
+- [ ] C2. Corregir primero los gráficos y tablas. Verificar asociación entre categoría, cifra y unidad en los casos detallados más abajo.
+- [ ] C3. Corregir después las diapositivas. Verificar lectura de una lámina densa y que al regresar a la tercera de cinco se conservan la lámina y el foco.
+- [ ] C4. Corregir las fichas de productos. Verificar que se distinguen las variantes antes de abrirlas y que foto, precio, moneda y disponibilidad corresponden al vendedor enlazado.
+- [ ] C5. Corregir la selección y la presentación de los artículos y páginas. Verificar la reseña editorial que menciona un precio, las fechas y el regreso desde la fuente.
+
+### D. Resto del objetivo en Mac, iPhone y iPad
+
+- [x] D1. **Tronco y tareas.** En dos solicitudes simultáneas, el resultado de la tarea quedó en su sala y el tronco siguió disponible. Se comprobó el selector para destinos ambiguos.
+- [ ] D2. **Tronco y ramas.** Repetir con tres mensajes que aclaran el tema gradualmente, dos tareas plausibles y una corrección desde el tronco. Verificar lo que acaba archivado en cada rama.
+- [x] D3. **Reconexión.** Medir retorno corto en iPhone físico y cinco minutos en iPhone e iPad simulados. La base reiniciada, los borradores y el primer envío tienen pruebas registradas.
+- [ ] D4. **Reconexión física.** Medir cinco minutos y el cambio entre Wi-Fi y datos con la base Mac actual. El último intento requirió el código del iPhone antes de empezar.
+- [x] D5. **Memoria y caché.** Comprobar cambios del índice de habilidades, estabilidad del prefijo y diferencia entre contador cero y contador ausente.
+- [ ] D6. **Memoria y caché.** Repetir una conversación larga con corrección y olvido. Contrastar contexto enviado y aciertos de caché realmente informados por el proveedor.
+- [x] D7. **Control del navegador y el Mac.** Comprobar la cesión ampliada en simuladores, la acción nativa y una navegación de teclado con destino tardío.
+- [ ] D8. **Control del navegador y el Mac.** Verificar en dispositivo físico una entrega de control y el regreso a la tarea, con foco accesible y una sola acción.
+- [x] D9. **Habilidades y continuidad.** Contrastar el ciclo de habilidades y probar recuperación de una escritura fallida. Verificar la reanudación de una tarea sintética con un efecto previo.
+- [ ] D10. **Hermes, Panel/Artex y agentes persistentes.** Seguir una habilidad desde su creación hasta su revisión, archivo y recuperación en el uso habitual. Contrastar la continuidad de Faro con Panel y el ejemplo de Anthropic. Mantener el alcance en asistencia e investigación pública.
+- [x] D11. **Dictado.** Probar texto editable, cancelación, grabación larga, español e inglés y tamaño accesible.
+- [ ] D12. **Dictado físico.** Verificar con micrófono real y VoiceOver en iPhone y iPad. La transcripción sintética y el árbol de accesibilidad tienen evidencia independiente.
+- [x] D13. **Higiene.** Inventariar referencias, cotejar duplicados, conservar cambios exclusivos y auditar el código antes de publicarlo.
+- [ ] D14. **Dispositivos e higiene final.** Actualizar el iPad cuando pueda desbloquearse. Conciliar el inventario de instalaciones, los PR integrados y los paquetes de reversión al terminar el ciclo.
+
 ## Plan de trabajo
 
 | Área | Cambio y orden de trabajo | Prueba para cerrar |
@@ -18,6 +68,10 @@
 | 8. Panel y agentes persistentes | Contrastar la ejecución de Faro con Panel y el ejemplo oficial de Anthropic. Revisar acuse, estado persistente, intervención del usuario, reintentos y prueba del resultado antes de declarar el trabajo concluido. | Interrumpir el proceso después de iniciar una acción y antes de recibir el acuse. Al reiniciar, comprobar el efecto existente. Una orden de detener o corregir debe llegar al trabajo correspondiente antes de su siguiente efecto. |
 | 9. Dictado de voz a texto | Revisar el gesto de tocar o mantener pulsado, el permiso de micrófono y los estados de grabación, transcripción, revisión y envío. Hacer reconocible cómo terminar y cancelar. Probar la transcripción como borrador editable antes del envío. Mantener la ilustración, el contraste y el estilo del chat. | En Mac, iPhone y iPad, usar voces sintéticas en español e inglés, silencio, pausa, palabra corregida y dictado largo. Probar un permiso tardío después de soltar, permiso denegado, gesto cancelado por el sistema antes o después de una pulsación larga, cambio de chat y red caída. Medir tiempo hasta el texto editable y errores de transcripción. Verificar con VoiceOver, texto grande y movimiento reducido. Ningún mensaje vacío, repetido o enviado al chat equivocado. |
 | 10. Mensajes en cola y correcciones durante el trabajo | Distinguir «En cola» de «Leer ahora» en la misma tarea. Permitir pasar un mensaje ya enviado de la cola al trabajo en curso. Conservar el pedido original, el progreso, los adjuntos y las acciones que ya ocurrieron. | Mientras una tarea trabaja, añadir dos mensajes, adelantar sólo el segundo, desconectar el iPhone y repetir la petición desde el iPad. Verificar destino, orden, una sola lectura y una sola ejecución. |
+| 11. Gráficos y tablas | Revisar la pregunta, la elección del gráfico y la legibilidad de nombres, unidades, fechas y valores. | En el chat y en la vista ampliada, identificar qué se compara, leer el valor exacto y localizar su fuente con categorías y etiquetas largas. |
+| 12. Diapositivas | Revisar qué información queda visible en la portada y en cada lámina, la navegación y el regreso al chat. | Completar el recorrido con una mano, con teclado y con VoiceOver. Comprobar una lámina densa, una imagen con pie y una fuente extensa. |
+| 13. Productos físicos | Presentar cada modelo o variante con su foto, características comparables y enlace exacto. | Identificar el producto y distinguir dos variantes parecidas. Conservar la correspondencia cuando falten una foto, el precio o la disponibilidad. |
+| 14. Artículos y páginas | Distinguir una lectura editorial, una ficha comercial, una página de referencia y una galería al elegir qué mostrar. | Reconocer el título y la procedencia, abrir el artículo o su fuente y regresar al mismo lugar del chat. Probar contenidos incompletos y páginas sin imagen. |
 
 ### Mensajes mientras Faro trabaja
 
@@ -29,11 +83,26 @@
 
 **Verificación del envío durante una tarea.** El chat y el panel rápido del Mac mantienen en espera los mensajes que llegan mientras Faro trabaja. «Leer ahora» adelanta el mensaje elegido dentro del encargo que lo recibió. Faro conserva el pedido inicial y el resultado de la herramienta en curso, y lee la aclaración antes de empezar el siguiente paso que pueda cambiar algo. El chat distingue la solicitud de la lectura confirmada. Si el turno termina antes, el mensaje conserva su turno en la cola.
 
-Un juez probó dos mensajes pendientes, veinte solicitudes simultáneas, una retirada mientras terminaba la herramienta y dos tareas activas en conversaciones distintas. Contrastó el historial enviado al proveedor y la base SQLite antes y después de incorporar la aclaración. En iPhone y iPad simulados, un toque nativo al segundo mensaje generó una sola petición. El primer mensaje siguió en espera. Los controles midieron 45 puntos de alto y el nombre accesible identificó el mensaje correspondiente. Estas pruebas de interfaz usaron contenido y red simulados. La prueba física de extremo a extremo con la nueva versión sigue pendiente.
+Un juez probó dos mensajes pendientes, veinte solicitudes simultáneas, una retirada mientras terminaba la herramienta y dos tareas activas en conversaciones distintas. Contrastó el historial enviado al proveedor y la base SQLite antes y después de incorporar la aclaración. En iPhone y iPad simulados, un toque nativo al segundo mensaje generó una sola petición. El primer mensaje siguió en espera. Los controles midieron 45 puntos de alto y el nombre accesible identificó el mensaje correspondiente. Estas pruebas de interfaz usaron contenido y red simulados. En otra prueba, el iPhone simulado se conectó por HTTP y WebSocket a una base Mac real y aislada. Tras el toque, el proveedor local recibió la instrucción original y una copia de la aclaración. La base guardó las dos respuestas en orden. Al forzar el cierre del servidor Mac firmado, la revisión `dc03011` recuperó primero el encargo interrumpido y luego el mensaje en espera. Una segunda conexión a SQLite verificó que ambas tareas seguían siendo recuperables durante el intercambio. La prueba de la cola completa en hardware móvil físico sigue pendiente.
+
+### Gráficos, diapositivas, productos y artículos
+
+**Por qué entra en el plan.** En el historial local reciente, después de un tablero con dos opciones, cuatro criterios, tres pasos y ocho enlaces, la persona pidió que Faro le explicara por escrito lo que había encontrado porque el gráfico se leía mal. En otros mensajes pidió fotos de cada opción y cuestionó tanto la elección como la presentación de los artículos. La muestra de siete días contenía 34 tableros. Incluía gráficos con etiquetas de hasta 34 caracteres y tablas de hasta cinco columnas. La muestra no contenía presentaciones de diapositivas. Las situaciones de prueba usan datos ficticios.
+
+**Primeros defectos reproducidos.** En Electron, a 320 píxeles CSS de ancho táctil, un gráfico de doce categorías dibujó doce barras, tres nombres y ningún valor sobre las barras. A 390 píxeles se mostraron los doce valores con tres nombres. La tabla detallada conservó los doce datos. La prueba de cierre exige poder asociar cada cifra a la categoría correcta desde la vista principal. En tarjetas de dos productos con el mismo nombre largo y el mismo precio, dos líneas ocultaron la diferencia de capacidad (32 y 64 GB) a 320, 390 y 1024 píxeles CSS. Las variantes deben poder distinguirse antes de abrir la tienda. En el ejemplo de diapositivas a 320 píxeles, los tres puntos de navegación tenían sólo 12 píxeles de ancho táctil efectivo. Una tarjeta de artículo abierta seguía indicando «hace 2 min» tras avanzar una hora el reloj de prueba.
+
+El lector también reconoció como producto una lámpara de prueba, pero omitió el precio y las existencias que declaraba la tienda. En el sentido contrario, dar un precio como pista para una reseña editorial hizo que se presentara como producto y perdiera el acceso al lector. Cuando una página sólo declaraba la fecha de modificación, Faro la devolvió como fecha de publicación. Cada caso tendrá su propia prueba con el mismo documento de origen.
+
+1. **Empezar por la pregunta.** Revisar lo que el modelo envía a `show_chart` o `show_slides` y lo que finalmente dibuja el cliente. En una comparación, la primera vista debe permitir reconocer las opciones, el criterio decisivo y el resultado. Contrastar valor, unidad y fuente con los datos originales. Distinguir un cero, un valor desconocido y uno que no corresponde. Revisar también los mensajes guardados por versiones anteriores.
+2. **Gráficos y tablas.** Reproducir dos opciones con cuatro criterios, series con distintas escalas, once categorías, etiquetas largas y cinco columnas. Verificar título, leyenda, asociación entre color y serie, ejes y precisión de valores. Comparar el resumen con la tabla de datos y la vista ampliada. En un teléfono estrecho, se debe poder identificar a qué fila, columna y unidad pertenece cada valor, incluso al desplazarse o usar texto grande.
+3. **Diapositivas.** Crear un ejemplo de prueba con portada, texto largo en español, una comparación, una foto con pie y una lámina de fuentes. Medir qué se corta en vertical, qué ocurre al girar el dispositivo y si la persona conserva la lámina y su lugar en el chat al volver. Verificar orden de lectura, anuncio de número de lámina y controles accesibles con toque y teclado.
+4. **Productos físicos.** Comparar dos variantes con nombres parecidos, tres vendedores y fotos distintas. Mantener juntos el modelo, la foto acreditada, los atributos que justifican la comparación y el enlace a la variante exacta. Si existen, mostrar precio con moneda, disponibilidad y procedencia. Distinguir una foto del producto de una ilustración o una imagen sin verificar. Probar galerías, enlaces que caducan, ofertas sin imagen o precio y páginas con varias ofertas para variantes distintas.
+5. **Artículos y otras páginas.** Auditar la decisión de presentar una tarjeta de lectura, una ficha de producto, una página de referencia o un enlace sencillo. Revisar título, medio, autor y fecha cuando existan, extracto fiel y fuente. Probar una página sin metadatos, una reseña que menciona un precio, una página con fecha de actualización pero sin fecha de publicación, un artículo que permanece abierto una hora, una noticia sindicada, dos enlaces al mismo artículo y un lector que falla. Conservar un camino visible al original y la posición del lector al volver.
+6. **Prueba de cierre.** En Mac, en iPhone a 320 y 390 puntos de ancho y en iPad a pantalla completa y dividida, comprobar si se puede leer un valor, seguir una presentación, identificar la variante fotografiada y abrir el artículo correcto. Repetir con texto grande, lector de pantalla y los temas actuales de Faro. Guardar capturas sintéticas, datos de referencia y resultado por superficie. Un juez distinto de quien haga el cambio lo verificará. La aceptación requiere valores y fuentes correctos, texto esencial accesible y ausencia de controles superpuestos.
 
 ## Últimas verificaciones del ciclo
 
-**Entrega Apple.** La base Mac 2612030207 está instalada. Su firma coincide con la candidata y se comprobaron la salud del servidor y la integridad de SQLite después de actualizar. El cliente 2612030203 conserva las firmas, perfiles y recursos de dictado verificados. El iPhone físico se actualizó de 2612030147 a 2612030203. Se leyó la versión instalada y se abrió Faro. La instalación de esa misma versión en el iPad físico sigue pendiente de desbloqueo. El código de la base y los avisos en los dos idiomas se verificaron en `ba071ae`. El cliente corresponde a `ebf0c6a`; la diferencia posterior está íntegramente en el servidor.
+**Entrega Apple.** La base Mac pasó de 2612030207 a 2612030404. Se verificaron su firma, el servidor local, la herramienta de línea de comandos y la integridad de SQLite después de instalar. El iPhone físico pasó de 2612030203 a 2612030354 y Faro abrió con esa versión. La instalación en el iPad físico sigue pendiente de desbloqueo. La base corresponde a `dc03011`. El cliente corresponde a `3d5333a` y sus recursos coinciden con los de la base.
 
 **Navegación del Mac con el teclado.** Una página que cambiaba de sitio 400 ms después de pulsar Escape podía devolver el texto de la página anterior. En Electron se comprobó el destino entre sitios, dentro de un marco, en un enlace a una sección y en una web que cambia de ruta antes de terminar de pintar. Si el contenido todavía no se puede atribuir a la ruta nueva, Faro muestra que sigue cargando. El ensayo de una vista que tardaba ocho segundos devolvió ese estado en 1,96 s. Las pruebas comprobaron una única pulsación y la devolución del control a la persona.
 
