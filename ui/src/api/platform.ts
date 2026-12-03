@@ -25,6 +25,13 @@ export interface Endpoint {
   tunnel?: string
 }
 
+export interface EndpointOptions {
+  reset?: boolean
+  checkTunnel?: boolean
+  /** Move this local port if still current. Existing streams remain open. */
+  replacePort?: number
+}
+
 export interface Connection {
   baseUrl: string
   token: string
@@ -32,7 +39,7 @@ export interface Connection {
    * Asked before every request when present: the iPhone's forwarder moves to a fresh port (with a fresh secret)
    * whenever the app may have been suspended, and a cached port could by then belong to another app.
    */
-  endpoint?: (opts?: { reset?: boolean; checkTunnel?: boolean }) => Promise<Endpoint>
+  endpoint?: (opts?: EndpointOptions) => Promise<Endpoint>
 }
 
 /** `path` (with or without a query) on `e`, plus the forwarder's secret when there is one; `ws` for a socket. */
@@ -160,7 +167,7 @@ interface FaroSecurePlugin {
 interface FaroTailscalePlugin {
   start(options: { hostname?: string; authKey?: string }): Promise<{ state: string; authURL?: string; ips?: string[] }>
   /** The forwarder to host:port: its current port and secret (a fresh pair after the app may have been suspended). */
-  connect(options: { host: string; port?: number; reset?: boolean; checkTunnel?: boolean }): Promise<{ localPort: number; url?: string; secret?: string }>
+  connect(options: { host: string; port?: number } & EndpointOptions): Promise<{ localPort: number; url?: string; secret?: string }>
   status(): Promise<{ state: string; authURL?: string; ips?: string[] }>
   stop(): Promise<void>
   /** Signs this iPhone's node out of Tailscale and forgets its state (after it was removed from the Mac). */
@@ -302,7 +309,7 @@ export const keychainClosed = (e: unknown) => !!(e as { keychain?: boolean } | n
 const closed = (e: unknown) => Object.assign(new Error(tx('platform.llaveroCerrado')), { keychain: true })
 
 /** One question to the plugin at a time per target: concurrent requests share its answer. */
-const asking = new Map<string, Promise<Endpoint>>()
+const asking = new Map<string, { request: Promise<Endpoint>; replacePort?: number }>()
 const recentEndpoints = new Map<string, { endpoint: Endpoint; at: number }>()
 let forceResetForwarder = false
 const ENDPOINT_TTL_MS = 3000
@@ -314,36 +321,40 @@ const endpointClock = () => (typeof performance !== 'undefined' ? performance.no
  * requests on «ready» and immediate message sends reuse the warm keep-alive socket without waiting on
  * the Capacitor bridge; cleared at once on any backgrounding, scene transition, network switch or close.
  */
-export function tailnetEndpoint(host: string, port: number, resetNow = false, checkTunnel = false): Promise<Endpoint> {
+export function tailnetEndpoint(host: string, port: number, resetNow = false, checkTunnel = false, replacePort?: number): Promise<Endpoint> {
   const key = `${host}:${port}`
   if (checkTunnel || resetNow) resetTailnetPort(true)
   if (!forceResetForwarder) {
     const warm = recentEndpoints.get(key)
-    if (warm && endpointClock() - warm.at < ENDPOINT_TTL_MS) return Promise.resolve(warm.endpoint)
+    if (warm && endpointClock() - warm.at < ENDPOINT_TTL_MS && (!replacePort || Number(new URL(warm.endpoint.baseUrl).port) !== replacePort)) return Promise.resolve(warm.endpoint)
   }
-  let p = asking.get(key)
-  if (!p) {
-    const reset = forceResetForwarder
-    forceResetForwarder = false
-    // A forwarder that cannot get a port in 10 s is an error like any other: the client retries later.
-    let timer: ReturnType<typeof setTimeout>
-    const late = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new Error(tx('platform.tunelNoRespondio'))), 10_000)
+  const pending = asking.get(key)
+  if (pending && (!replacePort || pending.replacePort === replacePort)) return pending.request
+  if (replacePort) recentEndpoints.delete(key)
+  const reset = forceResetForwarder
+  forceResetForwarder = false
+  // A forwarder that cannot get a port in 10 s is an error like any other: the client retries later.
+  let timer: ReturnType<typeof setTimeout>
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(tx('platform.tunelNoRespondio'))), 10_000)
+  })
+  const options: EndpointOptions = {}
+  if (reset) options.reset = true
+  if (checkTunnel) options.checkTunnel = true
+  if (replacePort) options.replacePort = replacePort
+  const p = Promise.race([FaroTailscale.connect({ host, port, ...options }), late])
+    .then((r) => {
+      // A network change invalidates pending bridge replies as well as cached ports.
+      if (asking.get(key)?.request !== p) throw new Error(tx('platform.tunelNoRespondio'))
+      const endpoint = { baseUrl: `http://127.0.0.1:${r.localPort}`, tunnel: r.secret }
+      recentEndpoints.set(key, { endpoint, at: endpointClock() })
+      return endpoint
     })
-    p = Promise.race([FaroTailscale.connect(checkTunnel ? { host, port, checkTunnel: true, reset } : reset ? { host, port, reset: true } : { host, port }), late])
-      .then((r) => {
-        // A network change invalidates pending bridge replies as well as cached ports.
-        if (asking.get(key) !== p) throw new Error(tx('platform.tunelNoRespondio'))
-        const endpoint = { baseUrl: `http://127.0.0.1:${r.localPort}`, tunnel: r.secret }
-        recentEndpoints.set(key, { endpoint, at: endpointClock() })
-        return endpoint
-      })
-      .finally(() => {
-        clearTimeout(timer)
-        if (asking.get(key) === p) asking.delete(key)
-      })
-    asking.set(key, p)
-  }
+    .finally(() => {
+      clearTimeout(timer)
+      if (asking.get(key)?.request === p) asking.delete(key)
+    })
+  asking.set(key, { request: p, replacePort })
   return p
 }
 
@@ -363,7 +374,7 @@ export async function resolveConnection(): Promise<Connection | null> {
   if (pairing.mode === 'direct') return { baseUrl: pairing.url ?? `http://${pairing.host}:${pairing.port}`, token }
   const status = await FaroTailscale.start({ hostname: mobileNodeName() })
   if (status.state !== 'running') throw Object.assign(new Error('tailnet'), { tailnet: status })
-  const endpoint = (opts?: { reset?: boolean; checkTunnel?: boolean }) => tailnetEndpoint(pairing.host, pairing.port, opts?.reset === true, opts?.checkTunnel === true)
+  const endpoint = (opts?: EndpointOptions) => tailnetEndpoint(pairing.host, pairing.port, opts?.reset === true, opts?.checkTunnel === true, opts?.replacePort)
   return { baseUrl: (await endpoint()).baseUrl, token, endpoint }
 }
 

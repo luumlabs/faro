@@ -225,7 +225,7 @@ final class LoopbackForwarder: @unchecked Sendable {
     /// The port and secret to use right now. Binds a fresh port (and secret)
     /// first when the current one may have been lost: never started, failed,
     /// or the app may have been suspended since it was bound.
-    func endpoint() async throws -> (port: UInt16, secret: String) {
+    func endpoint(replacing oldPort: UInt16? = nil) async throws -> (port: UInt16, secret: String) {
         try await withCheckedThrowingContinuation { (cont: CheckedContinuation<(port: UInt16, secret: String), Error>) in
             queue.async {
                 guard !self.stopped else {
@@ -233,6 +233,9 @@ final class LoopbackForwarder: @unchecked Sendable {
                     return
                 }
                 self.beat()
+                // Only the observed listener is stale. Other requests may already have rotated it.
+                // Existing streams keep their connections and their own normal idle timeouts.
+                if let oldPort, self.current?.port == oldPort { self.stale = true }
                 if !self.stale, let slot = self.current, slot.port != 0, case .ready = slot.listener.state {
                     cont.resume(returning: (slot.port, slot.secret))
                     return

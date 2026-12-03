@@ -46,12 +46,17 @@ private func refreshCount() -> Int32
         await controller.stop()
         let beforeRemoval = try await controller.start(first)
         precondition(beforeRemoval.state == .running)
+        let revokedListener = try await controller.connect(host: "192.0.2.1", port: 80)
         await stage.hold("close-first")
         let logout = Task { await controller.logout() }
         await stage.waitForArrival("close-first")
         do {
             _ = try await controller.start(second)
             fatalError("Reconnect reopened a revoked identity during logout")
+        } catch FaroTailscaleError.stopped {}
+        do {
+            _ = try await controller.connect(host: "192.0.2.1", port: 80, replacePort: revokedListener.port)
+            fatalError("A short-wake rotation returned an endpoint during logout")
         } catch FaroTailscaleError.stopped {}
         await stage.release("close-first")
         await logout.value
@@ -78,6 +83,10 @@ private func refreshCount() -> Int32
         holdRefresh(1)
         let repeated = try await controller.connect(host: "192.0.2.1", port: 80, checkTunnel: true)
         precondition(repeated.port == endpoint.port && refreshCount() == 1)
+        let rotated = try await controller.connect(host: "192.0.2.1", port: 80, replacePort: repeated.port)
+        let confirmed = try await controller.connect(host: "192.0.2.1", port: 80, replacePort: repeated.port)
+        precondition(rotated == confirmed && rotated.port != repeated.port && refreshCount() == 1,
+                     "A short wake changes one local listener without refreshing the node")
         holdRefresh(0)
         await controller.stop()
         print("PASS node lifecycle: serialized close/restart, interrupted handle acquisition, logout and fresh pairing")

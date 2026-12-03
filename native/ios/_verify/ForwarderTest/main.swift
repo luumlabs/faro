@@ -399,6 +399,20 @@ close(busySock)
 let resetAfter = try await hbFwd.endpoint()
 check(resetAfter.port != resetBefore.port && resetAfter.secret != resetBefore.secret, "resetConnections() rotates to a fresh port and secret")
 
+// A short-wake probe lost its pong. Start a new HTTP pool without disrupting even a temporarily quiet transfer.
+let oldStream = identified(resetAfter.port, resetAfter.secret)
+usleep(600_000)
+async let a = hbFwd.endpoint(replacing: resetAfter.port)
+async let b = hbFwd.endpoint(replacing: resetAfter.port)
+let (freshA, freshB) = try await (a, b)
+check(freshA == freshB && freshA.port != resetAfter.port && freshA.secret != resetAfter.secret, "simultaneous requests replace the observed port once")
+let late = try await hbFwd.endpoint(replacing: resetAfter.port)
+check(late == freshA, "a late report about the old port does not rotate again")
+_ = more.withUnsafeBytes { write(oldStream, $0.baseAddress!, more.count) }
+let echoedAfterRotation = read(oldStream, &probeBuf, probeBuf.count)
+check(echoedAfterRotation == more.count && Data(probeBuf.prefix(more.count)) == more, "a quiet transfer continues through the old listener after rotation")
+close(oldStream)
+
 // 7. stop() refuses new connections
 echoFwd.stop()
 check(waitUntil(3) { !canConnect(port) }, "stopped forwarder refuses connections")

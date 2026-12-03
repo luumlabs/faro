@@ -364,7 +364,7 @@ actor TailnetController {
     /// the secret every connection must present. The JS asks before every
     /// request, so a port that moved (after a possible suspension) is never
     /// used stale.
-    func connect(host: String, port: UInt16, reset: Bool = false, checkTunnel: Bool = false) async throws -> (port: UInt16, secret: String) {
+    func connect(host: String, port: UInt16, reset: Bool = false, checkTunnel: Bool = false, replacePort: UInt16? = nil) async throws -> (port: UInt16, secret: String) {
         let identity = identityRevision
         let gen = generation
         guard loggingOut == nil else { throw FaroTailscaleError.stopped }
@@ -385,7 +385,7 @@ actor TailnetController {
             defer { if wakeRecovery?.key == key { wakeRecovery = nil } }
             try await recovery.value
         } else {
-            return try await openForwarder(host: host, port: port, reset: reset)
+            return try await openForwarder(host: host, port: port, reset: reset, replacePort: replacePort)
         }
         guard loggingOut == nil, identity == identityRevision else { throw FaroTailscaleError.stopped }
         return try await openForwarder(host: host, port: port)
@@ -429,7 +429,7 @@ actor TailnetController {
         log.notice("wake probe: persisted node settled")
     }
 
-    private func openForwarder(host: String, port: UInt16, reset: Bool = false) async throws -> (port: UInt16, secret: String) {
+    private func openForwarder(host: String, port: UInt16, reset: Bool = false, replacePort: UInt16? = nil) async throws -> (port: UInt16, secret: String) {
         guard loggingOut == nil, node != nil else { throw FaroTailscaleError.notStarted }
         let gen = generation
         let key = "\(host.lowercased()):\(port)"
@@ -441,7 +441,7 @@ actor TailnetController {
             guard gen == generation, loggingOut == nil, node != nil else { throw FaroTailscaleError.stopped }
         }
         if let existing = forwarders[key], existing.isListening {
-            let endpoint = try await existing.endpoint()
+            let endpoint = try await existing.endpoint(replacing: replacePort)
             guard gen == generation, loggingOut == nil, forwarders[key] === existing else { throw FaroTailscaleError.stopped }
             return endpoint
         }

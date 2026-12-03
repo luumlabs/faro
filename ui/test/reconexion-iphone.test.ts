@@ -260,6 +260,7 @@ const appStateListeners: ((s: { isActive: boolean }) => void)[] = []
 const tailscaleListeners = new Map<string, ((s: any) => void)[]>()
 let currentForwarderPort = 0
 let onResetForwarder: (() => void) | undefined
+let onReplacePort: ((port: number) => Promise<void>) | undefined
 
 const stored = new Map<string, string>()
 stored.set('faro.pairing', JSON.stringify({ mode: 'tailscale', host: '100.64.0.1', port: 47820, name: 'Mac' }))
@@ -301,8 +302,9 @@ const keychain = new Map([['deviceToken', 'tok_synthetic'], ['pairing', stored.g
   },
   FaroTailscale: {
     start: async () => ({ state: 'running', ips: ['100.64.0.2'] }),
-    connect: async (opts?: { reset?: boolean }) => {
+    connect: async (opts?: { reset?: boolean; replacePort?: number }) => {
       if (opts?.reset) onResetForwarder?.()
+      if (opts?.replacePort) await onReplacePort?.(opts.replacePort)
       return { localPort: currentForwarderPort, secret: 'sec_synthetic' }
     },
     status: async () => ({ state: 'running', ips: ['100.64.0.2'] }),
@@ -448,7 +450,14 @@ async function waitUntil(pred: () => boolean, timeoutMs = 8000): Promise<number>
 
 test('iPhone foreground resume: stable link skips unnecessary wait; dead/switched/cut link shows «Faro conectándose…» immediately, never double-reconnects, keeps chat and draft, and never duplicates messages', async (t) => {
   const mac = await startMacServer()
-  const fwd = await startForwarder(mac.port)
+  let fwd = await startForwarder(mac.port)
+  const forwarders = [fwd]
+  onReplacePort = async port => {
+    if (fwd.port !== port) return
+    fwd = await startForwarder(mac.port)
+    forwarders.push(fwd)
+    currentForwarderPort = fwd.port
+  }
   currentForwarderPort = fwd.port
   onResetForwarder = () => fwd.closeAll()
   const realNow = Date.now
@@ -463,7 +472,9 @@ test('iPhone foreground resume: stable link skips unnecessary wait; dead/switche
     host.parentNode?.removeChild(host)
     detachClient()
     mac.releaseBranchHistory()
-    await fwd.stop()
+    onReplacePort = undefined
+    onResetForwarder = undefined
+    await Promise.all(forwarders.map(f => f.stop()))
     await mac.close()
   })
 
@@ -513,6 +524,12 @@ test('iPhone foreground resume: stable link skips unnecessary wait; dead/switche
   await settle(20)
 
   // 2. A silent upstream misses the probe. Keep the draft readable until the replacement finishes syncing.
+  // Keep several HTTP connections warm, as the WebView does while the chat and its sidebar are visible.
+  // Some must still be idle when the replacement socket asks for the state and visible conversation.
+  await Promise.all(Array.from({ length: 32 }, async () => {
+    const response = await fetch(`http://127.0.0.1:${fwd.port}/api/health`)
+    await response.text()
+  }))
   fwd.severUpstreamsSilently()
   mac.setBlackholePings(true)
   ;(dom.document as unknown as { visibilityState: string; hidden: boolean }).visibilityState = 'hidden'
@@ -536,6 +553,7 @@ test('iPhone foreground resume: stable link skips unnecessary wait; dead/switche
   assert.equal(host.querySelector('.view[data-view-state="active"]')?.hasAttribute('inert'), false, 'the active view is not a hidden tab')
   await waitUntil(() => mac.wsConnections > wsBeforeSilent && getState().conn === 'online' && !getState().syncing)
   assert.ok(performance.now() - silentStart < 1600, 'a silent route is replaced promptly, including HTTP sync')
+  assert.equal(forwarders.length, 2, 'one short wake moves only the stale HTTP pool to a new port')
   mac.setDelayMessagesMs(0)
 
   // 3. Staggered native foreground + appStateChange + post-wake HTTP sync: zero `away 0 s` double reconnect, and «Faro conectándose…» stays until chat sync completes.
@@ -720,14 +738,16 @@ test('a late native reply cannot restore the old port or evict the in-flight rep
   t.mock.method(plugin, 'connect', () => new Promise(resolve => pending.push(resolve)))
   resetTailnetPort()
   const old = tailnetEndpoint('fixture', 80)
-  resetTailnetPort()
-  const fresh = tailnetEndpoint('fixture', 80)
+  const fresh = tailnetEndpoint('fixture', 80, false, false, 8500)
+  assert.equal(tailnetEndpoint('fixture', 80, false, false, 8500), fresh, 'concurrent short-wake reports share the rotation')
+  assert.equal(tailnetEndpoint('fixture', 80), fresh, 'ordinary HTTP also waits for the new origin')
   pending[0]!({ localPort: 8500, secret: 'old' })
   await assert.rejects(old)
   assert.equal(tailnetEndpoint('fixture', 80), fresh)
   pending[1]!({ localPort: 8501, secret: 'new' })
   assert.deepEqual(await fresh, { baseUrl: 'http://127.0.0.1:8501', tunnel: 'new' })
   assert.deepEqual(await tailnetEndpoint('fixture', 80), await fresh)
+  assert.deepEqual(await tailnetEndpoint('fixture', 80, false, false, 8500), await fresh, 'a late wake leaves the newer port alone')
   assert.equal(pending.length, 2)
   resetTailnetPort()
 })

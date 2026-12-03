@@ -1,4 +1,4 @@
-import { biometricError, endpointUrl, FaroSecure, platform, resetTailnetPort, type Connection, type Endpoint } from './platform'
+import { biometricError, endpointUrl, FaroSecure, platform, resetTailnetPort, type Connection, type EndpointOptions, type Endpoint } from './platform'
 import { plainRequest, proofMessage, proofPlan, proofRequest } from '../../../shared/proof.ts'
 import { lang, t } from '../i18n/index.ts'
 import { LiveWatches } from './live-watch'
@@ -112,13 +112,13 @@ export class FaroClient {
   }
 
   /** The address for this request: asked every time on the iPhone (the forwarder moves), fixed elsewhere. */
-  private endpoint(reset = false, checkTunnel = false): Promise<Endpoint> {
-    return this.conn.endpoint ? this.conn.endpoint(checkTunnel ? { checkTunnel: true, reset } : reset ? { reset: true } : undefined) : Promise.resolve({ baseUrl: this.conn.baseUrl })
+  private endpoint(options?: EndpointOptions): Promise<Endpoint> {
+    return this.conn.endpoint ? this.conn.endpoint(options) : Promise.resolve({ baseUrl: this.conn.baseUrl })
   }
 
-  private async url(path: string, ws = false, reset = false, checkTunnel = false): Promise<string> {
+  private async url(path: string, ws = false, options?: EndpointOptions): Promise<string> {
     if (this.closed) throw new Error(t('store.sinConexion'))
-    const endpoint = await this.endpoint(reset, checkTunnel)
+    const endpoint = await this.endpoint(options)
     if (this.closed) throw new Error(t('store.sinConexion'))
     return endpointUrl(endpoint, path, ws)
   }
@@ -476,7 +476,7 @@ export class FaroClient {
   }
 
   /** `probe`: one try even over a native «offline» (it may be stale); a reconnect after it fails is not scheduled. */
-  connect(probe = false) {
+  connect(probe = false, replacePort?: number) {
     this.closed = false
     this.startGuards()
     this.clearProbe(false)
@@ -514,7 +514,11 @@ export class FaroClient {
     const checkTunnel = platform === 'mobile' && !!resume?.suspended && resume.away >= 60_000
       && resume.tries >= 3 && Date.now() - resume.at >= 4500 && !resume.checkedTunnel
     if (checkTunnel && resume) resume.checkedTunnel = true
-    this.url('/api/events', true, reset, checkTunnel).then(
+    let options: EndpointOptions | undefined
+    if (checkTunnel) options = { checkTunnel: true, reset }
+    else if (reset) options = { reset: true }
+    else if (replacePort) options = { replacePort }
+    this.url('/api/events', true, options).then(
       (url) => {
         if (attempt === this.attempt && !this.closed) this.open(url, attempt)
       },
@@ -643,11 +647,12 @@ export class FaroClient {
       this.pingTimer = setTimeout(() => {
         if (this.ws !== ws || this.closed || this.received !== received) return
         this.clearProbe(false)
-        // A late pong is a socket to replace, not a forwarder to reset: the app was not suspended, and a reset would cut
-        // what is still moving through it (a download, an upload). A replacement that cannot even shake hands says more.
+        // A new WebSocket can authenticate while WebKit still sends chat reads on dead pooled HTTP sockets.
+        // Moving only the local listener changes the origin for new reads and preserves transfers on the old port.
+        const oldPort = this.conn.endpoint && ws.url ? Number(new URL(ws.url).port) : undefined
         this.retry = 0
         this.resume = { at: sent, away, tries: 0, suspended: false }
-        this.connect()
+        this.connect(false, oldPort)
       }, RESUME_PING_MS)
       return
     }

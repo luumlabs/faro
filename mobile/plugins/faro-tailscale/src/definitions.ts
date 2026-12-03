@@ -55,6 +55,8 @@ export interface ConnectOptions {
   reset?: boolean;
   /** Verify an unresponsive tunnel after repeated failures during a long foreground return. */
   checkTunnel?: boolean;
+  /** Move the specified local listener if still current, preserving existing streams. */
+  replacePort?: number;
 }
 
 export interface ConnectResult {
