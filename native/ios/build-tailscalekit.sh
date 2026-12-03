@@ -67,7 +67,7 @@ if [ "${SKIP_GO:-0}" = "1" ]; then
 else
   rm -f "$archive_stamp"
   python3 "$HERE/tailscalekit/stream-overlay.py" "$SRC" "$overlay" "$HERE/_verify/stream_test.go"
-  CGO_ENABLED=1 go test -overlay="$overlay/stream.json" -mod=readonly -tags ts_omit_webclient -count=1 -run '^TestFaroStreamHalfClose$' .
+  CGO_ENABLED=1 go test -overlay="$overlay/stream.json" -mod=readonly -tags ts_omit_webclient -count=1 -run '^TestFaro(StreamHalfClose|WakePeerPaths)$' .
 
   CGO_ENABLED=0 go run -mod=readonly "$ROOT/native/tsnet/buildtools/wireguard-init.go" "$(command -v go)" "$overlay"
   export GOWORK="$overlay/go.work"

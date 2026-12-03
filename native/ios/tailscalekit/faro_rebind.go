@@ -16,7 +16,7 @@
 //     destroys a live DERP relay right when Disco needs DERP to send
 //     CallMeMaybe and punch direct UDP, forcing a 300–500 ms TCP+TLS DERP
 //     reconnect on every wake. Instead we rebind + restun first, probe
-//     PingDisco (240 ms), and break DERP only when Disco fails to answer.
+//     PingDisco (240 ms), preserving DERP whenever a live route answers.
 //  2. Go's monotonic clock freezes while iOS suspends the process, so past
 //     ~3–5 min away the Mac has expired the WireGuard session while the iPhone
 //     still believes `time.Since(keypair.created) < RejectAfterTime`. In
@@ -42,10 +42,13 @@ import "C"
 
 import (
 	"context"
+	"net"
 	"net/netip"
+	"slices"
 	"sync"
 	"time"
 
+	"golang.org/x/sync/singleflight"
 	"tailscale.com/client/local"
 	"tailscale.com/ipn/ipnstate"
 	"tailscale.com/tailcfg"
@@ -61,13 +64,15 @@ func pingOK(pr *ipnstate.PingResult, err error) bool {
 // the pre-sleep keypair is still valid on the Mac); if the pre-sleep keypair
 // expired on the Mac, the follow-up TSMP ping rides the freshly established
 // session key as soon as the 1-RTT Noise handshake completes.
-func warmPeerTSMP(lc *local.Client, ip netip.Addr) bool {
+func warmPeerTSMP(ctx context.Context, lc *local.Client, ip netip.Addr) bool {
 	budgets := []time.Duration{75 * time.Millisecond, 150 * time.Millisecond, 220 * time.Millisecond}
 	for i, d := range budgets {
 		if i > 0 {
-			time.Sleep(20 * time.Millisecond)
+			if !wakeDelay(ctx, 20*time.Millisecond) {
+				return false
+			}
 		}
-		pctx, cancel := context.WithTimeout(context.Background(), d)
+		pctx, cancel := context.WithTimeout(ctx, d)
 		pr, err := lc.Ping(pctx, ip, tailcfg.PingTSMP)
 		cancel()
 		if pingOK(pr, err) {
@@ -106,106 +111,251 @@ func FaroTsnetWoke(sd C.int, slept C.int) C.int {
 	if err != nil {
 		return s.recErr(err)
 	}
-	eng, hasEngine := s.s.Sys().Engine.GetOK()
-	type target struct {
-		nodeKey key.NodePublic
-		ip      netip.Addr
+	state, preferred := wakeState(sd, s)
+	if state == nil {
+		return C.EBADF
 	}
-	var peers []target
-	for k, p := range st.Peer {
-		// Only the peers it has talked to: the others have no session to go stale.
-		if p.LastHandshake.IsZero() {
-			continue
-		}
-		if len(p.TailscaleIPs) == 0 {
-			if hasEngine {
-				eng.MarkDevicePeerForHandshake(k)
-			}
-			continue
-		}
-		peers = append(peers, target{nodeKey: k, ip: p.TailscaleIPs[0]})
-	}
+	peers, complete := wakeCandidates(st, preferred)
 	if len(peers) == 0 {
 		return 0
 	}
-
-	var resetDERPOnce sync.Once
-	resetDeadDERP := func() {
-		resetDERPOnce.Do(func() {
-			bctx, bcancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
-			defer bcancel()
+	eng, hasEngine := s.s.Sys().Engine.GetOK()
+	ops := wakeOps{
+		disco: func(dctx context.Context, t wakeTarget) bool {
+			pr, err := lc.Ping(dctx, t.ip, tailcfg.PingDisco)
+			return pingOK(pr, err)
+		},
+		warm: func(ctx context.Context, t wakeTarget) bool {
+			if hasEngine {
+				eng.MarkDevicePeerForHandshake(t.nodeKey)
+			}
+			return warmPeerTSMP(ctx, lc, t.ip)
+		},
+		reset: func(bctx context.Context) {
 			_ = lc.DebugAction(bctx, "break-derp-conns")
 			_ = lc.DebugAction(bctx, "restun")
-		})
+		},
 	}
+	state.recover(ctx, peers, preferred, complete, ops)
+	return 0
+}
 
-	inlineDeadline := time.Now().Add(950 * time.Millisecond)
+const wakePeerLimit = 8
+
+type wakeTarget struct {
+	nodeKey   key.NodePublic
+	ip        netip.Addr
+	online    bool
+	handshake time.Time
+}
+
+type wakeOps struct {
+	disco func(context.Context, wakeTarget) bool
+	warm  func(context.Context, wakeTarget) bool
+	reset func(context.Context)
+}
+
+type wakeNode struct {
+	peer             netip.Addr // protected by libtailscale's servers.mu
+	wave             singleflight.Group
+	cancelBackground context.CancelFunc // owned by the active wave
+}
+
+// Each native handle has its own last successful application dial. A late dial from a
+// stopped node cannot record a destination on its replacement. Never store it on disk.
+var wakeNodes = map[C.int]*wakeNode{}
+
+func wakeState(sd C.int, s *server) (*wakeNode, netip.Addr) {
+	servers.mu.Lock()
+	defer servers.mu.Unlock()
+	if servers.m[sd] != s {
+		return nil, netip.Addr{}
+	}
+	for handle := range wakeNodes {
+		if servers.m[handle] == nil {
+			delete(wakeNodes, handle)
+		}
+	}
+	n := wakeNodes[sd]
+	if n == nil {
+		n = &wakeNode{}
+		wakeNodes[sd] = n
+	}
+	return n, n.peer
+}
+
+func rememberWakePeer(sd C.int, s *server, addr net.Addr) {
+	if addr == nil {
+		return
+	}
+	ip, err := netip.ParseAddrPort(addr.String())
+	if err != nil {
+		return
+	}
+	state, _ := wakeState(sd, s)
+	if state == nil {
+		return
+	}
+	servers.mu.Lock()
+	defer servers.mu.Unlock()
+	if servers.m[sd] == s {
+		state.peer = ip.Addr().Unmap()
+	}
+}
+
+// The actual destination can use IPv6 even when status lists IPv4 first. The last
+// successful TCP destination is a hint, never evidence that some other peer is down.
+func wakeCandidates(st *ipnstate.Status, preferred netip.Addr) ([]wakeTarget, bool) {
+	var peers []wakeTarget
+	for k, p := range st.Peer {
+		if p == nil || len(p.TailscaleIPs) == 0 {
+			continue
+		}
+		t := wakeTarget{nodeKey: k, ip: p.TailscaleIPs[0], online: p.Online, handshake: p.LastHandshake}
+		if preferred.IsValid() && slices.Contains(p.TailscaleIPs, preferred) {
+			t.ip = preferred
+			peers = append(peers, t)
+			continue
+		}
+		if p.LastHandshake.IsZero() {
+			continue
+		}
+		peers = append(peers, t)
+	}
+	slices.SortFunc(peers, func(a, b wakeTarget) int {
+		if (a.ip == preferred) != (b.ip == preferred) {
+			if a.ip == preferred {
+				return -1
+			}
+			return 1
+		}
+		if a.online != b.online {
+			if a.online {
+				return -1
+			}
+			return 1
+		}
+		if d := b.handshake.Compare(a.handshake); d != 0 {
+			return d
+		}
+		return a.ip.Compare(b.ip)
+	})
+	return peers[:min(len(peers), wakePeerLimit)], len(peers) <= wakePeerLimit
+}
+
+func wakeDelay(ctx context.Context, delay time.Duration) bool {
+	select {
+	case <-ctx.Done():
+		return false
+	case <-time.After(delay):
+		return true
+	}
+}
+
+// Probe the same relay generation concurrently. A confirmed preferred destination
+// can proceed immediately, without waiting for an unrelated offline machine.
+func probeWakePeers(ctx context.Context, peers []wakeTarget, preferred netip.Addr, budget time.Duration, ping func(context.Context, wakeTarget) bool) []wakeTarget {
+	round, stop := context.WithTimeout(ctx, budget)
+	defer stop()
+	type result struct {
+		peer wakeTarget
+		ok   bool
+	}
+	ch := make(chan result, len(peers))
+	for _, peer := range peers {
+		go func() { ch <- result{peer, ping(round, peer)} }()
+	}
+	var up []wakeTarget
+	for range peers {
+		var r result
+		select {
+		case r = <-ch:
+		case <-round.Done():
+			// If the timer and a buffered answer are ready together Go can select either.
+			// Drain completed probes before drawing any node-wide conclusion.
+			select {
+			case r = <-ch:
+			default:
+				return up
+			}
+		}
+		if r.ok {
+			if r.peer.ip == preferred {
+				return []wakeTarget{r.peer}
+			}
+			up = append(up, r.peer)
+		}
+	}
+	return up
+}
+
+func forWakePeers(peers []wakeTarget, f func(wakeTarget)) {
 	var wg sync.WaitGroup
 	for _, peer := range peers {
-		wg.Add(1)
-		go func(t target) {
-			defer wg.Done()
-			// Fast path: keep live DERP intact so Disco over UDP or DERP answers in ~5-50 ms.
-			dctx, dcancel := context.WithTimeout(context.Background(), 240*time.Millisecond)
-			pr, derr := lc.Ping(dctx, t.ip, tailcfg.PingDisco)
-			dcancel()
-			discoOK := pingOK(pr, derr)
-
-			// Fallback: if neither direct UDP nor existing DERP answered in 240 ms, the DERP
-			// TCP socket is likely half-open after sleep or a network switch — redial DERP now
-			// and poll Disco until the fresh relay or woken radio answers.
-			if !discoOK {
-				resetDeadDERP()
-				for time.Now().Before(inlineDeadline) {
-					rctx, rcancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
-					rpr, rerr := lc.Ping(rctx, t.ip, tailcfg.PingDisco)
-					rcancel()
-					if pingOK(rpr, rerr) {
-						discoOK = true
-						break
-					}
-					time.Sleep(35 * time.Millisecond)
-				}
-			}
-
-			if discoOK {
-				if hasEngine {
-					eng.MarkDevicePeerForHandshake(t.nodeKey)
-				}
-				// Establish and verify the fresh WireGuard keypair inline before connect()
-				// returns so gvisor's first TCP SYN is never dropped under an expired key.
-				if !warmPeerTSMP(lc, t.ip) {
-					go func() {
-						pctx, done := context.WithTimeout(context.Background(), 2*time.Second)
-						defer done()
-						_, _ = lc.Ping(pctx, t.ip, tailcfg.PingTSMP)
-					}()
-				}
-				return
-			}
-
-			// Radio still associating past inline budget: finish Disco + WireGuard warm-up
-			// in the background before spending WireGuard's 5 s RekeyTimeout.
-			go func() {
-				bgDeadline := time.Now().Add(2500 * time.Millisecond)
-				for time.Now().Before(bgDeadline) {
-					rctx, rcancel := context.WithTimeout(context.Background(), 220*time.Millisecond)
-					rpr, rerr := lc.Ping(rctx, t.ip, tailcfg.PingDisco)
-					rcancel()
-					if pingOK(rpr, rerr) {
-						break
-					}
-					time.Sleep(50 * time.Millisecond)
-				}
-				if hasEngine {
-					eng.MarkDevicePeerForHandshake(t.nodeKey)
-				}
-				warmPeerTSMP(lc, t.ip)
-			}()
-		}(peer)
+		wg.Go(func() { f(peer) })
 	}
 	wg.Wait()
-	return 0
+}
+
+func (n *wakeNode) recover(ctx context.Context, peers []wakeTarget, preferred netip.Addr, complete bool, ops wakeOps) {
+	// Wakes can overlap at the C boundary when Swift stopped waiting for an old one.
+	// Share the decision about the global relay. Later waves replace old background probes.
+	done := n.wave.DoChan("wake", func() (any, error) {
+		if n.cancelBackground != nil {
+			n.cancelBackground()
+		}
+		bg, cancelBackground := context.WithTimeout(context.Background(), 950*time.Millisecond+2500*time.Millisecond)
+		n.cancelBackground = cancelBackground
+		recoverWakePaths(ctx, bg, peers, preferred, complete, ops)
+		return nil, nil
+	})
+	select {
+	case <-done:
+	case <-ctx.Done():
+	}
+}
+
+func recoverWakePaths(ctx, bg context.Context, peers []wakeTarget, preferred netip.Addr, complete bool, ops wakeOps) {
+	inline, cancel := context.WithTimeout(ctx, 950*time.Millisecond)
+	defer cancel()
+	up := probeWakePeers(inline, peers, preferred, 240*time.Millisecond, ops.disco)
+	if inline.Err() != nil {
+		return
+	}
+	if len(up) == 0 && complete {
+		bctx, bcancel := context.WithTimeout(inline, 500*time.Millisecond)
+		ops.reset(bctx)
+		bcancel()
+	}
+	targets := up
+	if len(up) == 0 {
+		targets = peers
+	}
+	primaryMissing := preferred.IsValid() && peers[0].ip == preferred && !slices.ContainsFunc(up, func(t wakeTarget) bool { return t.ip == preferred })
+	if primaryMissing {
+		targets = []wakeTarget{peers[0]}
+	}
+	forWakePeers(targets, func(t wakeTarget) {
+		verified := slices.ContainsFunc(up, func(p wakeTarget) bool { return p.ip == t.ip })
+		try := func(budget context.Context, delay time.Duration) bool {
+			for !verified && budget.Err() == nil {
+				pctx, pcancel := context.WithTimeout(budget, 200*time.Millisecond)
+				verified = ops.disco(pctx, t)
+				pcancel()
+				if !verified && !wakeDelay(budget, delay) {
+					return false
+				}
+			}
+			return verified && budget.Err() == nil && ops.warm(budget, t)
+		}
+		if !try(inline, 35*time.Millisecond) && bg.Err() == nil {
+			go func() {
+				budget, stop := context.WithTimeout(bg, 2500*time.Millisecond)
+				defer stop()
+				try(budget, 50*time.Millisecond)
+			}()
+		}
+	})
 }
 
 //export FaroTsnetDialTimeout
@@ -229,6 +379,7 @@ func FaroTsnetDialTimeout(sd C.int, network, addr *C.char, timeoutMs C.int, conn
 		_ = netConn.Close()
 		return s.recErr(err)
 	}
+	rememberWakePeer(sd, s, netConn.RemoteAddr())
 	return 0
 }
 

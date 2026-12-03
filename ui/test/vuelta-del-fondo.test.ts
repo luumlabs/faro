@@ -96,7 +96,7 @@ test('the private network inside the app tracks real suspension and network chan
   assert.match(added, /if p\.LastHandshake\.IsZero\(\) \{\n\t\t\tcontinue\n\t\t\}/)
   assert.match(added, /lc\.Ping\(dctx, t\.ip, tailcfg\.PingDisco\)/)
   assert.match(added, /eng\.MarkDevicePeerForHandshake\(t\.nodeKey\)/)
-  assert.match(added, /warmPeerTSMP\(lc, t\.ip\)/)
+  assert.match(added, /warmPeerTSMP\(ctx, lc, t\.ip\)/)
   assert.match(added, /lc\.Ping\(pctx, ip, tailcfg\.PingTSMP\)/)
   // Never the action that closes every TCP connection of the process (the forwarders and the database with them).
   assert.doesNotMatch(added, /break-tcp-conns/)
