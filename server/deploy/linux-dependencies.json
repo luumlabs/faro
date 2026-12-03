@@ -1,6 +1,6 @@
 {
   "registrySnapshot": "2026-11-30T23:00:00Z",
-  "lockSha256": "139ffc1486544b440194fd1803706389e4ee6d896bb30d3411f172333327b867",
+  "lockSha256": "f70e30a635c03551841ecf3595be5d74085349e1b95a2f940555130377b5ebf0",
   "overrides": {
     "@hono/node-server": "2.1.6",
     "@huggingface/jinja": "0.5.13",
