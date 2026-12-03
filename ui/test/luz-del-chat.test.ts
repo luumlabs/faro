@@ -387,6 +387,9 @@ test('dense category bars keep every series label and figure with its category, 
   assert.match(rows, /-2,625\s*km/)
   assert.match(rows, /sin dato/)
   assert.match(render(true), /class="ex-surface"/)
+  const mixed = { ...chart, series: [{ name: 'Turno', values: labels.map((_, i) => i ? 12 : 0.001) }] }
+  const marks = html(createElement(Plot as never, { chart: mixed, locale: 'es', width: 280 }))
+  assert.equal((marks.match(/class="pp-pool"/g) ?? []).length, labels.length - 1)
   assert.equal(temporalCategories(['ene.', 'feb.', 'mar.', 'abr.'], 'es'), true)
   assert.equal(temporalCategories(['Q1 2024', 'Q2 2024', 'Q3 2024', 'Q4 2024'], 'en'), true)
   assert.equal(temporalCategories(['Mercado de mayo', 'Mercado de junio'], 'es'), false)

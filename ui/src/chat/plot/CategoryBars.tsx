@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { PAINTS } from '../../art/paint-data.ts'
 import { categoryLabels, formatValue } from '../../components/chat/visual/format.ts'
 import { barPath } from '../../components/chat/visual/geometry.ts'
 import { finite, lying } from '../../components/chat/visual/plot.ts'
@@ -16,7 +17,7 @@ export function CategoryBars({ chart, locale, seed, label }: { chart: BarChart; 
     const shapes = chart.series.flatMap((series) => series.values.slice(0, chart.labels.length).flatMap((v) => {
       if (!finite(v) || v === 0) return []
       const width = Math.abs(x(v) - zero)
-      return [{ w: Math.min(6, width), perimeter: 2 * (width + 6) }]
+      return width < PAINTS.minWidth ? [] : [{ w: 6, perimeter: 2 * (width + 6) }]
     }))
     return { x, zero, crossesZero: low < 0 && high > 0, paint: paintsAll(shapes) }
   }, [chart, locale])
@@ -43,7 +44,7 @@ export function CategoryBars({ chart, locale, seed, label }: { chart: BarChart; 
                         <svg className="plot pl-category-ink" viewBox="0 0 200 10" preserveAspectRatio="none" aria-hidden="true" focusable="false">
                           {crossesZero && <path className="base" d={`M${zero} 0v10`} />}
                           {finite(value) && <>
-                            {value !== 0 && <WashShape d={barPath(Math.min(zero, end), 2, Math.abs(end - zero), 6, end >= zero ? 'right' : 'left', 1)} seed={shapeSeed(seed, i * chart.series.length + j)} n={styles[j]!.tone} paint={paint} />}
+                            {value !== 0 && <WashShape d={barPath(Math.min(zero, end), 2, Math.abs(end - zero), 6, end >= zero ? 'right' : 'left', 1)} seed={shapeSeed(seed, i * chart.series.length + j)} n={styles[j]!.tone} paint={paint && Math.abs(end - zero) >= PAINTS.minWidth} />}
                             <Edge x0={end} x1={end} y0={1} y1={9} />
                           </>}
                         </svg>
