@@ -192,7 +192,7 @@ export class OfficialDocs {
     if ((!words.length && !criterion) || versioned.test(unversionedTopic) || /\bwcag\s*\d+/i.test(unversionedTopic)) return []
     const selected = catalogs.filter(catalog => {
       const host = new URL(catalog.index).hostname
-      if (catalog.format === 'swift-book' && swiftHomonym.test(topic)) return false
+      if (catalog.format === 'swift-book' && swiftHomonym(topic)) return false
       if (criterion && !catalog.wcagEdition) return false
       if (wcagRelease && catalog.wcagEdition !== wcagRelease[1]) return false
       if (catalog.wcagEdition && catalog.wcagEdition !== (wcagRelease?.[1] ?? '2.2')) return false

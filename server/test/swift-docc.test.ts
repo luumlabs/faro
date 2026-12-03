@@ -80,6 +80,18 @@ test('compound questions use published section headings to discriminate between 
   assert.ok(f.calls.every(u => new URL(u).hostname==='docs.swift.org' && !u.includes('?')))
 })
 
+test('a species name makes no index request, while bird examples still work in Swift programming questions', async () => {
+  const f = fixture()
+  for (const topic of ['Swift parrot nesting habitat conservation documentation', 'Hábitat de los loros swift']) {
+    assert.deepEqual(await f.docs.search(topic, allowed, [], signal()), [])
+  }
+  assert.deepEqual(f.calls, [])
+  for (const topic of ['Swift protocols using a bird as an example', 'Model a swift parrot with protocols in Swift']) {
+    const hits = await f.docs.search(topic, allowed, [], signal())
+    assert.equal(hits[0]?.url, page('protocols'))
+  }
+})
+
 test('scope, homonyms, editions, unrelated paths, redirects and documents without readable prose',async () => {
   const f = fixture()
   for (const q of ['Taylor Swift tour dates','película con Taylor Swift','Swift 5 actores','Swift v6 protocols','Swift 5.9 protocols','Swift protocols 2020','r/music Swift concerts'])

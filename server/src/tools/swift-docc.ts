@@ -33,7 +33,13 @@ export function swiftSubjects(topic: string): string[] {
 }
 
 // General web engines remain available for these homonyms; do not even fetch the documentation index.
-export const swiftHomonym = /\b(?:taylor|jonathan|musician|music|m[uú]sica|singer|cantante|song|canci[oó]n|album|[áa]lbum|pel[ií]cula|box office|banking|bancario|iban|bic)\b/i
+export function swiftHomonym(topic: string): boolean {
+  if (/\b(?:taylor|jonathan|musician|music|m[uú]sica|singer|cantante|song|canci[oó]n|album|[áa]lbum|pel[ií]cula|box office|banking|bancario|iban|bic)\b/i.test(topic)) return true
+  // The species name is not a mention of the language. An independent mention still counts,
+  // e.g. “model a swift parrot with protocols in Swift”.
+  const outsideSpeciesName = topic.replace(/\b(?:swift\s+parrots?|loros?\s+swift)\b/gi, ' ')
+  return outsideSpeciesName !== topic && !/\bswift\b/i.test(outsideSpeciesName)
+}
 
 export function swiftChapters(body: string): {title: string; url: string; edition: string}[] {
   const data = record(JSON.parse(body))
