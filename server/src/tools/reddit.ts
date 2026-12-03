@@ -380,7 +380,7 @@ function commentInThread(raw: any, postId: string, subreddit?: string): boolean 
     if (!path || path[2]!.toLowerCase() !== postId) return false
     const expectedSub = subreddit ?? raw.subreddit
     if (path[1] && expectedSub && path[1].toLowerCase() !== String(expectedSub).toLowerCase()) return false
-    if (path[4] && raw.id != null && path[4].toLowerCase() !== String(raw.id).toLowerCase()) return false
+    if (path[4] && raw.id != null && path[4].toLowerCase() !== commentId(raw)) return false
   }
   return true
 }
@@ -393,7 +393,9 @@ function commentInWindow(raw: any, { now, after }: CommentScope): boolean {
 
 function commentId(raw: any): string | undefined {
   const id = raw.id ?? archivePath(raw.permalink)?.[4]
-  return typeof id === 'string' && /^[a-z0-9]{1,10}$/i.test(id) ? id.toLowerCase() : undefined
+  if (typeof id !== 'string') return
+  // Arctic Shift accepts base-36 IDs and comment fullnames; the permalink carries the bare ID.
+  return /^(?:t1_)?([a-z0-9]{1,32})$/i.exec(id)?.[1]?.toLowerCase()
 }
 
 function commentThread(raw: any): string | undefined {
@@ -601,8 +603,10 @@ const uncertainOrIndirect = /\b(?:would|should|might|could|want to|plan to|going
 function queryPassage(body: string, subjects: string[][], reporting: boolean, matchesDevice: (text: string) => boolean) {
   const canReport = reporting && !promotion.test(body)
   let best = { excerpt: '', rank: 0, reported: false }
-  for (const sentence of body.split(/(?<=[.!?;])\s+|\n+/u)) {
-    const text = sentence.trim()
+  // Preserve the separators so an outcome or qualification after the matching sentence stays a literal passage.
+  const parts = body.split(/((?<=[.!?;])\s+|\n+)/u)
+  for (let i = 0; i < parts.length; i += 2) {
+    const text = parts[i]!.trim()
     if (!text || /^(?:>|&gt;|[“"«]|https?:\/\/)/i.test(text)) continue
     const words = new Set(tokenize(text))
     const normalized = searchableText(text)
@@ -613,7 +617,14 @@ function queryPassage(body: string, subjects: string[][], reporting: boolean, ma
         !/[?¿]/.test(text) && !uncertainOrIndirect.test(normalized) && describesOwnUse(text)
       const rank = matched.length / terms.length + Math.min(matched.length, 4) / 10 + (reported ? 2 : 0)
       if (rank > best.rank) {
-        const excerpt = text.length > 260 ? topicExcerpt(text, matched) : text
+        let excerpt = text.length > 260 ? topicExcerpt(text, matched) : text
+        for (let next = i + 2; next < parts.length; next += 2) {
+          const separator = parts[next - 1]!
+          const following = parts[next]!.trimEnd()
+          if (text.length > 260 || separator.includes('\n') || !following || /^(?:>|&gt;)/i.test(following) ||
+            excerpt.length + separator.length + following.length > 260) break
+          excerpt += separator + following
+        }
         best = {excerpt, rank, reported: reported && describesOwnUse(excerpt)}
       }
     }

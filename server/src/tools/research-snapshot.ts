@@ -140,7 +140,7 @@ export function parseResearchSnapshot(input: unknown): ResearchSnapshot | undefi
       )) ||
     (input.withdrawnReddit !== undefined && input.withdrawnReddit !== 'all' &&
       (!Array.isArray(input.withdrawnReddit) || input.withdrawnReddit.length > maxWithdrawals ||
-        !input.withdrawnReddit.every(id => typeof id === 'string' && /^[a-z0-9]{5,10}(?:\/[a-z0-9]{1,10})?$/.test(id)) ||
+        !input.withdrawnReddit.every(id => typeof id === 'string' && /^[a-z0-9]{5,10}(?:\/[a-z0-9]{1,32})?$/.test(id)) ||
         new Set(input.withdrawnReddit).size !== input.withdrawnReddit.length)) ||
     (input.redditStatus !== undefined &&
       (typeof input.redditStatus !== 'string' ||

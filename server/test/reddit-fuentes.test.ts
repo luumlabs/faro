@@ -263,7 +263,7 @@ test('deep searches cite the participant and date of a relevant nested reply in 
   quiet(t)
   const stamp = Math.floor(Date.now() / 1000)
   const root = '/r/woodworking/comments/bench1/oil/'
-  const reply = 'I tested walnut oil on three birch boards and the finish dried evenly.'
+  const reply = 'I tested walnut oil on three birch boards. Two dried evenly and one kept a sticky patch.'
   const post = {id: 'bench1', subreddit: 'woodworking', title: 'Walnut oil on birch', selftext: 'Does this finish hold up?', created_utc: stamp - 3600, num_comments: 9}
   const comment = (id: string, body: string, score: number) => ({
     id, body, score, author: 'fixture_' + id, subreddit: 'woodworking', link_id: 't3_bench1',

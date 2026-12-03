@@ -311,3 +311,13 @@ test('opening a comment citation reads that response with its own date and sourc
   assert.match(gone.markdown, /retirado/)
   assert.doesNotMatch(gone.markdown, /second firing/)
 })
+
+test('the comment ID and its fullname resolve to the same observed permalink', async t => {
+  const id = 'comment000042'
+  const url = base + '_/' + id + '/'
+  const row = comment('I tested this finish twice.', {id: 't1_' + id, link_id:'t3_abc123', subreddit:'ceramics', permalink:new URL(url).pathname})
+  archive(t, u => Response.json({data: u.pathname === '/api/posts/ids' ? [post] : [row]}))
+  const result = await runRedditResearch({action:'thread', thread:url})
+  assert.deepEqual(result.urls, [url])
+  assert.deepEqual(result.comments.map(c => c.id), [id])
+})
