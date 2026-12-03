@@ -6,7 +6,7 @@
 
 ## Seguimiento paso a paso
 
-**Paso actual B1.** Reproducir una consulta difícil en español y otra en inglés desde el chat. Recoger qué fuente respondió, cuánto tardó y qué evidencia llegó al modelo. Las pruebas físicas que necesitan un dispositivo desbloqueado quedan registradas aparte.
+**Paso actual B2.** Corregir la búsqueda de documentación técnica que devuelve resultados enciclopédicos sin llegar a la fuente oficial. Repetir la misma consulta por el chat y verificar el pasaje recibido. El fallo de Reddit queda registrado para B3. Las pruebas físicas que necesitan un dispositivo desbloqueado quedan registradas aparte.
 
 Una casilla marcada significa que existe la prueba indicada. Para cada cambio, reproducir el fallo, corregirlo y pedir a un juez independiente que repita el caso. Si el juez encuentra un contraejemplo, reabrir ese mismo paso. Las áreas de la tabla posterior conservan sus números para poder consultar el alcance original.
 
@@ -22,7 +22,7 @@ Una casilla marcada significa que existe la prueba indicada. Para cada cambio, r
 ### B. Búsqueda web, Reddit e investigación avanzada (área 4)
 
 - [x] B0. Guardar una primera medición repetible. En veinte consultas públicas, el resultado previsto pasó de ocupar el primer puesto en cuatro a ocuparlo en quince. En seis consultas de lectura profunda, cuatro devolvieron pasajes de la fuente esperada.
-- [ ] B1. Reproducir desde el flujo normal de chat una consulta fallida en español y otra en inglés. Registrar formulación, tiempos, resultados, disponibilidad del proveedor y si se necesitó abrir el navegador. Conservar la muestra anterior para comparar.
+- [x] B1. En la base Mac 2612030404, dos consultas públicas pasaron por el chat con un modelo sintético que solicitó `web_search`. La consulta de experiencias de sincronización en una comunidad obtuvo cero hilos en 1,24 s. La de aislamiento de actores en Swift obtuvo tres páginas de Wikipedia y leyó dos, sin llegar a la documentación oficial, en 3,52 s. Ambas respuestas quedaron guardadas. Una repetición independiente con la herramienta distribuida confirmó los dos resultados. Se observaron respuestas HTTP 202 del buscador y 422 del archivo de Reddit. La prueba usó transporte público real.
 - [ ] B2. Resolver y verificar un fallo de búsqueda web cada vez, empezando por el de B1. Medir tiempo hasta la primera fuente útil y relevancia. Mantener las restricciones de fecha, idioma y dominio al reformular.
 - [ ] B3. Verificar la ruta de Reddit con y sin coincidencias, con servicio indisponible y con una comunidad concreta. Distinguir lo leído en una conversación, lo indexado por terceros y el número de fuentes realmente consultadas. Comprobar procedencia y fechas.
 - [ ] B4. En una investigación de varias preguntas, comprobar qué pasajes llegan al modelo para cada una. Corregir las pérdidas reproducidas y verificar que cada conclusión tiene una fuente leída o se identifica qué evidencia falta.
