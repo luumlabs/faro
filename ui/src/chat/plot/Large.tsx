@@ -1,7 +1,15 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, type MouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { holdInertOutside, topModal } from '../../components/inert.ts'
 import { IN_LARGE, PlotContext } from './context.ts'
+
+/** WebKit can activate a button by touch without focusing it. Remember the actual opener in both views. */
+export function openFromButton(open: () => void) {
+  return (event: MouseEvent<HTMLButtonElement>) => {
+    event.currentTarget.focus({ preventScroll: true })
+    open()
+  }
+}
 
 /*
  * Something of the conversation seen large: over the whole window, in a layer of its own, with everything behind it
@@ -19,9 +27,9 @@ export function Large({ label, className, focus, onClose, children }: { label: s
   done.current = onClose
   useEffect(() => {
     const el = layer.current
-    const release = el ? holdInertOutside(el) : undefined
     const before = document.activeElement as HTMLElement | null
-    el?.querySelector<HTMLElement>(focus)?.focus()
+    const release = el ? holdInertOutside(el) : undefined
+    el?.querySelector<HTMLElement>(focus)?.focus({ preventScroll: true })
     const onKey = (e: globalThis.KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented || !topModal(el)) return
       e.preventDefault()
@@ -31,7 +39,7 @@ export function Large({ label, className, focus, onClose, children }: { label: s
     return () => {
       window.removeEventListener('keydown', onKey)
       release?.()
-      before?.focus?.()
+      before?.focus?.({ preventScroll: true })
     }
   }, [])
   return createPortal(

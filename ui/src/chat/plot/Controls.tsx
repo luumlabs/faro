@@ -1,5 +1,6 @@
 import { ControlArt } from '../../art/ControlArt.tsx'
 import { t } from '../../i18n/index.ts'
+import { openFromButton } from './Large.tsx'
 
 /*
  * The drawn controls of a chart, beside its title (diseno-visuales.md §1.2): the ledger opens its numbers, the open
@@ -22,7 +23,7 @@ export function Controls({ numbers, onLarge, onClose }: { numbers?: { open: bool
         </button>
       )}
       {onLarge && (
-        <button type="button" className="pl-ctl" aria-haspopup="dialog" aria-label={t('chat.verGrande')} title={t('chat.verGrande')} onClick={onLarge}>
+        <button type="button" className="pl-ctl" aria-haspopup="dialog" aria-label={t('chat.verGrande')} title={t('chat.verGrande')} onClick={openFromButton(onLarge)}>
           <ControlArt name="large" />
         </button>
       )}

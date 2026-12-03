@@ -245,4 +245,5 @@ test('Esc puts the large view away, and the small deck is on the slide she left 
   await settle()
   assert.equal(layer(), null, 'Esc closes it')
   assert.equal(here(d.host), 1, 'the small one went to the same slide')
+  assert.ok(dom.document.activeElement === d.q('.deck-act-large'), 'activating the opener without prior focus still restores the button')
 })

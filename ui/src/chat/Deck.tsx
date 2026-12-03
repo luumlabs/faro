@@ -1,4 +1,4 @@
-import { Children, useContext, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from 'react'
+import { Children, useContext, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from 'react'
 import { ControlArt } from '../art/ControlArt.tsx'
 import type { ControlName } from '../art/controls.ts'
 import { DOTS_MAX, pageAt, pageForKey } from '../components/chat/carousel.ts'
@@ -9,7 +9,7 @@ import '../styles/deck.css'
 import { VisualContext } from './context.ts'
 import { FollowContext } from './follow.ts'
 import { IN_DECK, PlotContext, type PlotEnv } from './plot/context.ts'
-import { Large } from './plot/Large.tsx'
+import { Large, openFromButton } from './plot/Large.tsx'
 import { SlideMark } from './SlideArt.tsx'
 
 /*
@@ -310,7 +310,7 @@ function Strip({ slides, label, start, large, fresh: isFresh = false, onIndex, o
   }, [overview])
 
   const title = slideTitle(data[index])
-  const act = (name: ControlName, words: string, onClick: () => void, extra: Record<string, unknown> = {}) => (
+  const act = (name: ControlName, words: string, onClick: (event: MouseEvent<HTMLButtonElement>) => void, extra: Record<string, unknown> = {}) => (
     <button type="button" className={`deck-act deck-act-${name}`} aria-label={words} title={words} onClick={onClick} {...extra}>
       <ControlArt name={name} className="ex-24" />
     </button>
@@ -402,7 +402,7 @@ function Strip({ slides, label, start, large, fresh: isFresh = false, onIndex, o
           )}
           {large && anyNotes && act('notes', t('visual.notas'), () => setNotes(!notes), { 'aria-pressed': notes })}
           {canFull && act('screen', t('visual.pantallaCompleta'), screen, { 'aria-pressed': full })}
-          {large ? act('close', t('chat.cerrar'), onLarge) : act('large', t('chat.verGrande'), onLarge)}
+          {large ? act('close', t('chat.cerrar'), onLarge) : act('large', t('chat.verGrande'), openFromButton(onLarge), { 'aria-haspopup': 'dialog' })}
         </span>
       </div>
       <span className="sr" aria-live="polite">
