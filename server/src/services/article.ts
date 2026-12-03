@@ -896,7 +896,7 @@ function productFacts(nodes: LdNode[], base: string): ProductFacts | 'listing' |
   const result: ProductFacts = name ? { title: plainText(name, ARTICLE.titleChars) } : {}
   if (!variant) return result
   // Shops often give every capacity the same name and publish the distinction as a variant property.
-  if (result.title && (groups.length || variant.isVariantOf || products.size > 1)) {
+  if (result.title) {
     const attributes = [variant.size, variant.color, variant.material, variant.pattern].flatMap(v =>
       entries(v).map(x => str(x) ?? (record(x) ? str(x.name) : undefined)).filter((x): x is string => !!x))
     for (const p of entries(variant.additionalProperty).filter(record)) {
@@ -905,10 +905,14 @@ function productFacts(nodes: LdNode[], base: string): ProductFacts | 'listing' |
         if (size) attributes.push([size, str(p.unitText)].filter(Boolean).join(' '))
       }
     }
-    if (!attributes.length && str(variant.sku)) attributes.push(str(variant.sku)!)
+    const sku = str(variant.sku)
+    if (!attributes.length && sku && (groups.length || variant.isVariantOf || products.size > 1)) attributes.push(sku)
     const title = result.title.toLowerCase()
     const parts = new Set(attributes.slice(0, 8).map(v => plainText(v, 48)).filter(v => v && !title.includes(v.toLowerCase())))
-    if (parts.size) result.title = plainText([result.title, ...parts].join(' · '), ARTICLE.titleChars)
+    if (parts.size) {
+      const suffix = plainText([...parts].join(' · '), 120)
+      result.title = plainText(result.title, ARTICLE.titleChars - suffix.length - 3) + ' · ' + suffix
+    }
   }
   for (const value of entries(variant.image)) {
     const address = absolute(str(value) ?? (record(value) ? str(value.contentUrl) ?? str(value.url) : undefined), base)
