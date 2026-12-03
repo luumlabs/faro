@@ -2091,7 +2091,7 @@ export class Runtime {
     const stopped = () => {
       // The calls it cut get their true outcome (closeCut), and she reads whether something was left half done.
       if (!noted && input.resumingInterrupted && input.pendingResearch) {
-        this.keepRecoveredResearch(conversationId, input.pendingResearch, undefined, ctx.incognito)
+        this.keepResearchResult(conversationId, input.pendingResearch, undefined, ctx.incognito ? 'revoked' : 'tracked')
       }
       if (!noted) app.conversations.add(conversationId, this.closeCut(conversationId, this.closing ? 'quit' : lockedOut(signal) ? 'lock' : 'stop', undefined, fromSeq))
       noted = true
@@ -2232,7 +2232,7 @@ export class Runtime {
               ? await this.execute(pending, tools, { ...ctx, researchCall: { ...saved, restoring: true } })
               : undefined
             if (signal.aborted) throw stopped()
-            if (this.keepRecoveredResearch(conversationId, saved, result, ctx.incognito)) markTainted()
+            if (this.keepResearchResult(conversationId, saved, result, ctx.incognito ? 'revoked' : 'tracked')?.tainted) markTainted()
           }
         }
         let history = await readHistory()
@@ -2526,17 +2526,22 @@ export class Runtime {
         for (const call of message.toolCalls) {
           // C9 live steering: a message of hers that is waiting is read at the next step; a call with a side effect
           // does not start before that (execute checks it once it knows what the call does), a read finishes.
-          const callCtx = call.name === 'web_search' && !ctx.incognito
+          const callCtx: ToolContext = call.name === 'web_search'
             ? { ...ctx, researchCall: { messageSeq: assistant.seq, callId: call.id } } : ctx
-          if (callCtx.researchCall && active?.currentItem?.rowId) {
+          if (callCtx.researchCall && !ctx.incognito && active?.currentItem?.rowId) {
             this.store.bindResearch(active.currentItem.rowId, assistant.seq, call.id)
           }
-          const r = await this.execute(call, tools, callCtx, stepProgress, () => !ending && (((canTakeIn || routineId) && this.hasPendingTakeIn(conversationId)) || routineInput().length > 0))
-          const shown = (r.attachments ?? []).map((a) => app.conversations.saveImage(Buffer.from(a.data, 'base64'), a.mime))
-          // A shown image's id lets the agent reuse it (a slide deck's image slide); a chart or deck rides in meta.visual.
-          const receipt = toolResultMessage(r)
-          const content = shown.length ? `${receipt.content} (${shown.length === 1 ? 'id de la imagen' : 'ids de las imágenes'}: ${shown.map((s) => s.id).join(', ')})` : receipt.content
-          app.conversations.add(conversationId, { role: 'tool', content, toolCallId: call.id, toolName: call.name, source: 'tool', images: shown.length ? shown : undefined, meta: receipt.meta })
+          const observed = await this.execute(call, tools, callCtx, stepProgress, () => !ending && (((canTakeIn || routineId) && this.hasPendingTakeIn(conversationId)) || routineInput().length > 0))
+          const research = callCtx.researchCall
+          const r = research ? this.keepResearchResult(conversationId, research, observed, research.checkpointOpened ? 'tracked' : 'untracked') : observed
+          if (!r) continue
+          if (!research) {
+            const shown = (r.attachments ?? []).map((a) => app.conversations.saveImage(Buffer.from(a.data, 'base64'), a.mime))
+            // A shown image's id lets the agent reuse it (a slide deck's image slide); a chart or deck rides in meta.visual.
+            const receipt = toolResultMessage(r)
+            const content = shown.length ? `${receipt.content} (${shown.length === 1 ? 'id de la imagen' : 'ids de las imágenes'}: ${shown.map((s) => s.id).join(', ')})` : receipt.content
+            app.conversations.add(conversationId, { role: 'tool', content, toolCallId: call.id, toolName: call.name, source: 'tool', images: shown.length ? shown : undefined, meta: receipt.meta })
+          }
           if (r.tainted) markTainted()
           if (r.incognito) markIncognito()
           if (r.endTurn) ending = true
@@ -3835,18 +3840,22 @@ export class Runtime {
   }
 
   /** A forget, deletion or tool receipt may arrive while the network read is suspended. Commit only to its live owner. */
-  private keepRecoveredResearch(conversationId: string, owner: ResearchCall, observed?: ToolResult, incognito = false): boolean {
+  private keepResearchResult(conversationId: string, owner: ResearchCall, observed?: ToolResult, mode: 'tracked' | 'untracked' | 'revoked' = 'tracked'): ToolResult | undefined {
     return this.app.db.tx(() => {
       const call = this.pendingResearchCall(conversationId, owner)
       if (!call) {
         clearResearchCheckpoint(this.app.db, conversationId, owner.messageSeq, owner.callId)
-        return false
+        return
       }
-      const saved = !incognito && readResearchCheckpoint(this.app.db, conversationId, owner.messageSeq, owner.callId)
-      const result = saved ? observed ?? this.partialResearch(saved) : { content: 'La lectura interrumpida ya no está disponible en este chat.' }
+      let result = observed
+      if (mode !== 'untracked') {
+        const saved = mode === 'tracked' && readResearchCheckpoint(this.app.db, conversationId, owner.messageSeq, owner.callId)
+        result = saved ? observed ?? this.partialResearch(saved) : { content: 'La lectura interrumpida ya no está disponible en este chat.' }
+      }
+      if (!result) return
       if (result.tainted && !this.app.conversations.get(conversationId).tainted) this.app.conversations.update(conversationId, { tainted: true })
       this.app.conversations.add(conversationId, { role: 'tool', ...toolResultMessage(result), toolCallId: call.id, toolName: call.name, source: 'tool' })
-      return result.tainted === true
+      return result
     })
   }
 
@@ -3868,7 +3877,7 @@ export class Runtime {
         if (deferResearch?.messageSeq === messageSeq && deferResearch.callId === call.id) continue
         const saved = readResearchCheckpoint(this.app.db, conversationId, messageSeq, call.id)
         if (saved) {
-          this.keepRecoveredResearch(conversationId, { messageSeq, callId: call.id })
+          this.keepResearchResult(conversationId, { messageSeq, callId: call.id })
           continue
         }
       }

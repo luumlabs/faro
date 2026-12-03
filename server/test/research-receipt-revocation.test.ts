@@ -1,4 +1,4 @@
-import { test } from 'node:test'
+import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -9,7 +9,7 @@ import { PROVIDERS } from '../src/providers/catalog.ts'
 import type { ChatMessage, Provider } from '../src/providers/types.ts'
 import { readResearchCheckpoint, saveResearchCheckpoint } from '../src/services/research-checkpoints.ts'
 import type { ResearchSnapshot } from '../src/tools/research-snapshot.ts'
-import { webTools } from '../src/tools/web.ts'
+import { duck, webEngines, webTools } from '../src/tools/web.ts'
 import { until } from './support/wait.ts'
 
 process.env.FARO_SECRETS = 'file'
@@ -17,7 +17,11 @@ process.env.FARO_SECRETS = 'file'
 const stale = 'The trial used twenty samples of blue stoneware.'
 const committed = 'A result was already committed.'
 const url = 'https://example.org/stoneware'
-const call = { id: 'reading', name: 'web_search', arguments: JSON.stringify({ query: 'blue stoneware' }) }
+const call = {
+  id: 'reading',
+  name: 'web_search',
+  arguments: JSON.stringify({ query: 'blue stoneware', scale: 'quick', extract_top: 0, domains: ['example.org'] }),
+}
 const excerpt = 'The first public report used glazed stoneware.'
 const correctionText = 'Use only the evidence already read.'
 
@@ -44,7 +48,7 @@ function queueAcceptedCorrection(app: App, room: string, queue: QueueStore, targ
   return msg.id
 }
 
-test('a recovering search revalidates its original owner before committing the returned page', async t => {
+function recordModel(t: TestContext, startSearch = false) {
   const requests: ChatMessage[][] = []
   const provider: Provider = {
     id: 'test-research-receipt',
@@ -57,9 +61,12 @@ test('a recovering search revalidates its original owner before committing the r
       requests.push(request.messages)
       yield {
         type: 'done',
-        finishReason: 'stop',
+        finishReason: startSearch && requests.length === 1 ? 'tool_calls' : 'stop',
         usage: { input: 10, output: 2, cachedInput: 0 },
-        message: { role: 'assistant', content: 'Finished' },
+        message:
+          startSearch && requests.length === 1
+            ? { role: 'assistant', content: '', toolCalls: [call] }
+            : { role: 'assistant', content: 'Finished' },
       }
     },
     async models() {
@@ -71,6 +78,55 @@ test('a recovering search revalidates its original owner before committing the r
     PROVIDERS.splice(PROVIDERS.indexOf(provider), 1)
   })
 
+  return { provider, requests }
+}
+
+type Revocation = 'forget' | 'delete call' | 'another receipt'
+
+function revoke(event: Revocation, app: App, room: string, ownerId: string, agentId: string) {
+  if (event === 'forget') {
+    const memory = app.memory.remember({
+      content: stale,
+      kind: 'fact',
+      importance: 3,
+      origin: 'stated',
+      learnedBy: agentId,
+    })
+    app.memory.forget(memory.id)
+  } else if (event === 'delete call') {
+    app.db.run('DELETE FROM messages WHERE id = ?', ownerId)
+  } else {
+    app.conversations.add(room, {
+      role: 'tool',
+      source: 'tool',
+      toolName: call.name,
+      toolCallId: call.id,
+      content: committed,
+    })
+  }
+}
+
+function checkRevocation(event: Revocation, app: App, room: string, requests: ChatMessage[][]) {
+  const receipts = app.db.all<{ content: string; meta: string | null }>(
+    "SELECT content, meta FROM messages WHERE conversation_id = ? AND role = 'tool' AND tool_call_id = ?",
+    room,
+    call.id,
+  )
+  if (event === 'delete call') assert.deepEqual(receipts, [])
+  else if (event === 'another receipt')
+    assert.deepEqual(
+      receipts.map(row => row.content),
+      [committed],
+    )
+  else assert.equal(receipts.length, 1, 'an unresolved call needs a neutral terminal receipt')
+  for (const value of [JSON.stringify(receipts), JSON.stringify(requests)]) {
+    assert.ok(!value.includes(stale), 'revoked evidence must not enter SQLite or model history')
+    assert.ok(!value.includes(url), 'revoked source URL must not enter SQLite or model history')
+  }
+}
+
+test('a recovering search revalidates its original owner before committing the returned page', async t => {
+  const { provider, requests } = recordModel(t)
   for (const event of [
     'forget',
     'delete call',
@@ -178,26 +234,8 @@ test('a recovering search revalidates its original owner before committing the r
           return
         }
         await until(() => searches === 1, 5000, 'the restored search to start reading')
-        if (event === 'forget') {
-          const memory = app.memory.remember({
-            content: stale,
-            kind: 'fact',
-            importance: 3,
-            origin: 'stated',
-            learnedBy: agent.id,
-          })
-          app.memory.forget(memory.id)
-        } else if (event === 'delete call') {
-          app.db.run('DELETE FROM messages WHERE id = ?', owner.id)
-        } else {
-          app.conversations.add(room, {
-            role: 'tool',
-            source: 'tool',
-            toolName: call.name,
-            toolCallId: call.id,
-            content: committed,
-          })
-        }
+        assert.ok(event !== 'accepted correction before restart')
+        revoke(event, app, room, owner.id, agent.id)
         assert.equal(readResearchCheckpoint(app.db, room, owner.seq, call.id), undefined)
         page.resolve()
         await until(
@@ -205,24 +243,84 @@ test('a recovering search revalidates its original owner before committing the r
           5000,
           'the model to receive its continuation',
         )
-        const receipts = app.db.all<{ content: string; meta: string | null }>(
-          "SELECT content, meta FROM messages WHERE conversation_id = ? AND role = 'tool' AND tool_call_id = ?",
-          room,
-          call.id,
-        )
-        if (event === 'delete call') assert.deepEqual(receipts, [])
-        else if (event === 'another receipt')
-          assert.deepEqual(
-            receipts.map(row => row.content),
-            [committed],
-          )
-        else assert.equal(receipts.length, 1, 'an unresolved call needs a neutral terminal receipt')
-        for (const value of [JSON.stringify(receipts), JSON.stringify(requests)]) {
-          assert.ok(!value.includes(stale), 'revoked evidence must not enter SQLite or model history')
-          assert.ok(!value.includes(url), 'revoked source URL must not enter SQLite or model history')
-        }
+        checkRevocation(event, app, room, requests)
       } finally {
         page.resolve()
+        await app.stop()
+      }
+    })
+  }
+})
+
+test('the first search also revalidates ownership when a provider returns after an in-flight revocation', async t => {
+  const { provider, requests } = recordModel(t, true)
+  const priorDuck = { ...duck }
+  const priorEngines = { ...webEngines }
+  webEngines.only = 'duck'
+  webEngines.cli = false
+  Object.assign(duck, { gapMs: 0, restsUntil: 0, turn: Promise.resolve() })
+  t.after(() => {
+    Object.assign(duck, priorDuck)
+    Object.assign(webEngines, priorEngines)
+  })
+
+  for (const event of ['normal result', 'forget', 'delete call', 'another receipt'] as const) {
+    await t.test(event, async sub => {
+      requests.length = 0
+      const dir = mkdtempSync(join(tmpdir(), 'faro-research-active-'))
+      sub.after(() => rmSync(dir, { recursive: true, force: true }))
+      const app = new App({ dataDir: dir, realMac: false })
+      const agent = app.agents.create({
+        template: 'main',
+        role: 'main',
+        provider: provider.id,
+        model: 'qa',
+        reasoning: 'off',
+      })
+      const room = app.conversations.create(agent.id).id
+      app.db.setSetting('turn.burstMs', 0)
+      app.db.setSetting('skills.enabled', false)
+      app.db.setSetting('memory.reflectDelayMs', 3_600_000)
+      const answer = Promise.withResolvers<void>()
+      let reading = false
+      sub.mock.method(globalThis, 'fetch', async (input: unknown) => {
+        assert.equal(new URL(String(input)).hostname, 'html.duckduckgo.com')
+        reading = true
+        await answer.promise
+        return new Response(
+          '<a class="result__a" href="' +
+            url +
+            '">Public trial</a><a class="result__snippet" href="x">' +
+            stale +
+            '</a>',
+        )
+      })
+      try {
+        app.runtime.send(room, { text: 'Research the public trial.', source: 'iphone', delivery: 'queue' })
+        await until(() => reading, 5000, 'the HTTP lookup to begin')
+        const owner = app.conversations.unanswered(room).find(entry => entry.call.id === call.id)!
+        assert.ok(owner)
+        assert.ok(readResearchCheckpoint(app.db, room, owner.messageSeq, call.id))
+        const { id } = app.db.get<{ id: string }>('SELECT id FROM messages WHERE seq=?', owner.messageSeq)!
+        if (event !== 'normal result') {
+          revoke(event, app, room, id, agent.id)
+          assert.equal(readResearchCheckpoint(app.db, room, owner.messageSeq, call.id), undefined)
+        }
+        answer.resolve()
+        await until(
+          () => requests.length >= 2 && !app.runtime.isRunning(room),
+          5000,
+          'the model to receive the result',
+        )
+        assert.equal(requests.length, 2)
+        if (event === 'normal result') {
+          const seen = requests[1]!.find(msg => msg.role === 'tool' && msg.toolCallId === call.id)
+          assert.ok(seen)
+          assert.ok(seen.content.includes(url))
+          assert.ok(seen.content.includes(stale))
+        } else checkRevocation(event, app, room, requests)
+      } finally {
+        answer.resolve()
         await app.stop()
       }
     })

@@ -131,7 +131,11 @@ const webSearch = defineTool<WebSearchArgs>({
         defaultLang,
         recovery: owner ? {
           previous,
-          save: snapshot => saveResearchCheckpoint(ctx.app.db, ctx.conversationId, owner.messageSeq, owner.callId, snapshot),
+          save: snapshot => {
+            const stored = saveResearchCheckpoint(ctx.app.db, ctx.conversationId, owner.messageSeq, owner.callId, snapshot)
+            if (stored) owner.checkpointOpened = true
+            return stored
+          },
         } : undefined,
       },
     )
