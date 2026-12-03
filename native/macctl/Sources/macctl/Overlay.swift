@@ -27,6 +27,7 @@ final class PillButton: NSView {
         wantsLayer = true
         layer?.cornerRadius = 11
         layer?.backgroundColor = (prominent ? NSColor.controlAccentColor : NSColor.white.withAlphaComponent(0.18)).cgColor
+        setAccessibilityElement(true)
         setAccessibilityRole(.button)
         setAccessibilityLabel(title)
     }

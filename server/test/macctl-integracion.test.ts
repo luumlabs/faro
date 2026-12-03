@@ -32,6 +32,7 @@ type Reply = { id: string; ok: boolean; result?: any; error?: string; code?: str
 class Helper {
   proc: ChildProcess
   ready: Promise<any>
+  readonly handbacks: string[] = []
   private waiting = new Map<string, (r: Reply) => void>()
   private n = 0
   readonly stateFile: string
@@ -46,6 +47,7 @@ class Helper {
     createInterface({ input: this.proc.stdout! }).on('line', (line) => {
       const o = JSON.parse(line)
       if (o.event === 'ready') onReady(o)
+      else if (o.event === 'handback') this.handbacks.push(o.handoffId)
       else if (o.id && this.waiting.has(o.id)) this.waiting.get(o.id)!(o)
     })
   }
@@ -76,6 +78,7 @@ describe('macctl helper, privacy code against a real app', { skip: ENABLED ? fal
   let helper: Helper
   let skipWhy = ''
   let screenRecording = false
+  let pressHandback = ''
   let secret = 0
   let plain = 0
 
@@ -101,6 +104,8 @@ describe('macctl helper, privacy code against a real app', { skip: ENABLED ? fal
     // its signed, task-scoped desktop connection, which this throwaway helper has not got: every read would be refused.
     if (ready.protectedAccess?.installed) { skipWhy = 'protected access (working with the screen locked) is installed on this Mac: the helper then acts only for a signed, scoped Faro task (the test never changes it)'; return }
     screenRecording = ready.screenRecording === true
+    pressHandback = join(dir, 'press-handback')
+    execFileSync('swiftc', ['-O', join(MACCTL, 'IntegrationTests/PressHandback.swift'), '-o', pressHandback], { stdio: 'ignore' })
     // Started through LaunchServices (a process started directly has no launch date, which the helper keeps marks by).
     execFileSync('open', ['-n', '-g', bundle])
     const first = await waitFor(async () => {
@@ -136,6 +141,20 @@ describe('macctl helper, privacy code against a real app', { skip: ENABLED ? fal
     const copy = await helper.act({ action: 'menu', path: 'Edit>Copy' })
     assert.equal(copy.ok, true)
     assert.equal(copy.result.state.window, 'copy-fired', 'the app\'s Copy ran: the refusals below are the helper\'s')
+  })
+
+  guarded('the real handoff button exposes AXPress and returns control only to its own session', async () => {
+    const owner = 'synthetic-handoff'
+    assert.equal((await helper.call('handoff', { handoffId: owner, conversationId: 'fixture', reason: 'Test' })).ok, true)
+    try {
+      assert.equal((await helper.call('handoff_end', { handoffId: 'obsolete' })).ok, true)
+      assert.equal((await helper.act({ action: 'menu', path: 'Edit>Cut' })).code, 'person_control')
+      execFileSync(pressHandback, [String(helper.proc.pid)], { timeout: 5000 })
+      await waitFor(() => helper.handbacks.includes(owner), { ms: 1500, step: 20, what: 'the accessibility press to return this handoff' })
+      assert.equal((await helper.call('ping')).result.personHasControl, false)
+      const resumed = await helper.act({ action: 'menu', path: 'Edit>Copy' })
+      assert.equal(resumed.result.state.window, 'copy-fired')
+    } finally { await helper.call('handoff_end', { handoffId: owner }) }
   })
 
   guarded('markSecret: a password written into the secure field is private from then on', async () => {
