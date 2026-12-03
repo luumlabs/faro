@@ -20,6 +20,10 @@
 
 ## Últimas verificaciones del ciclo
 
+**Entrega Apple.** La base Mac 2612030207 está instalada. Su firma coincide con la candidata y se comprobaron la salud del servidor y la integridad de SQLite después de actualizar. El cliente 2612030203 conserva las firmas, perfiles y recursos de dictado verificados. En el iPhone se confirmó la instalación y el arranque de la versión 2612030147 de este ciclo. La instalación posterior del cliente con texto grande sigue pendiente de confirmación en el iPhone y el iPad. El código de la base y los avisos en los dos idiomas se verificaron en `ba071ae`. El cliente corresponde a `ebf0c6a`; la diferencia posterior está íntegramente en el servidor.
+
+Las suites locales registraron 3.878 pruebas de servidor aprobadas y cuatro omitidas, 1.404 de interfaz aprobadas, y 730 de escritorio aprobadas con quince omitidas. Se comprobó por separado la acción de devolver el control con la integración nativa de accesibilidad habilitada. Se cotejaron los 2.201 archivos de la descarga anónima de GitHub con el código auditado, incluidos contenidos, permisos de ejecución y enlaces.
+
 | Área | Resultado observado | Qué queda por medir |
 | --- | --- | --- |
 | Texto grande en el dictado | En los simuladores de iPhone y iPad, el tamaño de accesibilidad del sistema subía de 17 a 40 puntos y el compositor se quedaba en 16. La corrección elevó el texto de 16 a 37,65 y permitió ajustar la altura del borrador sin salir del chat. El botón «Listo» creció de 15 a 35,29 en iPhone y de 16 a 37,65 en iPad. | Dictar con el micrófono y escuchar los controles con VoiceOver en un dispositivo físico. |
