@@ -37,7 +37,10 @@ const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.ur
 test('back from a suspension the socket is replaced at once; otherwise it is confirmed quickly on resume or within two seconds on keep-alive', () => {
   const client = read('src/api/client.ts')
   // …whatever it has: a socket that says it is open, or an attempt begun before it slept; coalescing parallel wake hooks.
-  assert.match(client, /wake\(suspended = false, away = 0, fromBackground = false\) \{\n    if \(this\.closed\) return\n    if \(this\.offlinePath\(\)\) \{[\s\S]{0,320}return this\.connect\(true\)\n    \}\n    if \(this\.consumeFreeze\(\) \|\| suspended\) \{[\s\S]{0,260}this\.retry = 0\n      this\.resume = \{ at: Date\.now\(\), away, tries: 0, suspended: true \}\n      return this\.connect\(\)\n    \}/)
+  const wake = client.slice(client.indexOf('  wake(suspended = false'), client.indexOf('    const ws = this.ws', client.indexOf('  wake(suspended = false')))
+  assert.match(wake, /if \(this\.closed\) return/)
+  assert.match(wake, /if \(this\.offlinePath\(\)\) \{[\s\S]*?return this\.connect\(true\)/)
+  assert.match(wake, /if \(this\.consumeFreeze\(\) \|\| suspended\) \{\s+if \(fromBackground && justConnecting\) return[\s\S]*?this\.retry = 0\s+this\.resume = \{ at: Date\.now\(\), away, tries: 0, suspended: true \}\s+return this\.connect\(\)/)
   // Offline by the path's word, nothing is tried; only a native «offline» gone stale gets its one try (enlace-congestionado.test.ts).
   assert.match(client, /if \(this\.offlinePath\(\)\) \{\n      if \(this\.probing\(\)\) return\n      if \(!this\.staleNativeOffline\(\)\) return this\.noteOffline\(\)/)
   assert.match(client, /this\.received !== received\) return\n      this\.retry = 0\n      this\.connect\(\)\n    \}, 2000\)/)
@@ -70,7 +73,9 @@ test('the private network inside the app tracks real suspension and network chan
   )
   // …and whoever comes while it is being told waits for both the 0 ms ForegroundGate barrier and waking: nothing is dialed through a node that has not heard.
   assert.match(controller, /                \}\n            \}\n        \}\n        await waking\?\.value\n    \}/)
-  assert.match(controller, /guard loggingOut == nil, node != nil else \{ throw FaroTailscaleError\.notStarted \}\s+let gen = generation[\s\S]*?await foregroundGate\.waitIfWakePending\(\)\s+await waking\?\.value\s+guard gen == generation, loggingOut == nil, node != nil else \{ throw FaroTailscaleError\.stopped \}/)
+  const connect = controller.slice(controller.indexOf('    func connect(host:'), controller.indexOf('    private func recoverSilentPath'))
+  assert.match(connect, /let identity = identityRevision\s+let gen = generation\s+guard loggingOut == nil[\s\S]*?await foregroundGate\.waitIfWakePending\(\)\s+await waking\?\.value\s+guard loggingOut == nil, identity == identityRevision, gen == generation \|\| wakeRecovery\?\.key\.identity == identity else \{ throw FaroTailscaleError\.stopped \}/)
+  assert.match(connect, /if let active = wakeRecovery, active\.key\.identity == identity \{\s+try await active\.task\.value/)
   assert.match(controller, /static let longSleep: Duration = \.seconds\(30\)/)
   assert.match(controller, /let monitor = NWPathMonitor\(\)/)
   // The beat that sees a sleep; on every beat the node looks at its interfaces; a node that starts now has not slept.

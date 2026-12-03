@@ -83,13 +83,30 @@ test('TailscaleKit: the build of the app is told when it is older than the pinne
     const tool = join(dir, 'native/tsnet/buildtools')
     mkdirSync(tool)
     writeFileSync(join(tool, 'wireguard-init.go'), 'test build overlay')
-    entries.push(`${sha('test build overlay')}  -\n`)
+    const verify = join(ios, '_verify')
+    mkdirSync(verify)
+    writeFileSync(join(verify, 'wake_fixture.go'), 'simulator wake fixture')
+    entries.push(`${sha('simulator wake fixture')}  wake_fixture.go\n`)
+    entries.push(`${sha('test build overlay')}  buildtools/wireguard-init.go\n`)
+    for (const name of ['go.mod', 'go.sum']) {
+      writeFileSync(join(dir, 'native/tsnet', name), name)
+      entries.push(`${sha(name)}  ${name}\n`)
+    }
     writeFileSync(stamp, `libtailscale ${pinned}\ngo go1.27.3\ntags ios,ts_omit_webclient\nfaro ${sha(entries.join(''))}\n`)
     assert.equal(check().status, 0, check().stderr)
     const moved = join(dir, 'other checkout')
     cpSync(ios, moved, { recursive: true })
     const checkMoved = () => sh(script('native/ios/check-tailscalekit.sh').pathname, moved, dir)
     assert.equal(checkMoved().status, 0, checkMoved().stderr)
+    for (const [file, content] of [
+      [join(moved, '_verify/wake_fixture.go'), 'simulator wake fixture'],
+      [join(dir, 'native/tsnet/go.mod'), 'go.mod'],
+      [join(dir, 'native/tsnet/go.sum'), 'go.sum'],
+    ]) {
+      writeFileSync(file, 'changed')
+      assert.match(checkMoved().stderr, /changed since TailscaleKit/)
+      writeFileSync(file, content)
+    }
     writeFileSync(join(moved, 'tailscalekit', names[1]!), 'changed')
     assert.match(checkMoved().stderr, /changed since TailscaleKit/)
     writeFileSync(stamp, `libtailscale ${'0'.repeat(40)}\ngo go1.27.3\ntags ios,ts_omit_webclient\n`)
