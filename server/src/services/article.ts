@@ -30,6 +30,7 @@ interface ProductFacts extends OfferSnapshot {
 
 export interface ArticleFacts {
   product?: ProductFacts
+  productListing?: true
   kind: 'article' | 'product' | 'page'
   /** Its author or authors, as one plain line. */
   byline?: string
@@ -785,6 +786,12 @@ interface Described {
 
 const str = (v: unknown) => (typeof v === 'string' ? v : undefined)
 
+function priced(amount: unknown, currency: unknown): string | undefined {
+  const value = typeof amount === 'number' ? String(amount) : str(amount)?.trim()
+  const code = str(currency)?.trim().toUpperCase()
+  return value && /^\d{1,14}(?:\.\d{1,8})?$/.test(value) && code && /^[A-Z]{3}$/.test(code) ? value + ' ' + code : undefined
+}
+
 type LdNode = Record<string, unknown>
 const record = (v: unknown): v is LdNode => !!v && typeof v === 'object' && !Array.isArray(v)
 const entries = (value: unknown): unknown[] => Array.isArray(value) ? value.slice(0, 200) : value == null ? [] : [value]
@@ -804,8 +811,12 @@ function structuredNodes(scripts: string[]): LdNode[] {
 }
 
 /** The first editorial or product description in the page's bounded structured data. */
-function described(nodes: LdNode[]): Described | undefined {
-  for (const o of nodes) {
+function described(nodes: LdNode[], base: string): Described | undefined {
+  const subjects = nodes.filter(n => hasType(n, 'webpage') && (!n.url || absolute(str(n.url), base) === base))
+    .flatMap(n => entries(n.mainEntity)).filter(record)
+  const mainIds = new Set(subjects.map(n => absolute(str(n['@id']), base)).filter(Boolean))
+  const primary = [...subjects, ...nodes.filter(n => mainIds.has(absolute(str(n['@id']), base)))]
+  for (const o of [...primary, ...nodes]) {
     const types = (Array.isArray(o['@type']) ? o['@type'] : [o['@type']]).flatMap((t) => (typeof t === 'string' ? [t.toLowerCase()] : []))
     const type = types.find((t) => LD_TYPES.has(t))
     if (!type) continue
@@ -829,7 +840,7 @@ function described(nodes: LdNode[]): Described | undefined {
 }
 
 /** Select the entity and its offer independently. A product family or a marketplace may list both siblings and other shops. */
-function productFacts(nodes: LdNode[], base: string): ProductFacts | undefined {
+function productFacts(nodes: LdNode[], base: string): ProductFacts | 'listing' | undefined {
   const ids = new Map<string, LdNode>()
   for (const node of nodes) {
     const id = absolute(str(node['@id']), base)
@@ -840,7 +851,7 @@ function productFacts(nodes: LdNode[], base: string): ProductFacts | undefined {
     const id = absolute(str(value['@id']), base)
     return !value['@type'] && id ? ids.get(id) ?? value : value
   }
-  if (nodes.some(n => hasType(n, 'collectionpage') || hasType(n, 'searchresultspage'))) return undefined
+  if (nodes.some(n => hasType(n, 'collectionpage') || hasType(n, 'searchresultspage'))) return 'listing'
   const groups = nodes.filter(n => hasType(n, 'productgroup'))
   const products = new Set(nodes.filter(n => hasType(n, 'product')))
   for (const group of groups) {
@@ -854,22 +865,24 @@ function productFacts(nodes: LdNode[], base: string): ProductFacts | undefined {
     const url = absolute(str(raw), base)
     if (!url) return undefined
     const u = new URL(url)
-    u.hash = ''
     u.searchParams.sort()
     return u.href
   }
   const here = pageAddress(base)
+  const familyAddress = here?.split(/[?#]/)[0]
   const mainProducts = new Set<LdNode>()
   for (const page of nodes.filter(n => hasType(n, 'webpage'))) {
-    const pageURL = pageAddress(page.url ?? page['@id'])
-    if (pageURL && pageURL !== here && (new URL(pageURL).search || pageURL !== here?.split('?')[0])) continue
+    const pageURL = page.url ? pageAddress(page.url) : pageAddress(page['@id'])?.split('#')[0]
+    if (pageURL && pageURL !== here && pageURL !== familyAddress) continue
     for (const entry of entries(page.mainEntity)) {
       const main = resolve(entry)
       if (main && hasType(main, 'product')) { mainProducts.add(main); products.add(main) }
     }
   }
   const offers = (node: LdNode) => entries(node.offers).map(resolve).filter((n): n is LdNode => !!n && hasType(n, 'offer'))
-  const exact = [...products].filter(n => n.url ? pageAddress(n.url) === here : offers(n).some(o => pageAddress(o.url) === here))
+  const viaOffer = [...products].filter(n =>
+    (!n.url || pageAddress(n.url) === here || pageAddress(n.url) === familyAddress) && offers(n).some(o => pageAddress(o.url) === here))
+  const exact = viaOffer.length ? viaOffer : [...products].filter(n => n.url && pageAddress(n.url) === here)
   if (!products.size && !groups.length) return undefined
   const main = mainProducts.size === 1 ? [...mainProducts][0] : undefined
   const sole = products.size === 1 ? [...products][0] : undefined
@@ -878,10 +891,25 @@ function productFacts(nodes: LdNode[], base: string): ProductFacts | undefined {
     if (main && (!main.url || pageAddress(main.url) === here)) variant = main
     else if (!groups.length && sole && !sole.url) variant = sole
   }
-  if (!variant && !groups.length) return undefined
-  const title = str(variant?.name) ?? str(groups.length === 1 ? groups[0]?.name : undefined)
-  const result: ProductFacts = title ? { title: plainText(title, ARTICLE.titleChars) } : {}
+  if (!variant && !groups.length) return 'listing'
+  const name = str(variant?.name) ?? str(groups.length === 1 ? groups[0]?.name : undefined)
+  const result: ProductFacts = name ? { title: plainText(name, ARTICLE.titleChars) } : {}
   if (!variant) return result
+  // Shops often give every capacity the same name and publish the distinction as a variant property.
+  if (result.title && (groups.length || variant.isVariantOf || products.size > 1)) {
+    const attributes = [variant.size, variant.color, variant.material, variant.pattern].flatMap(v =>
+      entries(v).map(x => str(x) ?? (record(x) ? str(x.name) : undefined)).filter((x): x is string => !!x))
+    for (const p of entries(variant.additionalProperty).filter(record)) {
+      if (hasType(p, 'propertyvalue') && /^(?:capacity|storage|memory|capacidad|almacenamiento|memoria)$/i.test(str(p.name) ?? '')) {
+        const size = str(p.value) ?? (typeof p.value === 'number' ? String(p.value) : '')
+        if (size) attributes.push([size, str(p.unitText)].filter(Boolean).join(' '))
+      }
+    }
+    if (!attributes.length && str(variant.sku)) attributes.push(str(variant.sku)!)
+    const title = result.title.toLowerCase()
+    const parts = new Set(attributes.slice(0, 8).map(v => plainText(v, 48)).filter(v => v && !title.includes(v.toLowerCase())))
+    if (parts.size) result.title = plainText([result.title, ...parts].join(' · '), ARTICLE.titleChars)
+  }
   for (const value of entries(variant.image)) {
     const address = absolute(str(value) ?? (record(value) ? str(value.contentUrl) ?? str(value.url) : undefined), base)
     if (address) { result.image = address; break }
@@ -898,9 +926,8 @@ function productFacts(nodes: LdNode[], base: string): ProductFacts | undefined {
   const end = offer.priceValidUntil
   if (end !== undefined && offerDeadline(end) === undefined) return result
   if (typeof end === 'string') result.priceValidUntil = end
-  const amount = typeof offer.price === 'number' ? String(offer.price) : str(offer.price)?.trim()
-  const currency = str(offer.priceCurrency)?.trim().toUpperCase()
-  if (amount && /^\d{1,14}(?:\.\d{1,8})?$/.test(amount) && currency && /^[A-Z]{3}$/.test(currency)) result.price = amount + ' ' + currency
+  const price = priced(offer.price, offer.priceCurrency)
+  if (price) result.price = price
   return result
 }
 
@@ -997,13 +1024,13 @@ function densest(w: Walked): Box | undefined {
 export function extractArticle(html: string, base: string, now = Date.now(), news = false): { facts: ArticleFacts; doc?: ArticleDoc; restricted?: true; publicationDate?: string } {
   const w = walk(html.length > ARTICLE.htmlChars ? html.slice(0, ARTICLE.htmlChars) : html, base, news)
   const nodes = structuredNodes(w.ld)
-  const ld = described(nodes)
+  const ld = described(nodes, base)
   const meta = (...keys: string[]) => keys.map((k) => w.metas.get(k)).find((v) => v && v.trim())
   const ogType = (meta('og:type') ?? '').toLowerCase()
   const typedArticle = ld?.type === 'article' || ogType === 'article' || ogType.startsWith('article:')
 
   const selected = typedArticle ? undefined : productFacts(nodes, base)
-  const product = !typedArticle && (!!selected || /^(og:)?product\b/.test(ogType) || !!meta('product:price:amount'))
+  const product = !typedArticle && selected !== 'listing' && (!!selected || /^(og:)?product\b/.test(ogType) || !!meta('product:price:amount'))
   const title = plainText(ld?.headline || meta('og:title', 'twitter:title') || w.title || w.h1 || '', ARTICLE.titleChars)
   // «Torre de Hércules - Wikipedia, la enciclopedia libre»: a title often carries its site after a dash or a bar.
   const titles = [title, plainText(w.title ?? '', ARTICLE.titleChars), plainText(meta('og:title') ?? '', ARTICLE.titleChars)].flatMap((t) => [t, /^(.*\S)\s+[-|–—·]\s+\S.*$/.exec(t)?.[1] ?? ''])
@@ -1038,7 +1065,7 @@ export function extractArticle(html: string, base: string, now = Date.now(), new
     }
   }
   const paywalled = ld?.free === false
-  const readable = !!chosen && !product && !(paywalled && weight.chars < 1500)
+  const readable = !!chosen && selected !== 'listing' && !product && !(paywalled && weight.chars < 1500)
   // Not readable: the page's words all the same (a quote is still looked for in them), never shown as an article.
   const kept = chosen ?? w.blocks
 
@@ -1069,12 +1096,11 @@ export function extractArticle(html: string, base: string, now = Date.now(), new
   const byline = bylineOf(ld?.author, meta('author'), meta('article:author'), meta('dc.creator', 'sailthru.author', 'parsely-author', 'byl'))
 
   const facts: ArticleFacts = { kind: product ? 'product' : typedArticle || readable ? 'article' : 'page', readable }
+  if (selected === 'listing') facts.productListing = true
   if (product) {
     const offer = selected ?? {}
     if (!selected) {
-      const amount = meta('product:price:amount')
-      const currency = meta('product:price:currency')?.toUpperCase()
-      if (amount && /^\d{1,14}(?:\.\d{1,8})?$/.test(amount) && currency && /^[A-Z]{3}$/.test(currency)) offer.price = amount + ' ' + currency
+      offer.price = priced(meta('product:price:amount'), meta('product:price:currency'))
       offer.title = title || undefined
       offer.image = absolute(meta('og:image:secure_url', 'og:image', 'twitter:image'), base)
     }
@@ -1094,6 +1120,7 @@ export function factsOf(raw: unknown): ArticleFacts | undefined {
   const o = raw as Record<string, unknown>
   if (o.kind !== 'article' && o.kind !== 'product' && o.kind !== 'page') return undefined
   const facts: ArticleFacts = { kind: o.kind, readable: o.readable === true }
+  if (o.kind === 'page' && o.productListing === true) facts.productListing = true
   if (o.kind === 'product' && record(o.product)) {
     const p = o.product
     const product: ProductFacts = {}

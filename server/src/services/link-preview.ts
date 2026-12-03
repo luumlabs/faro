@@ -672,18 +672,24 @@ export class LinkPreviews {
     if (rasterKind(bytes)) return { final, ok: true, image: cleanImage(bytes) }
     const type = res.headers.get('content-type') ?? ''
     const html = decodePage(bytes, type)
-    const words = readPage(html, final)
+    // Some fetchers return a URL without its fragment even when no redirect took place.
+    const requested = new URL(url)
+    const answered = new URL(final)
+    if (!answered.hash && requested.hash && requested.href.split('#')[0] === answered.href) answered.hash = requested.hash
+    const address = answered.href
+    const words = readPage(html, address)
     // A family's general preview can depict a different variant. Read its identity before choosing any image.
-    const read = !type || /html|xml/i.test(type) ? await this.readArticle(html, final, signal).catch(() => 'unread' as const) : undefined
+    const read = !type || /html|xml/i.test(type) ? await this.readArticle(html, address, signal).catch(() => 'unread' as const) : undefined
     const product = read && read !== 'unread' && read.facts.kind === 'product' ? read.facts.product : undefined
-    const images = product ? (product.image ? [product.image] : []) : words.images
+    const listing = read && read !== 'unread' && read.facts.productListing
+    const images = product ? (product.image ? [product.image] : []) : listing ? [] : words.images
     let image: Raster | undefined
     for (const candidate of images) {
       if (signal.aborted) break
       image = await this.fetchImage(candidate, signal, CARD_MIN).catch(() => undefined)
       if (image) break
     }
-    const preview: Preview = { final, ok: true, title: words.title, description: words.description, image }
+    const preview: Preview = { final: address, ok: true, title: words.title, description: words.description, image }
     if (read === 'unread') preview.unread = true
     else if (read) {
       preview.facts = read.facts

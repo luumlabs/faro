@@ -449,3 +449,44 @@ test('a page whose article could not be read keeps its preview for an hour, not 
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('variant names, images and offers belong to the product selected by the page URL', () => {
+  const family = 'https://shop.example/recorder'
+  const make = (size: string, amount: string, availability: string) => ({
+    '@type': 'Product', name: 'Portable recorder', size, url: family + '?size=' + encodeURIComponent(size),
+    image: '/pictures/' + size.split(' ')[0] + '.jpg',
+    offers: { '@type': 'Offer', price: amount, priceCurrency: 'CAD', availability },
+  })
+  const small = make('32 GB', '31.00', 'InStock')
+  const large = make('64 GB', '0', 'OutOfStock')
+  const group = { '@type': 'ProductGroup', name: 'Portable recorder', hasVariant: [small, large] }
+  const html = '<script type="application/ld+json">' + JSON.stringify(group) + '</script>'
+  const { facts } = extractArticle(html, large.url, NOW)
+  assert.equal(facts.kind, 'product')
+  assert.deepEqual(facts.product, {
+    title: 'Portable recorder · 64 GB', image: 'https://shop.example/pictures/64.jpg', price: '0 CAD',
+    availability: 'OutOfStock', offerReadAt: new Date(NOW).toISOString(),
+  })
+  const unmatched = extractArticle(html, family + '?size=unknown', NOW).facts.product
+  assert.deepEqual(unmatched, { title: group.name, offerReadAt: new Date(NOW).toISOString() })
+})
+
+test('a marketplace listing and an article that mentions a product do not inherit that offer', () => {
+  const sku = { '@type': 'Product', url: '/32', name: '32 GB', offers: { '@type': 'Offer', price: 4, priceCurrency: 'USD' } }
+  for (const page of [{ '@type': 'CollectionPage', mainEntity: { '@type': 'ItemList' } }, { '@type': 'Article', headline: 'What we tested' }]) {
+    const html = '<script type="application/ld+json">' + JSON.stringify({ '@graph': [page, sku] }) + '</script>'
+    assert.equal(extractArticle(html, 'https://shop.example/guide', NOW).facts.product, undefined)
+  }
+})
+
+test('generic shop metadata never fills the offer of an unidentified variant', () => {
+  const family = 'https://shop.example/cup'
+  const small = { '@type': 'Product', name: 'Small cup', url: family, offers: { '@type': 'Offer', url: family + '#small', price: 11, priceCurrency: 'CLP' } }
+  const large = { '@type': 'Product', name: 'Large cup', url: family, offers: { '@type': 'Offer', url: family + '#large', price: 42, priceCurrency: 'CLP' } }
+  const html = '<meta property="og:type" content="product"><meta property="product:price:amount" content="11"><meta property="product:price:currency" content="CLP">' +
+    '<script type="application/ld+json">' + JSON.stringify({ '@graph': [small, large] }) + '</script>'
+  assert.equal(extractArticle(html, family + '#large', NOW).facts.product?.price, '42 CLP')
+  const missing = extractArticle(html, family + '#medium', NOW).facts
+  assert.equal(missing.product, undefined)
+  assert.equal(missing.productListing, true)
+})

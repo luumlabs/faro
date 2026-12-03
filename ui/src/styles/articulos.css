@@ -418,7 +418,7 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, max(11em, calc((100% - 20px) / 3))), 1fr));
 }
 .ac-products[data-n='1'] .ac-card {
-  grid-template-columns: min(28%, 7.25rem) minmax(0, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12em), 1fr));
   align-items: start;
 }
 .ac-item[data-form='product'] .ac-card {

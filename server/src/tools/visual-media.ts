@@ -578,7 +578,7 @@ async function filled(ctx: ToolContext, visual: VisualPayload, tool: string, kep
       }
     }
     let image: string | undefined
-    if (explicitRef && !product && !redirected) {
+    if (explicitRef && !product && !page.facts?.productListing && !redirected) {
       if (webAddress(explicitRef)) image = await picture(explicitRef)
       else if (/^img_[a-z0-9]+$/.test(explicitRef)) image = explicitRef
     }
