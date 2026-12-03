@@ -76,6 +76,7 @@ export const NOT_EXPORTED: Record<string, string> = {
   nonces: 'one-time numbers that expire in minutes',
   payment_trust_turns: 'internal marks that tie a payment to the message that asked for it',
   payment_attempts: 'idempotency keys that tie a payment request to its line in ledger',
+  task_followup_choices: 'temporary ids used to check a choice between tasks; the unsubmitted draft stays on her device',
   task_assignment_receipts: 'one-way request-key digests that stop an erased assignment from being dispatched again',
   ask_reply_policy: 'how a question may be answered (a mark, not content)',
   vault_edit_proposals: 'pending proposals to change an item of the Cofre',
@@ -372,7 +373,7 @@ export const ERASED_TABLES = [
   'collaboration_grants', 'collaboration_requests', 'agent_messages', 'agent_artifacts', 'agent_tasks', 'agent_threads', 'board_posts', 'board_members', 'boards', 'agent_audit', 'agent_grants',
   // Conversations and what waited in their queues; memory (people cards, episodes, dossier, forgotten-fact hashes, profile) and
   // each agent's skills (their files, their ledger, the hashes of what she deleted).
-  'task_assignment_receipts', 'run_queue', 'proactive_decisions', 'vault_create_requests', 'branch_bridges', 'branch_meta', 'messages', 'episodes', 'conversations', 'user_dossier_edges', 'user_dossier_nodes', 'user_research_runs', 'memory_categories', 'memory_scope_changes', 'memory_evidence', 'memories', 'entities', 'memory_tombstones', 'profile',
+  'task_followup_choices', 'task_assignment_receipts', 'run_queue', 'proactive_decisions', 'vault_create_requests', 'branch_bridges', 'branch_meta', 'messages', 'episodes', 'conversations', 'user_dossier_edges', 'user_dossier_nodes', 'user_research_runs', 'memory_categories', 'memory_scope_changes', 'memory_evidence', 'memories', 'entities', 'memory_tombstones', 'profile',
   'skill_files', 'skill_events', 'skill_tombstones', 'skills',
   // What was done and asked: briefs, routines, rules, approvals, notices, the Bitácora, payments, one-time nonces.
   'briefs', 'tasks', 'rules', 'approvals', 'notice_deliveries', 'notifications', 'activity', 'ledger', 'nonces', 'payment_trust_turns', 'payment_attempts',

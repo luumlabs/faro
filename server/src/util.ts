@@ -150,9 +150,11 @@ export function childEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv 
 
 export class UserError extends Error {
   status: number
-  constructor(message: string, status = 400) {
+  readonly code?: string
+  constructor(message: string, status = 400, code?: string) {
     super(message)
     this.status = status
+    this.code = code
   }
 }
 

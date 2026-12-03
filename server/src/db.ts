@@ -1255,6 +1255,14 @@ export const MIGRATIONS: string[] = [
      agent_id TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE, key_digest TEXT NOT NULL,
      message_id TEXT REFERENCES messages(id) ON DELETE SET NULL, PRIMARY KEY(agent_id, key_digest)
    ) WITHOUT ROWID;`,
+  // An unresolved choice contains no draft, titles, instructions or authority to run a task.
+  `CREATE TABLE task_followup_choices (
+    agent_id TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+    request_digest TEXT NOT NULL, text_digest TEXT NOT NULL,
+    origin_id TEXT REFERENCES conversations(id) ON DELETE SET NULL, origin_tainted INTEGER NOT NULL,
+    offered_ids TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY(agent_id, request_digest)
+  ) WITHOUT ROWID;
+  CREATE INDEX task_choices_age ON task_followup_choices(created_at);`,
 ]
 
 /**

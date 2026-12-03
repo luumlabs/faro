@@ -73,6 +73,8 @@ export interface ComposerHandle {
   /** Words to start from, before whatever she had written: nothing of hers is lost. The caret goes to the end. */
   quote: (text: string) => void
   focus: () => void
+  submitIfUnchanged: (expected: string) => boolean
+  restoreIfEmpty: (value: string) => void
   /** What she points to, as chips in the field (added to those already there), and the caret after her words. */
   point: (pointed: Pointed[]) => void
   /** One calm sentence over the field (something could not be done). */
@@ -234,49 +236,6 @@ export const Composer = forwardRef<
     }
   }, [voice, viewKey])
 
-  useImperativeHandle(
-    ref,
-    () => ({
-      fill: (value) => {
-        spoken.current = []
-        setText(value)
-        writeDraft(draftView.current, hidden.current, value, conversation.current)
-        requestAnimationFrame(() => {
-          const el = field.current
-          if (!el) return
-          el.focus()
-          el.setSelectionRange(value.length, value.length)
-        })
-      },
-      quote: (value) => {
-        const el = field.current
-        const next = el?.value.trim() ? `${value}${el.value}` : value
-        spoken.current = editedDictation(draftText.current, next, spoken.current)
-        setText(next)
-        writeDraft(draftView.current, hidden.current, next, conversation.current)
-        requestAnimationFrame(() => {
-          const now = field.current
-          if (!now) return
-          now.focus()
-          now.setSelectionRange(next.length, next.length)
-        })
-      },
-      focus: () => field.current?.focus(),
-      point: (more) => {
-        setPointed((now) => addPointed(now, more))
-        setNote('')
-        requestAnimationFrame(() => {
-          const el = field.current
-          if (!el) return
-          el.focus()
-          el.setSelectionRange(el.value.length, el.value.length)
-        })
-      },
-      say: setNote,
-    }),
-    [],
-  )
-
   const change = (value: string) => {
     spoken.current = editedDictation(draftText.current, value, spoken.current)
     draftText.current = value
@@ -351,12 +310,64 @@ export const Composer = forwardRef<
         spoken.current = dictation
         draftText.current = before
         setText(before)
+        writeDraft(viewKey, incognito, before, conversationId)
       }
       setImages((now) => (now.length ? now : shots))
       setDocs((now) => (now.length ? now : papers))
       setPointed((now) => (now.length ? now : refs))
     }
   }
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      fill: (value) => {
+        spoken.current = []
+        setText(value)
+        writeDraft(draftView.current, hidden.current, value, conversation.current)
+        requestAnimationFrame(() => {
+          const el = field.current
+          if (!el) return
+          el.focus()
+          el.setSelectionRange(value.length, value.length)
+        })
+      },
+      quote: (value) => {
+        const el = field.current
+        const next = el?.value.trim() ? `${value}${el.value}` : value
+        spoken.current = editedDictation(draftText.current, next, spoken.current)
+        setText(next)
+        writeDraft(draftView.current, hidden.current, next, conversation.current)
+        requestAnimationFrame(() => {
+          const now = field.current
+          if (!now) return
+          now.focus()
+          now.setSelectionRange(next.length, next.length)
+        })
+      },
+      focus: () => field.current?.focus(),
+      point: (more) => {
+        setPointed((now) => addPointed(now, more))
+        setNote('')
+        requestAnimationFrame(() => {
+          const el = field.current
+          if (!el) return
+          el.focus()
+          el.setSelectionRange(el.value.length, el.value.length)
+        })
+      },
+      submitIfUnchanged: (expected) => {
+        if (disabled || voice !== 'idle' || draftText.current.trim() !== expected || images.length || docs.length || pointed.length || codeTo || secret) return false
+        void send()
+        return true
+      },
+      restoreIfEmpty: (value) => {
+        if (draftText.current || voice !== 'idle' || images.length || docs.length || pointed.length || locked) return
+        change(value)
+      },
+      say: setNote,
+    }),
+  )
 
   // ── The voice ──
 

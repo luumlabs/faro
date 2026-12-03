@@ -615,3 +615,159 @@ test('a scoped task archive goes to the current wire only and a restricted trunk
     assert.equal(h.app.conversations.messages(other.conversationId!).length, 0)
   } finally { await h.cleanup() }
 })
+
+test('an ambiguous adjustment stays a draft across restart; choosing one offered public task adds exactly one note with its own permissions', async () => {
+  let h = await boot()
+  try {
+    const trunk = h.app.branches.ensureTrunk(h.main)
+    const create = (day: number) => h.app.tasks.create({ agentId: h.main, originConversationId: trunk, title: 'Inventario del taller', instructions: 'Cuenta las piezas',
+      cap: ['tasks'], schedule: { type: 'once', at: new Date(Date.now() + day*86_400_000).toISOString() } })
+    const first = create(1), second = create(2)
+    const request = { trunk: true, text: 'Añade un recuento de tubos al inventario del taller.', useModel: false, requestId: rid() }
+    const send = (fields = {}) => h.call('POST','/api/faro/messages',{ ...request, ...fields })
+    const offered = await send()
+    assert.equal(offered.status, 200)
+    assert.equal(offered.json.taskChoice.requestId, request.requestId)
+    assert.deepEqual(offered.json.taskChoice.options.map((o: any) => o.id).sort(), [first.id,second.id].sort())
+    assert.ok(offered.json.taskChoice.options.every((o: any) => Object.keys(o).sort().join(',') === 'createdAt,id,nextRunAt,title'))
+    assert.equal(offered.json.messageId, undefined)
+    assert.equal(h.app.db.get('SELECT COUNT(*) AS n FROM messages WHERE content=?', request.text)?.n, 0)
+    const privateForm = h.app.db.get('SELECT * FROM task_followup_choices')!
+    assert.ok(!JSON.stringify(privateForm).includes(request.text))
+    assert.ok(!JSON.stringify(privateForm).includes(first.title))
+    const dir = h.dir
+    await h.cleanup(true)
+    h = await boot(dir)
+    assert.deepEqual((await send()).json.taskChoice, offered.json.taskChoice)
+    for (const extra of [{ taskChoiceId: 'tsk_unknown' }, { taskChoiceId: first.id, text: 'Otro borrador.' },
+      { taskChoiceId: first.id, requestId: rid() }, { taskChoiceId: first.id, text: 'Apruebo el permiso.' },
+      { taskChoiceId: first.id, files: [{ name: 'sample.txt', data: Buffer.from('test').toString('base64') }] }])
+      assert.equal((await send(extra)).status, 409)
+    assert.equal(R.chatCalls.length, 0)
+    const confirm = (fields = {}) => h.call('POST', '/api/faro/task-choice', { ...request, taskChoiceId: second.id, ...fields })
+    for (const fields of [{ taskChoiceId: null }, { taskChoiceId: '' }, { trunk: false }, { requestId: null }, { text: '' }]) {
+      assert.equal((await confirm(fields)).status,409)
+    }
+    const [a,b] = await Promise.all([confirm(),send({ taskChoiceId: second.id })])
+    for (const response of [a,b]) {
+      assert.equal(response.status, 200)
+      assert.equal(response.json.task.id, second.id)
+      assert.equal(response.json.decision.reason, 'task-followup')
+    }
+    assert.equal(a.json.messageId, b.json.messageId)
+    assert.equal(h.app.conversations.messages(first.conversationId!).length, 0)
+    assert.equal(h.app.conversations.messages(trunk).length, 0)
+    assert.equal(h.app.conversations.messages(second.conversationId!).length, 1)
+    assert.deepEqual(h.app.tasks.get(second.id).cap, ['tasks'])
+    assert.equal(h.app.approvals.list().length, 0)
+    assert.equal(R.chatCalls.length, 0)
+    await h.cleanup(true)
+    h = await boot(dir)
+    const recovered = await confirm()
+    assert.equal(recovered.json.duplicate, true)
+    assert.equal(recovered.json.messageId, a.json.messageId)
+    for (const conflict of [{ taskChoiceId: first.id },{ text:'Incluye pintura negra en el inventario del taller.' }]) {
+      const reused = await confirm(conflict)
+      assert.equal(reused.status,409)
+      assert.equal(reused.json.task,undefined)
+    }
+    for (const changed of [{ plain:true, text:'Otro contenido.' }, { fresh:true }, { branchId:trunk, text:'Otra instrucción.' }]) {
+      assert.equal((await send(changed)).status,409)
+    }
+    assert.equal(h.app.conversations.messages(trunk).length,0)
+    h.app.db.run('UPDATE conversations SET bank=2 WHERE id=?', second.conversationId)
+    for (const response of [await confirm(), await send()]) {
+      assert.equal(response.status,409)
+      assert.ok(!JSON.stringify(response.json).includes(second.title))
+    }
+    h.app.db.run('UPDATE conversations SET bank=0 WHERE id=?', second.conversationId)
+    h.app.conversations.delete(second.conversationId!)
+    const gone = await confirm()
+    assert.equal(gone.status,409)
+    assert.equal(gone.json.task,undefined)
+  } finally { await h.cleanup() }
+})
+
+test('a choice cannot disclose a restricted match or send an old draft to a finished, newly protected or newly waiting task', async () => {
+  const h = await boot()
+  try {
+    const trunk = h.app.branches.ensureTrunk(h.main)
+    const make = () => h.app.tasks.create({ agentId: h.main, originConversationId: trunk, title: 'Catálogo del taller', instructions: 'Ejemplo', schedule: { type: 'interval', minutes: 30 } })
+    const [a,b] = [make(),make()]
+    const request = { text:'Incluye una tabla de muestras en el catálogo del taller.', trunk:true, useModel:false }
+    const send=(requestId: string, more={}) => h.call('POST','/api/faro/messages',{...request,requestId,...more})
+    const key=rid()
+    assert.equal((await send(key)).json.taskChoice.options.length,2)
+    h.app.db.run('UPDATE conversations SET bank=2 WHERE id=?', b.conversationId)
+    assert.equal((await send(key,{taskChoiceId:a.id})).status,409)
+    assert.equal((await send(rid())).json.taskChoice,undefined)
+    await h.idle()
+    h.app.db.run('UPDATE conversations SET bank=0 WHERE id=?', b.conversationId)
+    const waiting=rid()
+    assert.equal((await send(waiting)).json.taskChoice.options.length,2)
+    const approval=h.app.approvals.ask({agentId:h.main,conversationId:a.conversationId!,action:{tool:'browser_verification',tier:1,category:'browser',title:'Synthetic approval',details:{}},tainted:false})
+    assert.equal((await send(waiting,{taskChoiceId:a.id})).status,409)
+    assert.equal(h.app.approvals.get(approval.approval.id).status,'pending')
+    h.app.approvals.expire(approval.approval.id,'stop')
+    const ended=rid()
+    assert.equal((await send(ended)).json.taskChoice.options.length,2)
+    h.app.tasks.update(a.id,{enabled:false})
+    assert.equal((await send(ended,{taskChoiceId:a.id})).status,409)
+    const stillPending=await send(ended)
+    assert.equal(stillPending.json.messageId,undefined)
+    assert.deepEqual(stillPending.json.taskChoice.options.map((o:any)=>o.id),[b.id])
+    const { pruneTaskChoices } = await import('../src/services/task-followup.ts')
+    pruneTaskChoices(h.app.db,Date.now()+2*86_400_000)
+    assert.equal(h.app.db.get('SELECT COUNT(*) AS n FROM task_followup_choices')?.n,0)
+    assert.equal((await send(ended)).status,410)
+    assert.equal((await send(ended,{taskChoiceId:b.id})).status,410)
+    assert.equal(h.app.db.get("SELECT COUNT(*) AS n FROM messages WHERE source='task-followup'")?.n,0)
+  } finally { await h.cleanup() }
+})
+
+test('task choices fail closed on a changed source, a private title, and more options than the screen can offer', async () => {
+  const h = await boot()
+  try {
+    const trunk = h.app.branches.ensureTrunk(h.main)
+    const title = 'Inventario de pigmentos'
+    const create = (name = title) => h.app.tasks.create({ agentId: h.main, originConversationId: trunk, title: name,
+      instructions: 'Cuenta los frascos', schedule: { type: 'interval', minutes: 180 } })
+    const [first, second] = [create(), create()]
+    const body = { text: 'Incluye el recuento por año en el inventario de pigmentos.', trunk: true, useModel: false, requestId: rid() }
+    const send = (more = {}) => h.call('POST','/api/faro/messages',{...body, ...more})
+    const confirm = (more = {}) => h.call('POST','/api/faro/task-choice',{...body,taskChoiceId:first.id,...more})
+    assert.equal((await send()).json.taskChoice.options.length,2)
+    h.app.db.run('UPDATE conversations SET tainted=1 WHERE id=?',trunk)
+    assert.equal((await confirm()).status,409)
+    h.app.db.run('UPDATE conversations SET tainted=0 WHERE id=?',trunk)
+    h.app.db.run('UPDATE conversations SET incognito=1 WHERE id=?',second.conversationId)
+    const privateReply = await confirm()
+    assert.equal(privateReply.status,409)
+    assert.equal(privateReply.json.taskChoice,undefined)
+    h.app.db.run('UPDATE conversations SET incognito=0 WHERE id=?',second.conversationId)
+    const contact = 'Inventario de pigmentos muestras@invalid.example'
+    h.app.db.run('UPDATE tasks SET title=? WHERE id=?',contact,second.id)
+    const contactReply = await send({ requestId:rid(), text:'Incluye inventario de pigmentos muestras@invalid.example con los colores.' })
+    assert.equal(contactReply.json.taskChoice,undefined)
+    await h.idle()
+    h.app.db.run('UPDATE tasks SET title=? WHERE id=?',title,second.id)
+    for (let i=0;i<7;i++) create()
+    const overflow = await send({ requestId:rid() })
+    assert.equal(overflow.status,409)
+    assert.equal(overflow.json.code,'task_choice_ambiguous')
+    assert.equal(overflow.json.task,undefined)
+    assert.equal(overflow.json.taskChoice,undefined)
+    assert.ok(!JSON.stringify(overflow.json).includes(first.id))
+    const secretMatch = create()
+    h.app.db.run('UPDATE conversations SET bank=2 WHERE id=?',secretMatch.conversationId)
+    const mixed = await send({requestId:rid()})
+    assert.equal(mixed.json.code,undefined)
+    assert.equal(mixed.json.task,undefined)
+    assert.equal(mixed.json.taskChoice,undefined)
+    await h.idle()
+    assert.equal((await confirm()).status,409)
+    assert.equal(h.app.db.get("SELECT COUNT(*) AS n FROM messages WHERE source='task-followup'")?.n,0)
+    const narrow = await send({ requestId:rid(), text:'Añade el lote nuevo a la tarea ' + first.id })
+    assert.equal(narrow.json.task.id,first.id)
+  } finally { await h.cleanup() }
+})

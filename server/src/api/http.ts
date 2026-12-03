@@ -42,7 +42,7 @@ import { MCP_CATALOG, fromCatalog, localizedEntry } from '../services/mcp-catalo
 import { protonRoutes } from '../services/proton-setup.ts'
 import { cancelProviderKey, keyHasCredentialBeside, keyWrittenInChat, providerKeyRequest, saveProviderKey } from '../services/provider-key.ts'
 import { readerRoutes } from './reader.ts'
-import { acceptAssignment, taskForAdjustment, type TaskReference } from '../services/task-followup.ts'
+import { acceptAssignment, resolveTaskAdjustment, sameChoiceScope, storedTaskChoice, unavailableTaskChoice, visibleTaskTitle, type TaskReference } from '../services/task-followup.ts'
 import { readRefs } from '../services/refs.ts'
 import { moneyRoutes } from './money.ts'
 import { agentRoutes } from './agents.ts'
@@ -678,7 +678,7 @@ export function createApi(app: App, auth: Auth, network: { get(): unknown; set(v
     if (!text.trim() && !pictures.length && !documents.length && !refs.length) throw new UserError(say('http.mensajeVacio'))
     return { refs, pictures, documents }
   }
-  on('POST', '/api/faro/messages', async (ctx) => {
+  const sendFaroMessage: Handler = async (ctx) => {
     const main = app.agents.main()
     if (!main) throw new UserError(say('http.faroNoInicializado'), 404)
     const text = String(ctx.body.text ?? '').slice(0, 100_000)
@@ -705,6 +705,13 @@ export function createApi(app: App, auth: Auth, network: { get(): unknown; set(v
     const codeConv = waitingCodeConversation(fallbackBranchId)
     const isWaitingCode = !!(codeConv && chatCode(codeConv, text, hasAttachments))
 
+    const choosing = ctx.body.taskChoiceId !== undefined
+    const chosen = choosing && typeof ctx.body.taskChoiceId === 'string' ? ctx.body.taskChoiceId : undefined
+    if (choosing && (!requestId || !chosen || !/^tsk_[a-z0-9]+$/i.test(chosen))) return unavailableTaskChoice()
+    if ((!fromTrunk || fresh || hasAttachments || ctx.body.refs?.length || ctx.body.plain || isSecret || isWaitingCode || isOneTimeCodeText(text)) &&
+      (choosing || (requestId && (storedTaskChoice(app, main.id, requestId) ||
+        app.db.get('SELECT 1 FROM task_assignment_receipts WHERE agent_id=? AND key_digest=?', main.id, sha256(requestId)))))) return unavailableTaskChoice()
+
     // Never expose 2FA codes, provider keys, or Cofre secrets to branch titles, embeddings, or micro-LLM routing.
     if (isWaitingCode || isSecret) {
       const targetId = isWaitingCode ? codeConv! : fallbackBranchId
@@ -726,9 +733,17 @@ export function createApi(app: App, auth: Auth, network: { get(): unknown; set(v
     }
     if (routeKey) {
       const inflight = routedAccepting.get(routeKey)
-      if (inflight) return { ...whereNow(await inflight), duplicate: true }
+      if (inflight) {
+        const res = await inflight
+        if (!res.task && !res.taskChoice) {
+          if (choosing) return unavailableTaskChoice()
+          return { ...whereNow(res), duplicate: true }
+        }
+        // A competing selection must check its own text, choice and permissions against committed state.
+      }
       const prior = routedDone.get(routeKey)
       if (prior) {
+        if (choosing) return unavailableTaskChoice()
         if (Date.now() - prior.at < 10 * 60_000) return { ...whereNow(prior.res), duplicate: true }
         routedDone.delete(routeKey)
       }
@@ -741,13 +756,25 @@ export function createApi(app: App, auth: Auth, network: { get(): unknown; set(v
     })
     const accept = async (): Promise<Record<string, unknown>> => {
       if (requestId) {
-        const stored = app.db.get<{ conversation_id: string; task_id: string | null; source: string; title: string; queued: number | null }>(
-          `SELECT m.conversation_id, m.source, c.title, json_extract(m.meta, '$.queued') AS queued, COALESCE(json_extract(m.meta, '$.taskFollowup'), json_extract(m.meta, '$.taskAssignment')) AS task_id FROM messages m JOIN conversations c ON c.id=m.conversation_id
+        const stored = app.db.get<{ conversation_id: string; task_id: string | null; source: string; pickText: string | null; pickOrigin: string | null; pickTaint: number | null; queued: number | null }>(
+          `SELECT m.conversation_id, m.source, json_extract(m.meta,'$.taskChoiceText') AS pickText, json_extract(m.meta,'$.taskChoiceOrigin') AS pickOrigin, json_extract(m.meta,'$.taskChoiceTaint') AS pickTaint, json_extract(m.meta, '$.queued') AS queued, COALESCE(json_extract(m.meta, '$.taskFollowup'), json_extract(m.meta, '$.taskAssignment')) AS task_id FROM messages m JOIN conversations c ON c.id=m.conversation_id
            WHERE m.role='user' AND m.meta IS NOT NULL AND json_valid(m.meta) AND json_extract(m.meta, '$.requestId')=?
              AND c.agent_id=? AND c.incognito=0 AND (c.kind='chat' OR (c.kind='task' AND ((m.source='task-followup' AND json_type(m.meta, '$.taskFollowup')='text') OR (m.source='task-assignment' AND json_type(m.meta, '$.taskAssignment')='text')))) LIMIT 1`, requestId, main.id)
         if (stored) {
           const cid = stored.conversation_id
-          if (stored.task_id) return { ...taskResult({ id: stored.task_id, conversationId: cid, title: stored.title }, stored.source), ...app.runtime.accepted(cid, requestId), queued: !!stored.queued, duplicate: true }
+          if (stored.task_id) {
+            if ((choosing && (!stored.pickOrigin || chosen !== stored.task_id)) || (stored.pickOrigin && (!fromTrunk || stored.pickText !== sha256(text)))) return unavailableTaskChoice()
+            const current = answering()
+            if (stored.pickOrigin && !sameChoiceScope(app, main.id, stored.pickOrigin, current, stored.pickTaint!)) return unavailableTaskChoice()
+            const task = app.db.get<{ title: string; created_at: string }>(`SELECT t.title,t.created_at FROM tasks t JOIN conversations c ON c.id=t.conversation_id
+              JOIN conversations origin ON origin.id=? AND origin.agent_id=t.agent_id AND origin.incognito=0
+              WHERE t.id=? AND t.agent_id=? AND c.agent_id=t.agent_id AND c.id=? AND c.kind='task' AND c.incognito=0 AND t.incognito=0
+                AND c.bank<=origin.bank AND t.bank<=origin.bank
+                AND (? IS NULL OR (c.bank=0 AND t.bank=0 AND c.tainted=? AND t.tainted=c.tainted))`, current, stored.task_id, main.id, cid, stored.pickOrigin, stored.pickTaint)
+            if (!task || !visibleTaskTitle(app,task.title,task.created_at)) return unavailableTaskChoice()
+            return { ...taskResult({ id: stored.task_id, conversationId: cid, title: task.title }, stored.source), ...app.runtime.accepted(cid, requestId), queued: !!stored.queued, duplicate: true }
+          }
+          if (choosing) return unavailableTaskChoice()
           return { ...app.runtime.accepted(cid, requestId), conversationId: cid, duplicate: true, branch: app.branches.getBranch(cid),
             decision: { action: 'stay', branchId: cid, bridgeIds: [], reason: 'already-accepted', tier: 'explicit' } }
         }
@@ -760,15 +787,20 @@ export function createApi(app: App, auth: Auth, network: { get(): unknown; set(v
       assertSafeAskChatReply(app.db, sourceBranch, text)
       const content = messageContent(sourceBranch, ctx.body, text)
       if (fromTrunk && !fresh && !hasAttachments && !content.refs.length && !ctx.body.plain && !isOneTimeCodeText(text)) {
-        const task = taskForAdjustment(app, main.id, sourceBranch, text)
-        if (task) {
-          // A correction updates the job's input. It does not start the job early, run it twice, or
-          // grant a live routine the authority of a fresh human turn. Its original capabilities stay in force.
-          const message = app.conversations.add(task.conversationId, { role: 'user', source: 'task-followup', content: text, meta: {
-            taskFollowup: task.id, queued: true, ...(requestId ? { requestId } : {}),
-          } })
+        const adjustment = app.db.tx(() => {
+          const pending = storedTaskChoice(app, main.id, requestId)
+          const result = resolveTaskAdjustment(app, main.id, sourceBranch, text, requestId, chosen, pending)
+          if (!result) return
+          if ('choice' in result) return { taskChoice: result.choice, conversationId: pending?.origin_id ?? sourceBranch, queued: false }
+          // A correction updates this job's input without starting it or transferring this chat's approvals.
+          const task = result.task
+          const message = app.conversations.add(task.conversationId, { role: 'user', source: 'task-followup', content: text,
+            meta: { taskFollowup: task.id, queued: true, ...(requestId ? { requestId } : {}),
+              ...(chosen && pending ? { taskChoiceOrigin: pending.origin_id, taskChoiceTaint: pending.origin_tainted, taskChoiceText: pending.text_digest } : {}) } })
+          if (chosen) app.db.insert('task_assignment_receipts', { agent_id: main.id, key_digest: sha256(requestId), message_id: message.id })
           return { ...taskResult(task), messageId: message.id, queued: true }
-        }
+        })
+        if (adjustment) return adjustment
         const assignment = requestId ? acceptAssignment(app, main.id, sourceBranch, text, requestId) : undefined
         if (assignment) {
           // Commit the task, room and request receipt before a worker or the next scheduler tick can act.
@@ -815,7 +847,7 @@ export function createApi(app: App, auth: Auth, network: { get(): unknown; set(v
       const result = await work
       // Task receipts are durable in SQLite. Do not leave their titles and destinations in an
       // HTTP cache after deleting their room or erasing Faro.
-      if (!result.task) routedDone.set(routeKey, { at: Date.now(), res: result })
+      if (!result.task && !result.taskChoice) routedDone.set(routeKey, { at: Date.now(), res: result })
       if (routedDone.size > 200) {
         const cutoff = Date.now() - 10 * 60_000
         for (const [k, v] of routedDone) if (v.at < cutoff) routedDone.delete(k)
@@ -823,7 +855,21 @@ export function createApi(app: App, auth: Auth, network: { get(): unknown; set(v
       }
       return result
     } finally {
-      routedAccepting.delete(routeKey)
+      if (routedAccepting.get(routeKey) === work) routedAccepting.delete(routeKey)
+    }
+  }
+  on('POST', '/api/faro/messages', sendFaroMessage)
+  // Older servers have no selection endpoint. A mobile retry after a downgrade must never become ordinary chat.
+  on('POST', '/api/faro/task-choice', async ctx => {
+    const body = ctx.body
+    if (typeof body?.taskChoiceId !== 'string' || !/^tsk_[a-z0-9]+$/i.test(body.taskChoiceId) || body.trunk !== true || body.branchId ||
+      typeof body.requestId !== 'string' || !body.requestId.trim() || body.requestId.length > 100 ||
+      typeof body.text !== 'string' || !body.text.trim() || body.text.length > 900) return unavailableTaskChoice()
+    try { return await sendFaroMessage(ctx) }
+    catch (e) {
+      // A missing agent, erased receipt, closed interaction or stale scope all invalidate this form.
+      if (e instanceof UserError && [400,404,410].includes(e.status)) return unavailableTaskChoice()
+      throw e
     }
   })
 
@@ -1570,7 +1616,8 @@ export function createApi(app: App, auth: Auth, network: { get(): unknown; set(v
       if (status >= 500) log.error(req.method, url.pathname, e)
       // Validation errors belong to the client. An unexpected exception remains a server failure, with its
       // details in the local log rather than an internal property name (or secret) sent back to the app.
-      send(status, { error: status === 500 ? say('http.errorInterno') : (e?.message ?? 'Error') })
+      send(status, { error: status === 500 ? say('http.errorInterno') : (e?.message ?? 'Error'),
+        ...(e instanceof UserError && e.code ? { code: e.code } : {}) })
     }
   }
 

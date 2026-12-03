@@ -7,7 +7,7 @@ import { showingConversation } from '../api/notifications.ts'
 import { haptic, mobileLayout, platform } from '../api/platform.ts'
 import { ApiError } from '../api/client.ts'
 import { keepUnsent } from '../api/drafts.ts'
-import { api, consumeComposerFocus, dropLocal, getState, loadEarlier, loadMessages, rememberUnsent, sendCode, sendMessage, sendRoutedMessage, setTaskProgress, takeComposerText, takeRequest, takeSay, unsentPayload, useStore, type Agent, type BranchSendOptions } from '../api/store.ts'
+import { api, consumeComposerFocus, dropLocal, getState, loadEarlier, loadMessages, rememberUnsent, sendCode, sendMessage, sendRoutedMessage, setTaskProgress, takeComposerText, takeRequest, takeSay, unsentPayload, useStore, type Agent, type BranchSendOptions, type TaskChoice } from '../api/store.ts'
 import { speak, stopSpeaking } from '../api/voice.ts'
 import { Lighthouse } from '../art/Lighthouse.tsx'
 import { SkyBirds } from '../art/SkyBirds.tsx'
@@ -30,7 +30,7 @@ import { readStretch, threadRows } from '../components/chat/thread.ts'
 import { loginComplete, loginPrefill, saveProblem, type LoginPrefill } from '../components/chat/vault-create.ts'
 import { returnBrowser, returnMac } from '../components/chat/live.ts'
 import { isMark, type ChatMessage } from '../components/chat/turn.ts'
-import { t, type Key } from '../i18n/index.ts'
+import { locale, t, type Key } from '../i18n/index.ts'
 import { Icon } from '../ui/Icon.tsx'
 import { TopSlot } from '../ui/TopSlots.tsx'
 import { providerKeyIn } from '../../../shared/provider-key.ts'
@@ -120,6 +120,9 @@ export function Faro({ selected = true, reconnecting = false }: { selected?: boo
   const [problem, setProblem] = useState('')
   const [sheet, setSheet] = useState(false)
   const [taskReceipt, setTaskReceipt] = useState<{ agent: string; conversationId: string; title: string; created: boolean } | null>(null)
+  const [taskChoice, setTaskChoice] = useState<(TaskChoice & { origin: string; text: string }) | null>(null)
+  const pickedTask = useRef<{ id: string; requestId: string; origin: string; text: string } | null>(null)
+  const lastSend = useRef(0)
   // A login she began to give while talking: its private form in the thread (a site and an address are kept here to
   // write them again, never the secret; and, while it is open, her message as she wrote it, for «Enviar tal cual»).
   const [login, setLogin] = useState<Login | null>(null)
@@ -221,6 +224,8 @@ export function Faro({ selected = true, reconnecting = false }: { selected?: boo
   const asked = useRef<string | undefined>(undefined)
   const open = useCallback(async (toAgent: string, conversationId?: string, focus = !!conversationId) => {
     const mine = ++attempt.current
+    setTaskChoice(null)
+    pickedTask.current = null
     asked.current = conversationId
     setProblem('')
     setSheet(false)
@@ -357,6 +362,8 @@ export function Faro({ selected = true, reconnecting = false }: { selected?: boo
   useEffect(() => {
     setLogin(null)
     setTaskReceipt(null)
+    setTaskChoice(null)
+    pickedTask.current = null
     clearPicks()
   }, [id])
 
@@ -367,7 +374,17 @@ export function Faro({ selected = true, reconnecting = false }: { selected?: boo
   ) => {
     if (!route) return sendMessage(origin, payload, retryOf)
     const viewAtSend = attempt.current
+    const sendAtStart = lastSend.current
     const routed = await sendRoutedMessage(origin, payload, route, retryOf)
+    if (routed.taskChoice || routed.choiceIssue) {
+      if (spoken) spokenTo.delete(origin)
+      if (shownId.current === origin && !focused && attempt.current === viewAtSend && lastSend.current === sendAtStart) {
+        if (routed.taskChoice) setTaskChoice({ ...routed.taskChoice, origin, text: payload.text })
+        else composer.current?.say(t(routed.choiceIssue === 'ambiguous' ? 'chat.demasiadasTareas' : 'chat.eleccionVencida'))
+        if (retryOf) composer.current?.restoreIfEmpty(payload.text)
+      }
+      return 'draft' as const
+    }
     if (routed.ok && routed.conversationId !== origin) {
       if (spoken) {
         spokenTo.delete(origin)
@@ -399,6 +416,8 @@ export function Faro({ selected = true, reconnecting = false }: { selected?: boo
   const retryBubble = useCallback(async (origin: string, localId: string) => {
     const bubble = getState().messages[origin]?.find(m => m.id === localId)
     if (!bubble?.failed) return
+    ++lastSend.current
+    setTaskChoice(null)
     const payload = unsentPayload(localId) ?? { text: bubble.content, images: [] }
     const ok = await deliver(origin, { ...payload, requestId: bubble.requestId, plain: bubble.plain }, bubble.retryRoute, spokenTo.has(origin), localId)
     if (!ok && getState().messages[origin]?.find(m => m.id === localId)?.refused) dropLocal(origin, localId)
@@ -407,7 +426,13 @@ export function Faro({ selected = true, reconnecting = false }: { selected?: boo
   const post = useCallback(
     async (payload: Outgoing, spoken: boolean) => {
       if (!id) return false
+      ++lastSend.current
+      const selection = pickedTask.current
+      pickedTask.current = null
+      setTaskChoice(null)
       setTaskReceipt(null)
+      if (selection && (selection.text !== payload.text || selection.origin !== id || focused || !treeChat ||
+        payload.images.length || payload.files.length || payload.refs?.length || payload.codeWait)) return false
       // What she says next ends the offer under a whole login the Cofre took: that message is no longer her last one.
       if (loginNow.current?.saved) setLogin(null)
       // A page or an app waits for a verification code and this can be nothing but one: it goes straight there, never
@@ -472,9 +497,10 @@ export function Faro({ selected = true, reconnecting = false }: { selected?: boo
       follow.toEnd()
       void haptic('light')
       if (spoken) spokenTo.add(id)
-      const requestId = crypto.randomUUID()
-      const route = treeChat && !payload.refs?.length ? (focused ? { pinnedBranchId: id } : { trunk: true, seenSeq: seen.current }) : undefined
+      const requestId = selection?.requestId ?? crypto.randomUUID()
+      const route = treeChat && !payload.refs?.length ? (focused ? { pinnedBranchId: id } : { trunk: true, seenSeq: seen.current, ...(selection ? { taskChoiceId: selection.id } : {}) }) : undefined
       const ok = await deliver(id, { ...payload, requestId }, route, spoken)
+      if (ok === 'draft') return false
       if (!ok) {
         const failed = getState().messages[id]?.find((m) => m.failed && m.requestId === requestId)
         if (failed?.refused) {
@@ -503,6 +529,17 @@ export function Faro({ selected = true, reconnecting = false }: { selected?: boo
     },
     [id, scopeId, conversation?.incognito, follow, focused, treeChat, deliver],
   )
+
+  const chooseTask = (taskId: string) => {
+    if (!taskChoice || taskChoice.origin !== id || !unified || !active || !online || locked) return
+    pickedTask.current = { id: taskId, origin: id, requestId: taskChoice.requestId, text: taskChoice.text }
+    if (!composer.current?.submitIfUnchanged(taskChoice.text)) {
+      pickedTask.current = null
+      setTaskChoice(null)
+      composer.current?.say(t('chat.revisaBorradorTarea'))
+      composer.current?.focus()
+    }
+  }
 
   /**
    * «Enviar tal cual»: the message that opened the private form, or that the Cofre took whole, goes as she wrote it,
@@ -767,6 +804,20 @@ export function Faro({ selected = true, reconnecting = false }: { selected?: boo
               )}
             </div>
 
+            {unified && taskChoice && taskChoice.origin === id && <section className="task-choice" aria-label={t('chat.elegirTarea')}>
+              <p role="status">{t('chat.elegirTarea')}</p>
+              <div className="task-choice-options">{taskChoice.options.map(option => {
+                const date = new Date(option.nextRunAt ?? option.createdAt)
+                const stamp = date.toLocaleString(locale, { dateStyle: 'short', timeStyle: 'short' })
+                const matches = taskChoice.options.filter(other => other.title === option.title &&
+                  Math.floor(Date.parse(other.nextRunAt ?? other.createdAt) / 60_000) === Math.floor(date.getTime() / 60_000))
+                return <button type="button" key={option.id} disabled={!online || locked} onClick={() => chooseTask(option.id)}>
+                  <span>{option.title}</span>
+                  <small>{t(option.nextRunAt ? 'chat.fechaTareaProgramada' : 'chat.fechaTareaCreada', { date: stamp })}{matches.length > 1 && ` · ${option.id}`}</small>
+                </button>
+              })}</div>
+              <button type="button" className="link" onClick={() => { setTaskChoice(null); composer.current?.focus() }}>{t('chat.cancelar')}</button>
+            </section>}
             {unified && taskReceipt && <div className="task-receipt" role="status">
               <button type="button" className="link" onClick={() => void open(taskReceipt.agent, taskReceipt.conversationId)}>
                 {t(taskReceipt.created ? 'chat.abrirTareaCreada' : 'chat.seguimientoEnTarea', { title: taskReceipt.title })}

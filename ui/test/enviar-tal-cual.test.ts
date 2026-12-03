@@ -36,7 +36,8 @@ const mac = {
   asks: new Map<string, any>(),
   /** The private forms Faro itself opened in this conversation (an account it prepared, a provider's key). */
   prepared: [] as unknown[],
-  routeToTask: undefined as 'task-followup' | 'task-assignment' | undefined,
+  choiceError: 0,
+  routeToTask: undefined as 'task-followup' | 'task-assignment' | 'choice' | undefined,
   providerKey: undefined as unknown,
   /** Her message: what the Mac answers (or throws). */
   message: (_body: any): unknown => ({ runId: 'run_1', queued: false }),
@@ -48,7 +49,12 @@ const mac = {
     if (method === 'GET' && path === `/api/conversations/${CNV}`) return CONVERSATION
     if (mac.routeToTask && method === 'GET' && path === `/api/conversations/${TASK.id}`) return TASK
     if (mac.routeToTask && method === 'GET' && path.startsWith(`/api/conversations/${TASK.id}/messages`)) return []
-    if (mac.routeToTask && method === 'POST' && path === '/api/faro/messages') {
+    if (mac.routeToTask && method === 'POST' && ['/api/faro/messages', '/api/faro/task-choice'].includes(path)) {
+      if (mac.routeToTask === 'choice') {
+        if (mac.choiceError === -1) throw new view.ApiError('Hay demasiadas tareas.', 409, 'task_choice_ambiguous')
+        if (!body.taskChoiceId) return { taskChoice: { requestId: body.requestId, options: ['tsk_one', 'tsk_two'].map(id => ({ id, title: 'Itinerario', createdAt: AT, nextRunAt: null })) }, conversationId: 'another-visible-branch', queued: false }
+        if (mac.choiceError) throw new view.ApiError('Elección no disponible', mac.choiceError)
+      }
       return { conversationId: TASK.id, messageId: 'msg_routed', task: { id: 'task_trip', conversationId: TASK.id, title: TASK.title },
         decision: { action: 'stay', branchId: TASK.id, reason: mac.routeToTask } }
     }
@@ -66,6 +72,7 @@ const mac = {
     mac.asks.clear()
     mac.prepared = []
     mac.routeToTask = undefined
+    mac.choiceError = 0
     mac.providerKey = undefined
     mac.message = () => ({ runId: 'run_1', queued: false })
     mac.answer = (id, body) => ({ ...mac.asks.get(id), status: 'answered', answer: { option: null, label: String(body.text).slice(0, 80), text: body.text, at: AT } })
@@ -93,7 +100,7 @@ interface View {
   TopSlotsContext: Context<{ context: HTMLElement | null; tools: HTMLElement | null }>
   Faro: (p: { active?: boolean }) => ReactElement
   AskCard: (p: { ask: unknown }) => ReactElement
-  ApiError: new (message: string, status: number) => Error
+  ApiError: new (message: string, status: number, code?: string) => Error
   attachClient: (c: unknown) => void
   getState: () => { messages: Record<string, { id: string; content: string; failed?: boolean; pending?: boolean; plain?: boolean }[]> }
   useStore: <T>(pick: (s: { asks: { id: string }[] }) => T) => T
@@ -244,6 +251,74 @@ test('a routed task leaves the trunk open and preserves its next draft across a 
   assert.equal(valueOf(c.host.querySelector('textarea')!), 'Otro tema en el tronco')
   assert.equal(mac.calls.filter(r => r.path === '/api/faro/messages' && r.method === 'POST').length, 1)
   typeInto(c.host.querySelector('textarea')!, '')
+  await settle()
+})
+
+const correction = 'Para la tarea del itinerario, añade una visita al museo.'
+const choicesSent = () => mac.calls.filter(r => ['/api/faro/messages', '/api/faro/task-choice'].includes(r.path) && r.method === 'POST')
+
+test('homonymous tasks keep an editable draft and choosing sends once under its original request', async t => {
+  const c = await chat(t, () => { mac.routeToTask = 'choice' })
+  await c.write(correction)
+  assert.equal(valueOf(c.field), correction)
+  assert.equal(c.hers().length, 0)
+  const options = c.host.querySelectorAll('.task-choice-options button')
+  assert.equal(options.length, 2)
+  assert.notEqual(words(options[0]!), words(options[1]!))
+  fire(options[1]!, 'click')
+  await settle(60)
+  assert.deepEqual(choicesSent().map(r => r.body.taskChoiceId), [undefined, 'tsk_two'])
+  assert.equal(choicesSent()[0]!.body.requestId, choicesSent()[1]!.body.requestId)
+  assert.equal(choicesSent()[1]!.body.text, correction)
+  assert.deepEqual(choicesSent().map(r => r.path), ['/api/faro/messages', '/api/faro/task-choice'])
+  assert.equal(c.host.querySelector('.task-choice'), null)
+  assert.ok(c.host.querySelector('.task-receipt button'))
+  assert.equal(valueOf(c.field), '')
+  assert.equal(c.header.querySelector('.trunk-return'), null)
+})
+
+test('editing or cancelling a task choice keeps the new draft and sends nothing else', async t => {
+  const c = await chat(t, () => { mac.routeToTask = 'choice' })
+  await c.write(correction)
+  typeInto(c.field, 'Otro encargo sobre las luces')
+  await settle()
+  fire(c.host.querySelector('.task-choice-options button')!, 'click')
+  await settle()
+  assert.equal(valueOf(c.field), 'Otro encargo sobre las luces')
+  assert.equal(choicesSent().length, 1)
+  assert.equal(c.host.querySelector('.task-choice'), null)
+  await c.write(correction)
+  fire(button(c.host.querySelector('.task-choice')!, 'Cancelar')!, 'click')
+  await settle()
+  assert.equal(choicesSent().length, 2)
+  assert.equal(valueOf(c.field), correction)
+  typeInto(c.field, '')
+  await settle()
+})
+
+test('too many homonymous tasks offer a way to narrow the request and keep the draft', async t => {
+  const c = await chat(t, () => { mac.routeToTask = 'choice'; mac.choiceError = -1 })
+  await c.write(correction)
+  assert.equal(valueOf(c.field), correction)
+  assert.equal(c.hers().length, 0)
+  assert.equal(choicesSent().length, 1)
+  assert.equal(c.host.querySelector('.task-choice'), null)
+  assert.match(words(c.host), /precisa el nombre/)
+  typeInto(c.field, '')
+  await settle()
+})
+
+for (const status of [404, 409, 410]) test(`an unavailable choice (${status}) restores the draft without falling back to the trunk`, async t => {
+  const c = await chat(t, () => { mac.routeToTask = 'choice'; mac.choiceError = status })
+  await c.write(correction)
+  fire(c.host.querySelector('.task-choice-options button')!, 'click')
+  await settle(60)
+  assert.equal(valueOf(c.field), correction)
+  assert.equal(choicesSent().length, 2)
+  assert.equal(mac.sent().length, 0)
+  assert.equal(c.hers().length, 0)
+  assert.match(words(c.host), /Revisa el borrador/)
+  typeInto(c.field, '')
   await settle()
 })
 

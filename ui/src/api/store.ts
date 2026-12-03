@@ -841,7 +841,11 @@ export async function sendMessage(conversationId: string, payload: { text: strin
   }
 }
 
+export interface TaskChoiceOption { id: string; title: string; createdAt: string; nextRunAt: string | null }
+export interface TaskChoice { requestId: string; options: TaskChoiceOption[] }
+
 export interface BranchSendOptions {
+  taskChoiceId?: string
   fresh?: boolean
   pinnedBranchId?: string
   /** Written in the trunk: the Mac decides which branch she answers, from what waits for her and `seenSeq`. */
@@ -853,6 +857,8 @@ export interface BranchSendOptions {
 export interface RoutedSendResult {
   ok: boolean
   conversationId: string
+  taskChoice?: TaskChoice
+  choiceIssue?: 'expired' | 'ambiguous'
   branch?: { id: string; title: string } | null
   task?: { id: string; conversationId: string; title: string }
   decision?: { action: 'stay' | 'switch' | 'fork' | 'bridge'; branchId: string; title?: string; reason?: string }
@@ -914,7 +920,7 @@ export async function sendRoutedMessage(
     ...(payload.files?.length ? { files: payload.files.map(({ name, data }) => ({ name, data })) } : {}),
     ...(opts.fresh ? { fresh: true } : {}),
     ...(opts.pinnedBranchId ? { branchId: opts.pinnedBranchId } : {}),
-    ...(opts.trunk ? { trunk: true, ...(typeof opts.seenSeq === 'number' ? { seenSeq: opts.seenSeq } : {}) } : {}),
+    ...(opts.trunk ? { trunk: true, ...(opts.taskChoiceId ? { taskChoiceId: opts.taskChoiceId } : {}), ...(typeof opts.seenSeq === 'number' ? { seenSeq: opts.seenSeq } : {}) } : {}),
     // An older Mac does not know `trunk`: it still routes against the conversation this screen is on.
     ...(currentConversationId ? { currentBranchId: currentConversationId } : {}),
     requestId,
@@ -923,13 +929,25 @@ export async function sendRoutedMessage(
     const c = await readyToSend(sender)
     let r: any
     try {
-      r = await postMessageWithRetry(c, '/api/faro/messages', body)
+      r = await postMessageWithRetry(c, opts.taskChoiceId ? '/api/faro/task-choice' : '/api/faro/messages', body)
     } catch (firstErr) {
       // Graceful fallback when speaking to an older Mac server that does not expose /api/faro/messages yet.
-      if ((firstErr as { status?: number } | null)?.status !== 404) throw firstErr
+      if (opts.taskChoiceId || (firstErr as { status?: number } | null)?.status !== 404) throw firstErr
       r = await postMessageWithRetry(c, `/api/conversations/${currentConversationId}/messages`, body)
     }
     if (client !== sender) return { ok: false, conversationId: currentConversationId }
+    if (r?.taskChoice) {
+      // The base may be answering for another branch visible inside this same trunk.
+      // This is still an editable draft and has no message or receipt in any conversation.
+      dropLocal(currentConversationId, localId)
+      const choice = r.taskChoice
+      const valid = opts.trunk && !r.messageId && choice.requestId === requestId && Array.isArray(choice.options) &&
+        choice.options.length > 0 && choice.options.every((o: TaskChoiceOption | null) => o && typeof o.id === 'string' && o.id &&
+          typeof o.title === 'string' && o.title && Number.isFinite(Date.parse(o.createdAt)) &&
+          (o.nextRunAt === null || Number.isFinite(Date.parse(o.nextRunAt)))) &&
+        new Set(choice.options.map((o: TaskChoiceOption) => o.id)).size === choice.options.length
+      return { ok: false, conversationId: currentConversationId, ...(valid ? { taskChoice: choice } : { choiceIssue: 'expired' as const }) }
+    }
     if (plain && r?.vaultSaved === true) {
       setState((st) => ({
         messages: {
@@ -971,6 +989,11 @@ export async function sendRoutedMessage(
   } catch (e) {
     if (client !== sender) return { ok: false, conversationId: currentConversationId }
     const status = (e as { status?: number } | null)?.status
+    const ambiguous = opts.trunk && status === 409 && (e as { code?: string } | null)?.code === 'task_choice_ambiguous'
+    if (ambiguous || (opts.taskChoiceId && (status === 404 || status === 409 || status === 410))) {
+      dropLocal(currentConversationId, localId)
+      return { ok: false, conversationId: currentConversationId, choiceIssue: ambiguous ? 'ambiguous' : 'expired' }
+    }
     const refused = status === 422 || (plain && status === 403)
     const fileRefusal = (payload.files?.length || payload.refs?.length) && status === 400 && e instanceof Error ? e.message : undefined
     setState((st) => ({

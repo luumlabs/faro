@@ -32,6 +32,7 @@ import { Vault } from './services/vault.ts'
 import { BrowserBridge } from './services/bridge.ts'
 import { ChallengeSessions } from './services/challenge-session.ts'
 import { retireVerificationClicks } from './services/browser-verification.ts'
+import { pruneTaskChoices } from './services/task-followup.ts'
 import { sweepStaleHandoffs, wireHandoffs } from './services/handoff.ts'
 import { BrowserProfiles } from './services/profiles.ts'
 import { Collaboration } from './services/collaboration.ts'
@@ -815,6 +816,7 @@ export class App {
       const d90 = new Date(Date.now() - 90 * 86_400_000).toISOString()
       const d180 = new Date(Date.now() - 180 * 86_400_000).toISOString()
       this.db.run('DELETE FROM nonces WHERE expires_at < ?', tsNow)
+      pruneTaskChoices(this.db)
       try { this.db.run('DELETE FROM notice_deliveries WHERE sent_at < ?', d30) } catch {}
       try { this.db.run("DELETE FROM background_runs WHERE started_at < ? AND status != 'running'", d90) } catch {}
       try { this.db.run('DELETE FROM activity WHERE created_at < ?', d180) } catch {}

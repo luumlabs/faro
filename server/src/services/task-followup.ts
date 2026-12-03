@@ -1,5 +1,6 @@
-import { sha256 } from '../util.ts'
+import { id, sha256, UserError } from '../util.ts'
 import type { App } from '../app.ts'
+import type { Db } from '../db.ts'
 import { safeTopicText, topicWords } from '../memory/branch-evidence.ts'
 import { deriveBranchTitle } from '../memory/branch-router.ts'
 import { normalize } from '../memory/memory.ts'
@@ -10,30 +11,99 @@ export interface TaskReference { id: string; title: string; conversationId: stri
 const adjustment = /^(?:(?:por favor|please) )?(?:(?:anade|agrega|incluye|cambia|corrige|quita|sustituye|reemplaza|ajusta|actualiza|add|include|change|correct|remove|replace|update)\b|(?:para|sobre|respecto a|en|for|regarding|in) (?:la tarea|el encargo|the task|the assignment)\b)/
 const authorization = /\b(?:aprueb\w*|aprob\w*|autor[izs]\w*|autoriz\w*|confirm\w*|permit\w*|permiso|approve\w*|allow\w*|consent\w*|adelante|hazlo|dale|ejecuta\w*|envia\w*|publica\w*|transfer\w*|firma\w*|submit\w*|proceed|send|publish|execute|verification|verificacion|codigo|code|clave|password|contrasena|token|paga\w*|pag[ou]|compr[ae]\w*|pay(?:ment)?|purchase|buy|bank|banco|tarjeta|card)\b/
 
-export function taskForAdjustment(app: App, agentId: string, source: string, text: string): TaskReference | undefined {
-  if (text.length > 900) return
-  const words = normalize(text)
-  if (!adjustment.test(words) || authorization.test(words) || !safeTopicText(text)) return
-  if (/\b(?:tema nuevo|otra cosa|nuevo encargo|otra tarea|new topic|new task|separate task)\b/.test(words) || app.branchRouter.hasPendingInteraction(source)) return
-  const ids = [...new Set(text.match(/\btsk_[a-z0-9]+\b/gi) ?? [])]
-  if (ids.length > 1) return
-  const q = new Set(topicWords(words))
-  const candidates = app.db.all<TaskReference & { allowed: number }>(`
-    SELECT t.id, t.title, c.id AS conversationId,
-      (origin.bank=0 AND c.bank=0 AND t.bank=0 AND origin.tainted<=c.tainted) AS allowed FROM tasks t JOIN conversations c ON c.id = t.conversation_id
-    JOIN conversations origin ON origin.id=? AND origin.agent_id=t.agent_id AND origin.kind='chat' AND origin.incognito=0
-    WHERE t.agent_id = ? AND c.agent_id = t.agent_id AND c.kind = 'task' AND c.incognito = 0
-      AND t.enabled = 1 AND t.incognito = 0 AND t.own = 0 AND t.mandate IS NULL
-      AND t.created_by IN ('user','agent') AND t.origin_conversation_id IS NOT NULL
-      AND (? IS NULL OR t.id = ?) ORDER BY t.updated_at DESC LIMIT 101`,
-    source, agentId, ids[0] ?? null, ids[0] ?? null)
-  if (candidates.length > 100) return
-  const matches = ids.length ? candidates : candidates.filter(t => {
-    const title = topicWords(t.title)
-    return title.length >= 2 && title.every(word => q.has(word))
+interface ChoiceOption { id: string; title: string; createdAt: string; nextRunAt: string | null }
+interface Candidate extends TaskReference, ChoiceOption { allowed: number; sameScope: number; originTainted: number }
+interface StoredChoice { origin_id: string | null; origin_tainted: number; text_digest: string; offered_ids: string; created_at: string }
+type Adjustment = { task: TaskReference } | { choice: { requestId: string; options: ChoiceOption[] } }
+const choiceLifetime = 86_400_000
+const maximumOptions = 8
+export function unavailableTaskChoice(): never { throw new UserError('La elección de tarea ya no está disponible. Revisa el borrador antes de enviarlo.', 409) }
+
+/** Drop expired routing details. A late retry keeps only the same opaque tombstone used for an erased send. */
+export function pruneTaskChoices(db: Db, now = Date.now()) {
+  const cutoff = new Date(now - choiceLifetime).toISOString()
+  db.tx(() => {
+    db.run(`INSERT OR IGNORE INTO task_assignment_receipts(agent_id,key_digest)
+      SELECT agent_id,request_digest FROM task_followup_choices WHERE created_at<?`, cutoff)
+    db.run('DELETE FROM task_followup_choices WHERE created_at<?', cutoff)
   })
-  const task = matches.length === 1 ? matches[0] : undefined
-  if (task?.allowed && !app.branchRouter.hasPendingInteraction(task.conversationId)) return { id: task.id, title: task.title, conversationId: task.conversationId }
+}
+
+export function storedTaskChoice(app: App, agentId: string, requestId: string): StoredChoice | undefined {
+  return requestId ? app.db.get<StoredChoice>('SELECT origin_id,origin_tainted,text_digest,offered_ids,created_at FROM task_followup_choices WHERE agent_id=? AND request_digest=?',
+    agentId, sha256(requestId)) : undefined
+}
+
+function candidatesForAdjustment(app: App, agentId: string, source: string, text: string): Candidate[] {
+  if (text.length > 900) return []
+  const words = normalize(text)
+  if (!adjustment.test(words) || authorization.test(words) || !safeTopicText(text)) return []
+  if (/\b(?:tema nuevo|otra cosa|nuevo encargo|otra tarea|new topic|new task|separate task)\b/.test(words) || app.branchRouter.hasPendingInteraction(source)) return []
+  const ids = [...new Set(text.match(/\btsk_[a-z0-9]+\b/gi) ?? [])]
+  if (ids.length > 1) return []
+  const q = new Set(topicWords(words))
+  const statement = app.db.raw.prepare(`
+    SELECT t.id, t.title, c.id AS conversationId, t.created_at AS createdAt, t.next_run_at AS nextRunAt,
+      origin.tainted AS originTainted, (origin.bank=0 AND c.bank=0 AND t.bank=0 AND c.incognito=0 AND t.incognito=0 AND origin.tainted<=c.tainted) AS allowed,
+      (origin.tainted=c.tainted AND c.tainted=t.tainted) AS sameScope FROM tasks t JOIN conversations c ON c.id = t.conversation_id
+    JOIN conversations origin ON origin.id=? AND origin.agent_id=t.agent_id AND origin.kind='chat' AND origin.incognito=0
+    WHERE t.agent_id = ? AND c.agent_id = t.agent_id AND c.kind = 'task'
+      AND t.enabled = 1 AND t.own = 0 AND t.mandate IS NULL
+      AND t.created_by IN ('user','agent') AND t.origin_conversation_id IS NOT NULL
+      AND (? IS NULL OR t.id = ?)`)
+  const matches: Candidate[] = []
+  for (const row of statement.iterate(source, agentId, ids[0] ?? null, ids[0] ?? null)) {
+    const t = row as unknown as Candidate
+    const title = topicWords(t.title)
+    if (!ids.length && (title.length < 2 || !title.every(word => q.has(word)))) continue
+    if (!t.allowed || !visibleTaskTitle(app,t.title,t.createdAt) || app.branchRouter.hasPendingInteraction(t.conversationId)) return []
+    if (matches.length && (!t.sameScope || !matches[0]!.sameScope)) return []
+    // Limit retained rows, but a private match anywhere in the index must still suppress the public chooser.
+    if (matches.length <= maximumOptions) matches.push(t)
+  }
+  return matches.sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id))
+}
+
+export function visibleTaskTitle(app: App, title: string, createdAt: string): boolean {
+  if (!safeTopicText(title) || /[^\s@]+@[^\s@]+\.[^\s@]+|\+?\d[\d ().-]{6,}\d/.test(title)) return false
+  return !app.memory.tombstoned(title, { saidAt: createdAt })
+}
+
+export function sameChoiceScope(app: App, agentId: string, origin: string | null, current: string, tainted: number): boolean {
+  return !!app.db.get(`SELECT 1 FROM conversations a JOIN conversations b ON b.id=?
+    WHERE a.id=? AND a.agent_id=? AND b.agent_id=a.agent_id AND a.kind='chat' AND b.kind='chat'
+      AND a.incognito=0 AND b.incognito=0 AND a.bank=0 AND b.bank=0 AND a.tainted=? AND b.tainted=a.tainted`, current, origin, agentId, tainted)
+}
+
+/** Resolve against the scope and the membership that were displayed. Choose and append inside one transaction. */
+export function resolveTaskAdjustment(app: App, agentId: string, source: string, text: string, requestId: string, chosen?: string, pending?: StoredChoice): Adjustment | undefined {
+  if (chosen && !pending) return unavailableTaskChoice()
+  if (pending && (sha256(text) !== pending.text_digest || Date.parse(pending.created_at) < Date.now() - choiceLifetime)) return unavailableTaskChoice()
+  if (pending && (!sameChoiceScope(app, agentId, pending.origin_id, source, pending.origin_tainted) || app.branchRouter.hasPendingInteraction(source))) return unavailableTaskChoice()
+  const matches = candidatesForAdjustment(app, agentId, pending?.origin_id ?? source, text)
+  if (matches.length > maximumOptions) throw new UserError('Abre la tarea desde Tareas o precisa a cuál te refieres. El borrador sigue en el tronco.', 409, 'task_choice_ambiguous')
+  const pick = (t: Candidate) => ({ task: { id: t.id, title: t.title, conversationId: t.conversationId } })
+  if (!pending && matches.length === 1) return pick(matches[0]!)
+  const publicSet = matches.length > 0 && matches.every(t => t.sameScope)
+  if (!publicSet) { if (pending) return unavailableTaskChoice(); return }
+  const offered: string[] = pending ? JSON.parse(pending.offered_ids) : matches.map(t => t.id)
+  const eligible = matches.filter(t => offered.includes(t.id))
+  if (chosen) {
+    const selected = eligible.find(t => t.id === chosen)
+    if (!selected) return unavailableTaskChoice()
+    app.db.run('DELETE FROM task_followup_choices WHERE agent_id=? AND request_digest=?',agentId,sha256(requestId))
+    return pick(selected)
+  }
+  // A lost response can reopen the chooser, but it must never silently accept its last remaining option.
+  if (pending && !eligible.length) return unavailableTaskChoice()
+  if (!pending && matches.length < 2) return
+  const key = requestId || id('choice')
+  if (!pending) {
+    const now = new Date()
+    app.db.insert('task_followup_choices', { agent_id: agentId, request_digest: sha256(key), text_digest: sha256(text),
+      origin_id: source, origin_tainted: matches[0]!.originTainted, offered_ids: JSON.stringify(offered), created_at: now.toISOString() })
+  }
+  return { choice: { requestId: key, options: eligible.map(({ id, title, createdAt, nextRunAt }) => ({ id, title, createdAt, nextRunAt })) } }
 }
 
 // The person explicitly asks for a separate, immediate job. Standalone greetings, scheduling,
