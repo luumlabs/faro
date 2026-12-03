@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { researchQueryScopes } from '../src/tools/search-domains.ts'
 import { extractPageMarkdown } from '../src/services/html-text.ts'
-import { appleGuideLanguage } from '../src/tools/official-docs.ts'
+import { appleGuideHeaders } from '../src/tools/official-docs.ts'
 import { releaseCards, releaseKey, releasePassage, requestedRelease } from '../src/tools/software-release.ts'
 import type { SearchHit } from '../src/tools/web-research.ts'
 
@@ -64,7 +65,19 @@ test('an archived comment keeps its own wording, attribution and permalink for t
 })
 
 test('negotiate the publisher locale indicated by the guide URL', () => {
-  assert.equal(appleGuideLanguage('en-us', 'en'), 'en-US,en;q=0.9')
-  assert.equal(appleGuideLanguage('es-mx', 'es'), 'es-MX,es;q=0.9')
-  assert.equal(appleGuideLanguage('en-asia', 'en'), 'en')
+  const guide = '/guide/ipad/tutorial-ipad42/18.0/ipados/18.0'
+  const origin = 'https://support.apple.com'
+  assert.deepEqual(appleGuideHeaders(origin + guide), { 'accept-language': 'en-US,en;q=0.9' })
+  assert.deepEqual(appleGuideHeaders(origin + '/es-mx' + guide), { 'accept-language': 'es-MX,es;q=0.9' })
+  assert.deepEqual(appleGuideHeaders(origin + '/en-asia' + guide), { 'accept-language': 'en' })
+  assert.deepEqual(appleGuideHeaders(address), {})
+})
+
+test('a duplicate or excluded subquery cannot shift an edition check onto another saved question', () => {
+  const main = 'tidal mills site:manual.example'
+  const extra = [main.toUpperCase(), 'alpacas site:elsewhere.example', topic]
+  const running = researchQueryScopes(main, extra, [], [], 4)
+  const resumed = researchQueryScopes(main, extra, [], [], Infinity)
+  assert.deepEqual(running.localScopes.map(s => s.topic), ['tidal mills', topic])
+  assert.deepEqual(resumed.localScopes.slice(0, 2).map(s => s.topic), ['tidal mills', topic])
 })

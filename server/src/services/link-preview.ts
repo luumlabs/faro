@@ -4,7 +4,8 @@ import { join } from 'node:path'
 import { domainToUnicode } from 'node:url'
 import { crc32 } from 'node:zlib'
 import { language } from '../i18n/index.ts'
-import { safeFetch } from '../tools/netguard.ts'
+import { articleHeaders, safeFetch } from '../tools/netguard.ts'
+import { appleGuideHeaders } from '../tools/official-docs.ts'
 import { decodeEntities, lowerAscii } from '../tools/web.ts'
 import { rasterKind } from './model-images.ts'
 import { factsOf, NOT_WORDS, type ArticleDoc, type ArticleFacts } from './article.ts'
@@ -556,7 +557,7 @@ export type ArticleReader = (html: string, base: string, signal: AbortSignal) =>
 
 export type Fetcher = (url: string, init: RequestInit, maxBytes: number) => Promise<{ res: Response; bytes: Buffer; url: string }>
 
-const USER_AGENT = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 15_0) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15'
+const USER_AGENT = articleHeaders['user-agent']
 const FETCH_MS = 12_000
 const KEEP_MS = 7 * 86_400_000
 const KEEP_FAILED_MS = 3_600_000
@@ -666,7 +667,7 @@ export class LinkPreviews {
 
   private async fetchPage(url: string, signal: AbortSignal): Promise<Preview> {
     const lang = language().lang
-    const { res, bytes, url: final } = await this.fetch(url, { headers: { 'user-agent': USER_AGENT, accept: 'text/html,application/xhtml+xml;q=0.9,image/*;q=0.6,*/*;q=0.3', 'accept-language': lang === 'es' ? 'es,en;q=0.6' : `${lang},es;q=0.6` }, signal }, IMAGE_MAX_BYTES + 1)
+    const { res, bytes, url: final } = await this.fetch(url, { headers: { 'user-agent': USER_AGENT, accept: 'text/html,application/xhtml+xml;q=0.9,image/*;q=0.6,*/*;q=0.3', 'accept-language': lang === 'es' ? 'es,en;q=0.6' : `${lang},es;q=0.6`, ...appleGuideHeaders(url) }, signal }, IMAGE_MAX_BYTES + 1)
     if (!res.ok) return { final, ok: false }
     // A link straight to a picture is its own preview.
     if (rasterKind(bytes)) return { final, ok: true, image: cleanImage(bytes) }

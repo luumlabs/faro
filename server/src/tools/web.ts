@@ -1,6 +1,8 @@
 import { defineTool, bool, num, obj, str, ToolError, type ToolContext } from './types.ts'
 import { truncate } from '../util.ts'
-import { safeFetch } from './netguard.ts'
+import { articleHeaders, safeFetch } from './netguard.ts'
+import { appleGuideHeaders } from './official-docs.ts'
+import { appleGuidePassage, appleGuideTarget } from './apple-guide.ts'
 import { checkOutboundUrl, checkSearchQuery, rememberOpened, urlOrigin } from './provenance.ts'
 import { decodeEntities, extractPageMarkdown, htmlToText, lowerAscii } from '../services/html-text.ts'
 import { readResearchCheckpoint, saveResearchCheckpoint } from '../services/research-checkpoints.ts'
@@ -272,19 +274,24 @@ function fetchTargetList(a: WebFetchArgs): string[] {
 
 async function fetchOnePage(rawUrl: string, mode: 'article' | 'full', maxChars: number, ctx: ToolContext | undefined): Promise<{ text: string; url: string }> {
   if (ctx) rememberOpened(ctx, rawUrl, !ctx.tainted || urlOrigin(ctx, rawUrl) === 'person')
+  const guide = appleGuideTarget(rawUrl, '', 'direct')
+  const historical = guide?.original.platform ? guide : undefined
   const { res, body: raw, url } = await safeFetch(
     rawUrl,
     {
-      headers: {
-        'user-agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 15_0) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15',
-        accept: 'text/html,application/json,text/plain;q=0.9,*/*;q=0.5',
-      },
+      headers: { ...articleHeaders, ...appleGuideHeaders(rawUrl) },
       signal: ctx?.signal ? AbortSignal.any([ctx.signal, AbortSignal.timeout(25_000)]) : AbortSignal.timeout(25_000),
     },
     3_000_000,
+    historical?.accepts,
   )
   const type = res.headers.get('content-type') ?? ''
   if (!res.ok) return { text: `HTTP ${res.status} al leer ${url}`, url }
+  if (historical) {
+    const page = type.includes('html') ? appleGuidePassage(raw, url, historical, '', maxChars) : undefined
+    if (!page) return { text: `Falta un pasaje comprobado de la edición solicitada en ${url}`, url }
+    if (mode === 'article') return { text: truncate(`# ${page.title}\n${page.url}\n\n${page.excerpt}`, maxChars), url: page.url }
+  }
   if (type.includes('html')) {
     const parsed = extractPageMarkdown(raw, url, mode)
     return { text: truncate(`# ${parsed.title}\n${url}\n\n${parsed.text}`, maxChars), url }

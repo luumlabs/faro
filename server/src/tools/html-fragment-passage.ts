@@ -75,7 +75,7 @@ function sectionOf(anchor: Element): Section | undefined {
   return { nodes, headingLevel: level, definition: target.name === 'dt' ? target : undefined }
 }
 
-function readableText({ nodes, headingLevel, adjacent }: Section): string | undefined {
+function readableText({ nodes, headingLevel, adjacent }: Section, skipLinks = false): string | undefined {
   const parts: string[] = []
   let hasBody = false
   let chars = 0
@@ -91,7 +91,7 @@ function readableText({ nodes, headingLevel, adjacent }: Section): string | unde
       parts.push(node.data.replace(/\s+/gu, ' '))
       return
     }
-    if (!('attribs' in node) || invisible(node)) return
+    if (!('attribs' in node) || invisible(node) || (skipLinks && node.name === 'a' && node.attribs.href)) return
     const level = heading(node)
     if ((headingLevel && level && level <= headingLevel && node !== nodes[0]) || (adjacent && (level || sectionBoundary.has(node.name)))) {
       end = true
@@ -137,7 +137,7 @@ function adjacentExplanations(term: Element): { id: string; runs: HtmlNode[][] }
 export interface HtmlFragmentReading { url: string; excerpt: string }
 
 /** Read a published HTML fragment only when the response is the same document and the section contains visible prose. */
-export function htmlFragmentPassage(html: string, requestedUrl: string, finalUrl: string, query: string, limit: number): HtmlFragmentReading | undefined {
+export function htmlFragmentPassage(html: string, requestedUrl: string, finalUrl: string, query: string, limit: number, skipLinks = false): HtmlFragmentReading | undefined {
   if (html.length > 1_500_000 || !Number.isSafeInteger(limit) || limit < 8) return
   const id = fragmentOf(requestedUrl, finalUrl)
   if (!id) return
@@ -149,7 +149,7 @@ export function htmlFragmentPassage(html: string, requestedUrl: string, finalUrl
     if (matches.length !== 1) return
     const section = sectionOf(matches[0]!)
     if (!section) return
-    const text = readableText(section)
+    const text = readableText(section, skipLinks)
     if (!text) return
     const exact = { url: requestedUrl, excerpt: searchPassage(text, query, limit) }
     const context = section.definition && adjacentExplanations(section.definition)
@@ -159,7 +159,7 @@ export function htmlFragmentPassage(html: string, requestedUrl: string, finalUrl
     // One incidental extra word in neighboring prose is insufficient.
     let bestGain = 1
     for (const nodes of context.runs) {
-      const adjacent = readableText({ nodes, adjacent: true })
+      const adjacent = readableText({ nodes, adjacent: true }, skipLinks)
       if (!adjacent) continue
       const excerpt = searchPassage(adjacent, query, limit)
       const terms = matchedPassageTerms(query, excerpt)

@@ -1,5 +1,6 @@
 import { Parser } from 'htmlparser2'
 import { appleGuideEdition, appleGuidePage, appleGuidePlatform, matchesAppleGuideEdition } from './official-docs.ts'
+import { releasePassage, type Release } from './software-release.ts'
 import { searchPassage } from './search-passage.ts'
 
 /** Recognize the manual before parsing its topic. Unsupported paths stay as discovery links. */
@@ -58,7 +59,7 @@ const block = new Set(['p', 'div', 'li', 'tr', 'section', 'article', 'figcaption
 const proseTags = new Set(['p', 'li', 'td', 'dd', 'figcaption'])
 
 /** The index can be larger than the chapter. Only collect visible text inside the publisher's identified topic. */
-export function appleGuidePassage(html: string, finalUrl: string, target: GuideTarget, query: string, chars: number) {
+export function appleGuidePassage(html: string, finalUrl: string, target: GuideTarget, query: string, chars: number, release?: Release) {
   if (!target.accepts(finalUrl)) return
   let depth = 0, hidden = 0, head = 0, section = 0, topic = 0, heading = 0, selector = 0, prose = 0, link = 0
   let title = '', canonical = '', selected = '', language = ''
@@ -101,7 +102,7 @@ export function appleGuidePassage(html: string, finalUrl: string, target: GuideT
       }
       if (!topic) return
       if (!prose && proseTags.has(tag)) prose = depth
-      if (tag === 'a') { link = depth; content.push(' ') }
+      if (tag === 'a') { link = depth; content.push(release ? ' [' : ' ') }
       if (tag === 'h1' && !title) heading = depth
       if (block.has(tag) || /^h[1-6]$/.test(tag)) content.push('\n')
       if (tag === 'td' || tag === 'th') content.push(' ')
@@ -118,7 +119,7 @@ export function appleGuidePassage(html: string, finalUrl: string, target: GuideT
       if (depth === heading) heading = 0
       if (depth === selector) selector = 0
       if (depth === prose) prose = 0
-      if (depth === link) { link = 0; content.push(' ') }
+      if (depth === link) { link = 0; content.push(release ? '](link) ' : ' ') }
       depth--
     },
   })
@@ -133,5 +134,6 @@ export function appleGuidePassage(html: string, finalUrl: string, target: GuideT
   const body = content.join('').split('\n').map(line => line.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n')
   const citation = new URL(finalUrl)
   citation.search = citation.hash = ''
-  return { url: citation.href, title: title.trim(), excerpt: searchPassage(body, query, chars, title) }
+  const excerpt = release ? releasePassage(release, query, title.trim(), citation.href, body, chars) : searchPassage(body, query, chars, title)
+  if (excerpt) return { url: citation.href, title: title.trim(), excerpt }
 }

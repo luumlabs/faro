@@ -43,3 +43,14 @@ export function searchDomainScope(query: string, allowed: string[] = [], denied:
   const empty = invalid || (!!(requested.length || includes.length) && !domains.length)
   return { topic, domains, excludeDomains, empty, accept: (url: string) => !empty && matchesDomains(url,domains,excludeDomains) }
 }
+
+/** Keep question indices identical in a running search and in the receipt recovered after a restart. */
+export function researchQueryScopes(query: string, extra: unknown[], allowed: string[], denied: string[], maxQueries: number) {
+  const scope = searchDomainScope(query, allowed, denied)
+  const allQueries = [query, ...extra.map(q => String(q ?? ''))].map(q => q.trim())
+    .filter((q, i, rows) => q && rows.findIndex(s => s.toLowerCase() === q.toLowerCase()) === i)
+    .slice(0, maxQueries)
+  const localScopes = allQueries.map((q, i) => i === 0 ? scope : searchDomainScope(q, scope.domains, scope.excludeDomains))
+    .filter(s => !s.empty)
+  return { scope, allQueries, localScopes }
+}

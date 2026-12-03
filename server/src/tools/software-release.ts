@@ -2,7 +2,7 @@ import { appleGuidePage } from './official-docs.ts'
 import { matchedPassageTerms, searchPassage } from './search-passage.ts'
 import type { SearchHit } from './web-research.ts'
 
-type Release = { product: string; version: string }
+export type Release = { product: string; version: string }
 type Relevance = 'match' | 'other' | 'unknown' | 'mixed'
 
 // Only bind numbers directly attached to a named software product. Counts of devices and calendar years

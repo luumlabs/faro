@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { requestedRelease } from '../src/tools/software-release.ts'
 import { appleGuidePassage, appleGuideTarget, isAppleGuide } from '../src/tools/apple-guide.ts'
 
 const origin = 'https://support.apple.com'
@@ -79,4 +80,17 @@ test('las variantes del enlace sólo leen el mismo tema regional y dejan fuera l
   assert.equal(appleGuidePassage(localPage.replace('lang="es-mx"', 'lang="es-es"'), tagged, target, question, 1000), undefined)
   assert.equal(isAppleGuide(regional + '?version=4'), true)
   assert.equal(appleGuideTarget(regional + '?version=4', question, 'web'), undefined)
+})
+
+test('el selector confirma la edición y la prosa del capítulo confirma qué instrucciones ofrece', () => {
+  const question = 'iPadOS 18 open two apps in Split View'
+  const release = requestedRelease(question)!
+  const target = appleGuideTarget(earlier, question, source)!
+  function read(text: string) {
+    const html = page('<h1>Open two apps in Split View</h1><p>' + text + '</p>', article, earlier)
+    return appleGuidePassage(html, earlier, target, question, 1100, release)
+  }
+  assert.equal(read('This directory lists a tutorial on another page. Read <a href="/tutorial">Open two apps in Split View</a> for the instructions.'), undefined)
+  assert.equal(read('On macOS 15 open two apps in Split View by holding the green window button on your Mac.'), undefined)
+  assert.match(read('Tap the three dots, select Split View and open the second app alongside the first one.')?.excerpt ?? '', /Tap the three dots/)
 })

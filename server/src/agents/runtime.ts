@@ -38,6 +38,7 @@ import { INTERRUPTED_UNKNOWN } from './conversations.ts'
 import { clearResearchCheckpoint, readResearchCheckpoint } from '../services/research-checkpoints.ts'
 import { revisionComparison } from '../tools/news-revisions.ts'
 import { explicitNewsDay } from '../tools/news-editions.ts'
+import { researchQueryScopes } from '../tools/search-domains.ts'
 import { partialResearchContent, partialResearchUrls, snapshotForNewsEditions, snapshotForSoftwareRelease } from '../tools/research-snapshot.ts'
 import { forModel } from '../services/model-images.ts'
 import type { Picture } from '../services/picture-fit.ts'
@@ -3844,7 +3845,10 @@ export class Runtime {
       ? args.query : undefined
     const comparison = query && (!args?.recency || args.recency === 'any')
       ? revisionComparison(query) : undefined
-    const topics = [args?.query, ...(Array.isArray(args?.queries) ? args.queries : [])].filter((q): q is string => typeof q === 'string')
+    const topics = typeof args?.query === 'string' ? researchQueryScopes(args.query,
+      Array.isArray(args.queries) ? args.queries : [], Array.isArray(args.domains) ? args.domains : [],
+      Array.isArray(args.exclude_domains) ? args.exclude_domains : [], Infinity)
+      .localScopes.slice(0, saved.questionCount).map(scope => scope.topic) : []
     const partial = snapshotForSoftwareRelease(snapshotForNewsEditions(saved, query && !comparison ? explicitNewsDay(query) : undefined, comparison?.editions.map(e => e.month)), topics)
     return { content: partialResearchContent(partial), searchUrls: partialResearchUrls(partial), tainted: true }
   }

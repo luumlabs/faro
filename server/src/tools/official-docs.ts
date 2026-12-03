@@ -64,9 +64,12 @@ export function appleGuidePage(raw: string) {
 }
 
 // The historical manual negotiates its content even when the chapter URL already names the edition.
-export function appleGuideLanguage(locale: string, lang: string): string {
+export function appleGuideHeaders(url: string): Record<string, string> {
+  const guide = appleGuidePage(url)
+  if (!guide) return {}
+  const { locale, lang } = guide
   const region = /^[a-z]{2}-([a-z]{2})$/.exec(locale)?.[1]
-  return region ? lang + '-' + region.toUpperCase() + ',' + lang + ';q=0.9' : lang
+  return { 'accept-language': region ? lang + '-' + region.toUpperCase() + ',' + lang + ';q=0.9' : lang }
 }
 
 function editionMatches(wanted: string | undefined, observed: string): boolean {
@@ -274,9 +277,8 @@ export class OfficialDocs {
       const budget = AbortSignal.any([stop.signal,AbortSignal.timeout(2_500)])
       const byteLimit = catalog.bytes ?? maximumBytes
       const format = catalog.format ? indexContentType[catalog.format] : 'text/html'
-      const guide = catalog.apple && appleGuidePage(key)
       const headers = { accept: format, 'user-agent': 'FaroResearch/1.0 (+https://luumlabs.com)',
-        ...(guide ? { 'accept-language': appleGuideLanguage(guide.locale, guide.lang) } : {}) }
+        ...(catalog.apple ? appleGuideHeaders(key) : {}) }
       const request = this.fetchIndex(key,{ signal:budget, redirect:'error', headers },byteLimit).then(({res,body,bytes,url}) => {
         budget.throwIfAborted()
         if (!res.ok) throw new SearchHttpError('El índice documental', res.status)

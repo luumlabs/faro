@@ -16,9 +16,9 @@ import { truncate } from '../util.ts'
 import { SearchHttpError, withinBudget } from './search-budget.ts'
 import { readSwiftChapter, swiftRenderUrl } from './swift-docc.ts'
 import { coversLocalSwift, isLocalSwiftUrl, localSwiftSource, readLocalSwift, searchLocalSwift } from './swift-local.ts'
-import { appleGuideLanguage, officialDocs } from './official-docs.ts'
+import { appleGuideHeaders, officialDocs } from './official-docs.ts'
 import { appleGuidePassage, appleGuideTarget, isAppleGuide } from './apple-guide.ts'
-import { withinDomain, matchesDomains, searchDomainScope } from './search-domains.ts'
+import { withinDomain, matchesDomains, researchQueryScopes } from './search-domains.ts'
 export { cleanDomainFilter } from './search-domains.ts'
 import { searchPassage } from './search-passage.ts'
 import { rssItems } from './rss.ts'
@@ -1402,7 +1402,7 @@ async function readSearchPage(hit: SearchHit, query: string, chars: number, acce
     const editorial = isPublisherHit(hit)
     const editorialOrigin = editorial ? new URL(hit.url).origin : undefined
     const allowed = editorial ? (url: string) => accept(url) && new URL(url).origin === editorialOrigin : target ? (url: string) => accept(url) && Boolean(target?.accepts(url)) : accept
-    const headers = target ? { ...articleHeaders, 'accept-language': appleGuideLanguage(target.original.locale, target.original.lang) } : articleHeaders
+    const headers = target ? { ...articleHeaders, ...appleGuideHeaders(target.url) } : articleHeaders
     const request = { headers, signal }
     let response = await safeFetch(target?.url ?? hit.url, request, 1_500_000, allowed)
     if (target && hit.source === 'official-docs:apple' && (response.res.status === 404 || response.res.status === 410)) {
@@ -1423,11 +1423,11 @@ async function readSearchPage(hit: SearchHit, query: string, chars: number, acce
     if (target || isAppleGuide(url)) {
       if (datedNews) return
       const finalTarget = target ?? appleGuideTarget(url, query, 'redirect')
-      const page = finalTarget && type.includes('html') ? appleGuidePassage(body, url, finalTarget, query, chars) : undefined
+      const page = finalTarget && type.includes('html') ? appleGuidePassage(body, url, finalTarget, query, chars, release) : undefined
       if (!page || !release) return page
       return indexRelease({ url: page.url, title: page.title }, release) === 'match' ? { ...page, verifiedRelease: releaseKey(release) } : { missed: releaseMiss }
     }
-    const fragment = type.includes('html') && new URL(hit.url).hash ? htmlFragmentPassage(body, hit.url, url, query, chars) : undefined
+    const fragment = type.includes('html') && new URL(hit.url).hash ? htmlFragmentPassage(body, hit.url, url, query, chars, Boolean(release)) : undefined
     if (fragment && !news && !datedNews && !release) return { ...fragment, title: hit.title }
     // Article extraction may select one unrelated subsection of a reference manual.
     const mode = hit.source.startsWith('official-docs:') ? 'full' : news ? 'news' : 'article'
@@ -1787,19 +1787,12 @@ export async function runWebResearch(
   const preset = SCALE_CONFIG[scale]
   const maxResults = Math.min(30, Math.max(3, Math.round(req.maxResults ?? preset.maxResults)))
   const extractTop = Math.min(5, Math.max(0, Math.round(req.extractTop ?? preset.extractTop)))
-  const scope = searchDomainScope(req.query, req.domains, req.excludeDomains)
+  const { scope, allQueries, localScopes } = researchQueryScopes(req.query, req.queries ?? [], req.domains ?? [], req.excludeDomains ?? [], preset.maxQueries)
   const { domains, excludeDomains } = scope
   const privacy = ctx.incognito ? 'incognito' : ctx.app && staysOnMac(ctx.app, { agentId: ctx.agentId, conversationId: ctx.conversationId })
   const privateMode = Boolean(privacy)
   ctx.signal?.throwIfAborted()
   if (scope.empty) return { content: 'Los filtros de dominio no admiten resultados.', urls: [], hits: [], sourcesUsed: [], redditStatus:'excluded', scale, focus }
-  // Build deduplicated query list (up to scale.maxQueries)
-  const allQueries = [req.query.trim(), ...(req.queries ?? []).map((q) => String(q ?? '').trim())]
-    .filter(Boolean)
-    .filter((q, i, arr) => arr.findIndex((x) => x.toLowerCase() === q.toLowerCase()) === i)
-    .slice(0, preset.maxQueries)
-
-  const localScopes = allQueries.map((query, i) => i === 0 ? scope : searchDomainScope(query, domains, excludeDomains)).filter(s => !s.empty)
   const requestKey = ctx.recovery ? createHash('sha256').update(JSON.stringify([allQueries, domains, excludeDomains,
     scale, focus, recency, lang, maxResults, extractTop, ctx.agentId ?? null, ctx.conversationId ?? null, privacy ?? null, ctx.alone ?? false])).digest('hex') : ''
   const revision = focus === 'news' && recency === 'any' && localScopes.length === 1 ? revisionComparison(localScopes[0].topic) : undefined
@@ -2382,7 +2375,9 @@ export async function runWebResearch(
   const metaHeader = `[escala: ${scale} · foco: ${focus}${recency !== 'any' ? ` · ventana: ${recency}` : ''} · fuentes: ${[...evidenceProviders].join(', ') || 'web'} · ${results.length} ${results.length === 1 ? 'resultado' : 'resultados'}]`
   sections.push(metaHeader)
   if (commonRelease && !readings.some(r => r.verifiedRelease === releaseKey(commonRelease))) {
-    sections.push('Sin pasaje comprobado para ' + releaseName(commonRelease) + '. Las fichas sin confirmar son pistas del índice.')
+    const archived = results.some(hit => hit.redditEvidence === 'archive' && hit.snippet)
+    sections.push(archived ? 'La evidencia sobre ' + releaseName(commonRelease) + ' procede del archivo de Reddit.' :
+      'Sin pasaje comprobado para ' + releaseName(commonRelease) + '. Las fichas sin confirmar son pistas del índice.')
   }
   if (revision && months) {
     const stages = revisionCoverage(months, results, readings)
