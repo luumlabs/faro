@@ -13,7 +13,7 @@ import { say } from '../i18n/index.ts'
  * its billing), exactly as with a key, but nothing long-lived is copied around and access is revoked from her
  * Google account.
  *
- * What this is NOT: signing in with the Gemini CLI's or Antigravity's client to use a Google AI Pro/Ultra plan
+ * What this is NOT: signing in with the Gemini CLI's client to use a Google AI Pro/Ultra plan
  * from Faro. Google's terms forbid reaching those services from third-party software and say the account may be
  * suspended for it (geminicli.com/docs/resources/tos-privacy, Apr 2026). Faro never uses another app's client id.
  *
